@@ -1,108 +1,127 @@
-# Cost-Aware Multi-Model Routing for an Autonomous Coding Agent (2026)
+# Local On-Device Speech-to-Text for a Privacy-Sensitive Web App (2026)
 
-## 1. Landscape: what the cheap models are actually good at
+Context: Next.js + Python FastAPI, 16GB Apple Silicon Mac, mental-health reflection audio. Audio must never leave the machine unless explicitly opted in.
 
-All SWE-bench Verified numbers below are from the Vals AI Mini-SWE-agent harness run (same scaffold, so comparable) unless noted. Cost/test is that harness's measured end-to-end spend.
+## 1. whisper.cpp
 
-| Model | SWE-bench Verified | Cost/test | Wall-clock | Genuine strength | Genuine weakness |
+GGML/GGUF C++ port of Whisper (MIT). On Apple Silicon it uses Metal (GPU) by default and can optionally use a Core ML encoder (ANE) plus Accelerate/BLAS. Core ML mainly speeds the encoder (roughly 2-3x on the encoder pass); Metal alone is already good, and Core ML adds a one-off model-conversion step plus a slow first run while the ANE compiles the model.
+
+Repo: https://github.com/ggml-org/whisper.cpp
+Models: https://huggingface.co/ggerganov/whisper.cpp
+
+### Model sizes on a 16GB M-series Mac
+
+| Model | Disk (q5/f16) | RAM in use | Realtime factor (M2/M3, batch file) | Accuracy (English WER, relative) | Verdict on 16GB |
 |---|---|---|---|---|---|
-| Claude Opus 5 | 97.0% | $1.29 | 9m37s | Judgement, ambiguous specs, long agentic loops | Price; your quota |
-| DeepSeek V4 Pro | 96.4% | $0.10 | 4m00s | Best cost/capability ratio in existence right now; hard multi-file refactors | Occasional verbose tool-call drift |
-| Grok 4.6 | 95.6% | $0.78 | 10m04s | Broad reasoning + web-grounded research | Slow; pricier than the Chinese tier |
-| GLM 5.3 | 95.4% | $0.34 | 14m01s | Agentic tool use, long tool chains, code editing | Latency |
-| Kimi K3 | 93.4% | $0.76 | 10m19s | Long-context synthesis, repo-wide reading, research digests | Costs 7x DeepSeek for less accuracy |
-| GPT-5.6 Luna | 93.0% | $0.04 | 3m21s | Astonishing cheap workhorse; fast, obedient | Weaker on genuinely novel design |
-| GLM 5.3 Flash | 92.0% | $0.02 | 1h04m | Cheapest capable coder | **Brutally slow** — never put on the interactive path |
-| DeepSeek V4 Flash | 88.8% | $0.01 | 3m22s | Mechanical edits, bulk transforms, fast + near-free | Drops subtle requirements |
-| Qwen 3.8 (27B/Max) | 86.0% | $1.08 | 10m00s | **Instruction-following king** — Qwen tops IFEval (95%) and LiveCodeBench (Qwen3.7 Max 91.6%) | Weaker on repo-scale agentic work |
-| MiniMax M3 | ~80.5% (llm-stats) | — | — | **1M context** at $0.30/$1.20; cheapest long-context option | Mid-tier reasoning |
+| tiny(.en) | 40-75MB | ~150MB | 30-60x | poor; drops names, mangles clinical terms | only for VAD/keyword |
+| base(.en) | 60-140MB | ~250MB | 20-40x | usable but error-prone | draft only |
+| small(.en) | 250-490MB | ~600MB | 10-18x | decent; good punctuation | fine for live/streaming |
+| medium(.en) | 0.8-1.5GB | ~2GB | 4-8x | strong | good batch option |
+| large-v3 | 1.1GB q5 / 3.1GB f16 | ~3.5GB | 1.5-3x | best | works, but slow |
+| large-v3-turbo | 0.6GB q5 / 1.6GB f16 | ~2GB | 8-15x | ~large-v3 quality, weaker on rare words/timestamps | RECOMMENDED default |
 
-Readings that matter more than the ranking:
-- **Structured output / JSON**: model choice is the *wrong* lever. Prompt-only JSON fails 5–20% in production; function-calling 1–5%; schema-constrained decoding ≈0%. Use `strict` schema / forced tool-call and even a weak model is reliable — but constrained decoding guarantees *shape, not truth*, and can turn a loud failure into a silent fabrication. ([guide](https://baeseokjae.github.io/posts/llm-structured-output-guide-2026/), [analysis](https://presenc.ai/research/structured-output-reliability-benchmarks-2026))
-- **Fiddly instructions**: Qwen 3.x is measurably the best cheap family (IFEval leader). Route "obey this exact format/constraint list" work there. ([IFEval board](https://benchlm.ai/benchmarks/ifeval))
-- **Long context**: MiniMax M3 (1M) and Kimi K3 (262K+) are the cheap long-context tier; DeepSeek V4 Flash also advertises 1M.
-- **Algorithmic code gen**: Qwen3.x Max / GLM lead LiveCodeBench. ([LCB](https://benchlm.ai/benchmarks/livecodebench))
+large-v3-turbo is the sweet spot: near-large accuracy at roughly medium speed and ~2GB resident. A 60-minute session transcribes in roughly 4-8 minutes on an M2/M3 with Metal. All of these fit comfortably in 16GB; only f16 large-v3 plus a browser plus Node dev server starts to feel tight.
 
-Sources: [vals.ai SWE-bench](https://www.vals.ai/benchmarks/swebench) · [swebench.com](https://www.swebench.com/) · [llm-stats](https://llm-stats.com/benchmarks/swe-bench-verified) · [openlm.ai](https://openlm.ai/swe-bench/) · [Simon Willison, Feb 2026](https://simonwillison.net/2026/Feb/19/swe-bench/)
+Realtime factor caveat: numbers above are batch on a warm machine. Streaming mode (whisper-stream) with small.en runs comfortably faster than realtime; turbo streaming is borderline on a base M1.
 
-## 2. Routing patterns and prior art
+### Install and run (M-series, today)
 
-| Pattern | Mechanism | Buys you | Costs you |
+```bash
+brew install cmake ffmpeg
+git clone https://github.com/ggml-org/whisper.cpp
+cd whisper.cpp
+sh ./models/download-ggml-model.sh large-v3-turbo-q5_0
+cmake -B build -DGGML_METAL=1
+cmake --build build -j --config Release
+
+# audio must be 16kHz mono wav
+ffmpeg -i session.webm -ar 16000 -ac 1 -c:a pcm_s16le session.wav
+
+./build/bin/whisper-cli \
+  -m models/ggml-large-v3-turbo-q5_0.bin \
+  -f session.wav -l en -t 8 -oj -otxt -pp
+```
+
+Optional Core ML encoder:
+
+```bash
+pip install ane_transformers openai-whisper coremltools
+./models/generate-coreml-model.sh large-v3-turbo
+cmake -B build -DWHISPER_COREML=1 -DGGML_METAL=1 && cmake --build build -j
+```
+
+### Calling it from the backend
+
+Simplest and most robust: FastAPI shells out to whisper-cli with `-oj` (JSON output) via `asyncio.create_subprocess_exec`, streaming stdout lines to parse progress. Avoids GIL and process-crash blast radius.
+
+Bindings if you want in-process: `pip install pywhispercpp` (https://github.com/absadiki/pywhispercpp) or Node `npm i smart-whisper` / `nodejs-whisper`. For Python, faster-whisper is usually the nicer in-process option (below).
+
+## 2. Alternatives
+
+| Engine | Speed (M-series) | Accuracy | Memory | Licence | Integration ease | Notes |
+|---|---|---|---|---|---|---|
+| whisper.cpp | turbo ~8-15x RT | Whisper-class | 0.5-3.5GB | MIT | Easy (CLI/binding) | Metal + optional Core ML; broadest platform reach |
+| faster-whisper (CTranslate2) | 4-10x RT on CPU; no Metal GPU on Mac | Whisper-class, best-in-class word timestamps | ~1-2GB (int8) | MIT (models MIT/Apache) | Easiest in Python | https://github.com/SYSTRAN/faster-whisper - CPU-only on macOS, so slower than whisper.cpp here |
+| WhisperKit (Argmax) | Fastest native; large-v3-turbo ~10-20x RT using ANE+GPU | Whisper-class | ~1-2GB | MIT (open source; paid Pro tier) | Swift only - needs a helper binary/XPC | https://github.com/argmaxinc/WhisperKit - best raw Apple performance, worst fit for a Python backend |
+| MLX Whisper | ~5-12x RT, unified memory | Whisper-class | 1-3GB | MIT | Very easy in Python | `pip install mlx-whisper` - Apple-Silicon-only, https://github.com/ml-explore/mlx-examples |
+| Apple SFSpeechRecognizer / SpeechAnalyzer | Realtime | Below Whisper on long-form and jargon; good on clean dictation | Low | System framework | Swift helper required; on-device flag must be set | Free, zero download, but macOS-only and quality ceiling is lower |
+| Vosk | 10-30x RT, tiny | Noticeably worse WER, no punctuation | 50-500MB | Apache-2.0 | Easy (Python/Node) | https://alphacephei.com/vosk - great for low-power/streaming keyword work, not for reflective prose |
+| Moonshine | 3-5x faster than Whisper tiny/base at similar WER | Good for short utterances, weak long-form | <200MB | MIT | Moderate | https://github.com/moonshine-ai/moonshine - built for edge/live captions |
+
+Short version for this project: whisper.cpp (turbo) for batch, MLX Whisper as a pure-Python fallback, WhisperKit only if you ever ship a native macOS app.
+
+## 3. Fully in-browser
+
+| Option | Reality in 2026 | Model download | Where it fails |
 |---|---|---|---|
-| **Static tiering** | Hand-map task class → model | Zero overhead, fully predictable, debuggable | Manual tuning; stale as models ship |
-| **Cascade / FrugalGPT** | Try cheap → verify → escalate on fail | Big savings when verifier is cheap and pass rate high | Latency + double spend on the misses |
-| **LLM-as-router** | Small model classifies the request | Handles open-ended input | Adds a call; router can be wrong confidently |
-| **Embedding router** | Classifier over prompt embedding | ~ms overhead, no extra LLM call | Needs labelled traffic; blind to difficulty |
-| **Draft-cheap / verify-strong** | Weak model drafts, strong model reviews *diff only* | Strong model reads 10% of the tokens | Strong model can rubber-stamp |
+| transformers.js v3 + WebGPU (whisper-web) | Genuinely works in Chrome/Edge; Safari WebGPU shipped but flakier. whisper-base/small at roughly realtime to 5x RT | tiny ~40MB, base ~80MB, small ~250MB, large-v3-turbo ~800MB+ (ONNX q4) | First-load download, memory pressure, tab suspension on long jobs, no ANE access, Safari inconsistency |
+| Web Speech API | Chrome routes audio to GOOGLE SERVERS by default. Chrome 138+ exposes on-device modes but support is uneven | 0 | Disqualified for this app unless on-device availability is verified per-session; silently cloud otherwise |
 
-**Named prior art.** [RouteLLM](https://github.com/lm-sys/RouteLLM) (UC Berkeley/Anyscale, [paper](https://arxiv.org/abs/2406.18665)) trains a strong/weak router from preference data: **up to 85% cost cut at 95% of GPT-4 quality**, 2–3.66x savings on benchmarks, generalises to unseen model pairs without retraining — the open-source thing you can actually self-host. [OpenRouter Auto Router](https://openrouter.zendesk.com/hc/en-us/articles/47463293706395) (`openrouter/auto`, powered by NotDiamond) picks a model per prompt with **no surcharge**, and supports `allowed_models` wildcards; its `models: [...]` fallback array is the simpler, more controllable primitive. [NotDiamond](https://www.notdiamond.ai/) is the agent-workload-oriented router (reported ~+10% quality, −10% cost/latency at Samwell). [Martian](https://route.withmartian.com/) is the managed optimiser: 20–97% claimed reduction, sub-5ms overhead, automatic failover — you trade model control for automation. **For a single-developer agent, static tiering + cascade beats all of them**; learned routers pay off at traffic volumes you don't have.
+https://huggingface.co/docs/transformers.js , https://github.com/xenova/whisper-web
 
-## 3. Deciding the tier
+For a locally-run Mac app, in-browser inference buys nothing over a local backend that already has Metal and the ANE. Keep it only as a portable fallback.
 
-| Needs judgement? | Long context? | Output verifiable? | Failure cheap to detect? | Tier |
-|---|---|---|---|---|
-| No | No | Yes (tests/lint/schema) | Yes | **T3 cheapest** |
-| No | Yes | Yes | Yes | **T3-long** (M3 / DS-V4-Flash) |
-| No | No | Yes | No (silent corruption) | **T2** + assertion harness |
-| Yes | No | Partially (compiles, tests) | Yes | **T2**, escalate on 2nd fail |
-| Yes | Yes | No | No | **T1 frontier** |
-| Yes (irreversible: migrations, security, arch) | any | No | No | **T1, no cascade** |
+## 4. Engineering the record-and-transcribe feature
 
-**The load-bearing insight: verifiability substitutes for capability.** If a verifier (unit tests, `tsc`, `ruff`, JSON-schema validate, `git apply --check`) is cheap and *sound*, a weak model's failures are caught, so expected cost = `p·cheap + (1−p)·(cheap + strong)`. At DeepSeek V4 Flash ($0.01) vs Opus ($1.29) you can afford a 50% failure rate and still be ~50x cheaper. Conversely, **for unverifiable work — "is this design right?", "is this security review complete?" — a weak model's error costs you a wrong decision you never notice.** Never cascade there.
+- Capture: `navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, noiseSuppression:true, sampleRate:48000}})` into `MediaRecorder`. Use `audio/webm;codecs=opus` (Chrome) with `audio/mp4` fallback (Safari). 32kbps mono Opus is plenty for ASR and yields ~15MB/hour.
+- Chunking: call `recorder.start(5000)` so ondataavailable fires every 5s. IMPORTANT: only the first WebM blob has the header, so later blobs are not independently decodable. Either (a) accumulate and POST the full blob at stop, or (b) POST each chunk and always concatenate the header chunk server-side before decoding, or (c) use separate recorder sessions per chunk.
+- Long sessions (60 min): do not hold an hour of audio only in memory. Append each chunk to IndexedDB or POST it immediately to a local temp file. Server-side, split on silence with VAD (Silero VAD, shipped in faster-whisper and available for whisper.cpp) into 30-120s segments; transcribe segments sequentially and store partial results after each. This gives resumability and progress for free.
+- Streaming vs batch: use batch. Streaming Whisper needs overlapping windows and re-decoding, hurts accuracy, and a reflection app has no latency requirement. Offer optional live small.en captions as a comfort feature only.
+- Progress: derive percentage from segments completed vs total audio duration; stream over SSE from FastAPI. whisper-cli prints timestamps per segment, so parse those.
+- Failure halfway: persist a job record (id, source file path, segment list, per-segment status, partial text) in SQLite. On crash or restart, resume from the first incomplete segment. Always show the user the partial transcript rather than discarding it. Cap retries at 2, then surface the raw audio and let them retry manually.
 
-## 4. Rate limits and backoff
+## 5. Storage and privacy of the audio
 
-- **Full jitter** is the correct formula: `sleep = random(0, min(cap, base · 2^attempt))`. Plain exponential backoff without randomisation re-synchronises every retrying client into a thundering herd; AWS's simulations show full jitter minimises both server load and total completion time. Cap individual waits (~20s) and cap total attempts. ([AWS Builders' Library summary](https://lumigo.io/blog/amazon-builders-library-in-focus-1-timeouts-retries-and-backoff-with-jitter), [patterns](https://hidekazu-konishi.com/entry/llm_inference_resilience_patterns_on_aws.html))
-- **`Retry-After` always wins** over your computed backoff. The server knows its own limit window; your exponential guess doesn't. Honour it exactly, then add small jitter.
-- **Retry only what's retryable**: 429/500/502/503/504 and timeouts. A 400/401/403/422 will fail identically forever — retrying is pure waste and, on a quota-metered plan, can still burn budget.
-- **Never poll every second.** Sub-second polling against a 429 both re-triggers the limiter and, on adaptive providers, extends your penalty window. It also makes your own logs useless.
-- **Client-side token bucket**: rate-limit *before* you send. Maintain a bucket per provider sized just under the published RPM/TPM, refill continuously, block on acquire. Add a *retry-quota* bucket (AWS SDK standard mode) so a failing dependency can't consume all attempts — retries draw tokens, successes refund them; when it empties, stop retrying entirely and fail over.
-- **Retry at one layer only.** Nested retries multiply (3 layers × 3 attempts = 27 calls).
-- **Multi-provider long jobs**: partition work by provider, run each partition under its own bucket, and treat exhaustion as a *routing* signal (mark provider cold for N minutes, re-route to the next tier) rather than a *retry* signal. Circuit-break a provider after k consecutive 429/5xx. Checkpoint task state to disk so a provider outage never loses work.
+Default: DISCARD the audio once the transcript is written and the user has seen it. Voice is biometric data; a recording of someone describing their mental health is the single most sensitive artifact this app can hold, and after transcription it has almost no incremental value. Text is searchable, editable, small, and far less identifying.
 
-## 5. Measuring whether routing worked
+Recommendations:
+- Write audio to a temp directory (`~/Library/Application Support/<app>/tmp`) with 0600 permissions, delete on successful transcription, and sweep orphans older than 24h at startup.
+- Never write audio into the repo, into /tmp shared space, or anywhere iCloud Drive/Time Machine syncs by default.
+- If a user opts in to keeping audio, encrypt at rest: per-recording AES-256-GCM key, key stored in the macOS Keychain, or rely on a dedicated encrypted APFS volume/FileVault plus explicit disclosure. Keep retention finite (e.g. 30 days) and offer one-click purge.
+- Log no transcript content. Redact file paths in error reports. No telemetry on this path at all.
+- Cloud fallback (if ever added) must be a per-recording explicit opt-in with a visible indicator, never a silent retry.
 
-Log one JSONL row per call: `ts, task_id, attempt, task_class, model, provider, tier, prompt_tokens, completion_tokens, cached_tokens, usd_cost, latency_ms, http_status, retries, verifier_name, verifier_pass, escalated_from`.
+## 6. Diarisation
 
-The only metric that matters is **cost per *successful* task**, not cost per token — a model at 1/50th the price that fails 4 times and then escalates is more expensive than the frontier model. Derived views worth having:
+| Option | Notes |
+|---|---|
+| pyannote.audio 3.x | Best open accuracy; requires HF token and licence acceptance; runs locally on CPU/MPS; adds ~1-2x audio duration |
+| whisperX | Whisper + pyannote + forced alignment; good word timestamps; heavier dependency stack |
+| sherpa-onnx speaker diarisation | Lighter, ONNX, fully offline, decent for 2 speakers |
+| Two microphones / push-to-talk | Zero ML, perfect labels, if the second speaker is a therapist or partner using the same machine |
 
-| Metric | Formula | What it tells you |
-|---|---|---|
-| Cost/success | Σ cost (all attempts incl. escalations) ÷ successes | The real number |
-| First-pass rate by (task_class, model) | passes ÷ attempts | Where to re-tier |
-| Escalation rate | escalated ÷ routed | Router miscalibration |
-| Wasted spend | Σ cost of failed attempts that escalated | Cascade's tax |
-| p50/p95 latency by model | — | Catches GLM Flash-style traps |
+Worth it? For a solo reflection app, no - skip it in v1. If two-person sessions become a real use case, the cheapest correct answer is separate channels or a manual speaker toggle in the UI; only reach for pyannote when you truly have a single mixed mic and need automatic labels.
 
-Dashboard: `duckdb -c "SELECT ... FROM 'calls-*.jsonl'"` in a cron job writing a single HTML table. Do not build more than that.
+## 7. Recommended architecture and phased path
 
-## 6. Anti-patterns
+Architecture: Next.js records with MediaRecorder (Opus/WebM, 5s chunks) -> POSTs to FastAPI on localhost -> FastAPI writes a 0600 temp file, ffmpeg-converts to 16kHz mono WAV, VAD-splits, runs whisper.cpp large-v3-turbo-q5_0 via subprocess per segment -> streams progress over SSE -> writes transcript to SQLite -> deletes audio. Everything binds to 127.0.0.1 only.
 
-| Anti-pattern | Why it's bad | Fix |
-|---|---|---|
-| Frontier model writing boilerplate/mechanical file edits | 100x price for a task with a 90%+ cheap-model pass rate | T3 + `git apply --check` |
-| Retry loop against a **hard quota** | Backoff assumes transient failure; a quota is not transient. Burns time, may burn budget | Detect quota-class 429 → fail over to another provider immediately, no retry |
-| Cheap model doing unverifiable judgement | Silent wrong decisions compound downstream | T1 only |
-| Cascading on *irreversible* actions | The verifier runs after the damage | Route by blast radius, not difficulty |
-| Routing on prompt length | Length ≠ difficulty | Route on task class + verifiability |
-| Ignoring latency in "cheapest" | GLM 5.3 Flash: $0.02/task but **64 minutes** | Include p95 latency in tier eligibility |
-| No prompt caching | Agent loops resend the same system prompt hundreds of times | Enable caching; it dominates agent spend |
+| Phase | Scope |
+|---|---|
+| 1 (days) | whisper.cpp CLI + ffmpeg + FastAPI subprocess, whole-file batch, base.en for fast iteration. Prove the loop. |
+| 2 | Switch to large-v3-turbo-q5_0, add VAD segmentation, SQLite job table, SSE progress, resume-on-failure. |
+| 3 | Audio lifecycle: temp-only by default, opt-in retention with Keychain-backed AES-GCM, purge UI, startup sweep. |
+| 4 | Nice-to-haves: optional live small.en captions, MLX Whisper fallback if whisper.cpp build breaks, model picker in settings. |
+| 5 (only if needed) | Diarisation via sherpa-onnx or pyannote; transformers.js WebGPU path for non-Mac portability. |
 
-## 7. Recommended routing table for your setup
-
-Anthropic overflow is 51% consumed with a month to go while your subscription quota is 3% used — so the correct policy is **spend the subscription quota freely, treat paid overflow as nearly exhausted, and push everything else to OpenCode Go.** LM Studio is out: 21K context can't meet Hermes' 64K floor, and lowering the floor would break agent loops mid-task. Don't fight it.
-
-| Task class | Model | Verifier | Escalate to |
-|---|---|---|---|
-| Architecture, ambiguous specs, security review, "should we" | **Claude (subscription quota)** | human | — |
-| Multi-file refactor, hard bugfix | **deepseek-v4-pro** | test suite | Claude subscription |
-| Routine feature + tests | **glm-5.3** | test suite | deepseek-v4-pro |
-| Fast interactive edits, tool-call loops | **gpt-5.6-luna** | lint + tests | glm-5.3 |
-| Mechanical edits, renames, boilerplate, codemods | **deepseek-v4-flash** | `git apply --check`, tsc/ruff | gpt-5.6-luna |
-| Strict-format / fiddly-constraint output, JSON extraction | **qwen3.8-flash** + schema-constrained decoding | schema validate | qwen3.8-max |
-| Whole-repo reading, 200K+ doc synthesis | **minimax-m3** (1M ctx) | spot-check citations | kimi-k3 |
-| Research digests, web-grounded summaries | **grok-4.6** | citation check | Claude subscription |
-| Commit messages, changelogs, PR descriptions | **deepseek-v4-flash** | none needed | — |
-| Code review of a cheap model's diff | **deepseek-v4-pro** (diff only) | — | Claude subscription |
-
-**Operating rules.** Hard-block all paid Anthropic overflow until Oct 1; allow subscription-quota Claude only for T1 rows. Cascade rule: two consecutive verifier failures escalate one tier; never more than one escalation per task. Per-provider token bucket at 80% of published limits, full-jitter backoff honouring `Retry-After`, circuit-break after 3 consecutive 429s. Log every call as above and review cost-per-success weekly — re-tier any row where first-pass rate is under ~60%.
+Sources: https://github.com/ggml-org/whisper.cpp | https://github.com/SYSTRAN/faster-whisper | https://github.com/argmaxinc/WhisperKit | https://github.com/ml-explore/mlx-examples/tree/main/whisper | https://developer.apple.com/documentation/speech | https://alphacephei.com/vosk | https://github.com/moonshine-ai/moonshine | https://huggingface.co/docs/transformers.js | https://github.com/pyannote/pyannote-audio | https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder

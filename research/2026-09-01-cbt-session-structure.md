@@ -1,91 +1,193 @@
-# Visual Summaries for a CBT Reflection App — Design + Technical Brief
+# CBT Session Structure — Engineering Reference
 
-## 1. Which visual formats actually help reflection
+> **Scope note for `better-me`:** everything below describes *clinical* practice. It is included so the app's structures are faithful in shape, not so the app performs therapy. §7 draws the line.
 
-The test for every artefact: **does it show the person something they could not hold in their head, in a form they can check against their own memory?** If it only decorates, cut it.
+---
 
-| Format | Verdict | Why |
-|---|---|---|
-| **Mood timeline** (ratings over time, with session markers) | **Build first** | Cheap, honest, directly answers "am I different than a month ago?". Must show sparse/missing data as gaps, never interpolate. |
-| **Thought-record before/after intensity delta** (slopegraph / dumbbell) | **Build** | The single most CBT-native visual. Belief-in-thought and emotion intensity pre/post restructuring is exactly what the thought record already captures. One line per record; no aggregation lies. |
-| **Cognitive-distortion frequency** (horizontal bar, counts) | **Build, carefully** | Genuinely useful for pattern insight ("catastrophising is 40% of my records"). Risk: labels feel like diagnosis. Frame as "labels you or the assistant tagged", allow edit/removal, show n. |
-| **Five-areas / "hot cross bun" formulation** (situation → thought / emotion / body / behaviour) | **Build** | Fixed 4–5 node layout, no layout algorithm needed. The core CBT teaching diagram; per-record instance is more useful than a generic one. See [Padesky & Mooney five-areas](https://www.psychologytools.com/resource/cross-sectional-formulation/). |
-| **Beck's cognitive model as a diagram** (core belief → assumptions → automatic thoughts → reactions) | **Build later** | Valuable but requires longitudinal data and inference the app should be humble about. Ship only when user has authored/confirmed the belief content themselves. |
-| **Longitudinal formulation / case conceptualisation** | **Defer** | Clinically powerful, but generating it from LLM inference edges toward formulation-as-clinical-act. Offer as a user-authored canvas, not an auto-generated claim. |
-| **Sankey: trigger → thought → emotion → behaviour** | **Skeptical** | Looks impressive, reads poorly. Sankey needs high-volume, cleanly-categorised flows; therapy data is low-n and free-text. With 12 records it's noise with a nice gradient. Revisit at n>100 with a controlled taxonomy. |
-| **Emotion wheel** (Plutchik/Geneva) | **Input widget, not summary** | Excellent as a *picker* to improve labelling granularity. As an output visual it's mostly decorative — radial encodings are hard to compare. |
-| **Session-theme word clouds** | **Do not build** | Area encodes nothing reliable, font metrics distort size, no ordering, no accessibility story, and frequency ≠ importance. A ranked bar list of themes is strictly better and honest. Well-documented critique: [Harris, "Word clouds considered harmful"](https://www.niemanlab.org/2011/10/word-clouds-considered-harmful/). |
+## 1. Canonical structure of a single session
 
-Honesty constraints that follow from the product's no-gamification rule: no streaks, no "progress" framing on a mood line, no trend arrows without confidence, no celebratory colour on a downward mood. Show n and date range on every chart. Prefer "here is what you recorded" over "here is how you're doing".
+Standard adult CBT session = **50 minutes**. The canonical sequence (J. Beck, *Cognitive Behavior Therapy: Basics and Beyond*; VA/DoD CBT-D manual; Beck Institute training) is a fixed ordered pipeline — a good state machine.
 
-## 2. Getting an LLM to emit a reliable diagram
-
-| Approach | Failure modes | Robustness |
-|---|---|---|
-| **Mermaid text** | Invalid syntax on quotes/parens/newlines in user text; silent parse failure; no layout control; long labels overlap | Low–medium. Fine for internal/dev, risky user-facing |
-| **Raw SVG** | Hallucinated coordinates, overlapping text, unescaped content, XSS surface, non-deterministic between runs | Low. Avoid |
-| **D3 config / JS** | Executing model-authored code = unacceptable | Reject |
-| **Vega-Lite spec** | Actually decent: declarative, schema-validated, model has seen lots of it — but the model can still pick bad encodings and you inherit a large runtime | Medium–high for exploratory charts |
-| **Validated structured JSON → your renderer** | Model can emit wrong *content*; but never wrong *layout* | **High — recommended** |
-
-**Argue for: model emits validated JSON, deterministic code renders.** The reason is separation of responsibility. The LLM is good at *semantic extraction* ("which of these five slots does this sentence fill?") and bad at *spatial reasoning* (where does this box go so nothing overlaps?). Give it only the first job.
-
-Concretely:
-
-1. Define a Zod schema per artefact (`FiveAreasFormulation`, `ThoughtRecordDelta`, `ThemeRanking`).
-2. Use structured outputs / tool-calling so the provider constrains generation to the schema ([OpenAI structured outputs](https://platform.openai.com/docs/guides/structured-outputs), [Anthropic tool use](https://docs.anthropic.com/en/docs/build-with-claude/tool-use)).
-3. Validate server-side with Zod anyway — schema-conformance ≠ semantic validity. Check enum membership against your distortion taxonomy, string lengths (truncate labels at render-safe lengths), numeric ranges (0–100), and referential integrity (every edge references an existing node id).
-4. On validation failure: one repair round-trip with the error text, then fall back to a text list. Never render partial garbage.
-5. Render with React components you wrote. Layout is fixed, tested, and identical every run — which also makes the output *diffable* and screenshot-testable.
-
-The secondary win: this is the pattern the developer wants to learn. "LLM as typed function returning a domain object" generalises far beyond charts.
-
-Allow one exception: for *free-form exploratory* charts during development, Vega-Lite is a reasonable middle ground because the spec is JSON-schema-validated ([vega-lite.github.io](https://vega-lite.github.io/)).
-
-## 3. Rendering libraries for Next.js/React (2026)
-
-| Library | Approx. bundle | SSR / RSC | A11y | Control | Verdict here |
-|---|---|---|---|---|---|
-| **Recharts** | ~90–110 kB gz | Renders SVG, works in client components; RSC-hostile | Basic; needs manual ARIA | Medium — fights you on custom layouts | Fine for the mood line if you want speed |
-| **visx** (Airbnb) | ~15–40 kB gz (pick-your-primitives) | Excellent — pure SVG, easy to render server-side | You own it, so you can do it right | High | **Recommended** for bespoke CBT visuals |
-| **Nivo** | Heavy (~150 kB+) | Has server-side story but bulky | Decent defaults | Medium | Overkill |
-| **Observable Plot** | ~60–90 kB gz | Needs DOM; awkward in RSC | Limited | Medium–high | Great for prototyping, not shipping |
-| **D3 direct** (d3-scale, d3-shape only) | ~5–15 kB gz | Perfect — scales/paths are pure functions | Full control | Maximum | **Recommended** paired with hand-written SVG |
-| **Mermaid** | ~500 kB+ | Client-heavy | Poor | Low | No |
-| **Server-side SVG, zero client JS** | 0 kB | Native RSC | Full control | Maximum | **Recommended for formulation diagrams** |
-
-**Recommendation:** `d3-scale` + `d3-shape` (or visx primitives) emitting SVG from React Server Components. Charts become static SVG in the HTML payload — no hydration, no layout shift, instant print/PDF export, and trivially screenshot-testable. Add interactivity only where it earns its place (tooltip on the mood timeline).
-
-## 4. Accessibility
-
-- **Never colour alone.** Encode with position, shape, direct labels, and text. Colour is the redundant channel, not the primary one.
-- **Colour-blind-safe palettes**: Okabe–Ito 8-colour ([jfly.uni-koeln.de/color](https://jfly.uni-koeln.de/color/)), ColorBrewer ([colorbrewer2.org](https://colorbrewer2.org/)). Avoid red/green for worse/better — in this domain avoid valenced colour entirely; use neutral blues/greys so the chart doesn't editorialise.
-- **Contrast**: WCAG 2.2 requires 3:1 for non-text graphical objects ([W3C SC 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)).
-- **Screen-reader meaningfulness**: an SVG `<title>` alone is not enough. Ship (a) `role="img"` + concise `aria-label`, (b) a `<figcaption>` giving the actual takeaway in words ("7 mood ratings, 2 Mar–14 Apr, range 3–7, no clear trend"), and (c) a **visually-available data table** behind a `<details>` toggle — the table *is* the accessible alternative and also helps everyone. See [WAI complex images tutorial](https://www.w3.org/WAI/tutorials/images/complex/) and [Highcharts a11y guidance](https://www.highcharts.com/docs/accessibility/accessibility-module).
-- **Motion**: respect `prefers-reduced-motion`; no entrance animations on emotional data.
-- Because a deterministic renderer produces the SVG, you can *generate the alt text and the data table from the same validated JSON* — the accessible version is guaranteed consistent with the picture.
-
-## 5. Multimodal: what vision LLMs can and cannot do (2026)
-
-| Task | Reliability | Guidance |
-|---|---|---|
-| Printed/scanned handout → text | High (~95%+ clean scans) | Good use case. Still show extracted text for user correction |
-| Photographed **hand-written** worksheet | Medium; highly variable by handwriting, lighting, skew | Never auto-commit. Treat as a draft: extract → present editable form → user confirms before it becomes an artefact |
-| Reading numbers/checkboxes from a form grid | Medium-low; column/row misalignment is a classic failure | Ask for structured JSON with per-field confidence; flag low-confidence fields for review |
-| Describing a user-shared image of personal significance | Good at literal description; **unreliable at emotional inference** | Describe what is visible, never assert what it means to the user. Ask, don't diagnose |
-| Reading a chart image back | Mediocre | Don't build round-trips through images; keep the JSON |
-
-Honest limits to state in-product: OCR of handwriting is assistive, not authoritative; the app should never silently create a mood rating or thought record from a photo. Failure is often *confident* — the model returns plausible wrong numbers rather than an error, so per-field confidence plus mandatory human confirmation is the only safe pattern. Also: images of worksheets are sensitive personal data — decide explicitly whether they're stored in Supabase Storage, retained, or discarded after extraction.
-
-## 6. Concrete recommendation — build order
-
-| # | Artefact | Data needed | Rendering |
+| # | Phase | Purpose | Typical duration |
 |---|---|---|---|
-| **1** | **Thought-record before/after slopegraph** | Per record: emotion label, intensity pre (0–100), intensity post, belief-in-thought pre/post, timestamp | RSC → static SVG via `d3-scale`. No LLM in the render path — this data is already typed. Ships the fastest and is the most clinically meaningful |
-| **2** | **Mood timeline with session markers** | Mood ratings (value, timestamp, optional note), session dates | RSC → static SVG, `d3-scale` + `d3-shape`. Gaps rendered as gaps. Client tooltip only |
-| **3** | **Five-areas formulation diagram (per record/session)** | Validated JSON: `{situation, thoughts[], emotions[{label,intensity}], physical[], behaviours[]}` | **LLM emits Zod-validated JSON → fixed-layout React SVG component.** This is the flagship learning exercise: structured output, validation, repair loop, deterministic render |
-| **4** | **Ranked theme + distortion frequency bars** | Counts of user-confirmed distortion tags and themes over a date range, with n | Plain SVG/HTML bars, server-rendered. Explicitly *not* a word cloud |
+| 1 | **Mood check** | Objective symptom tracking; makes progress explicit; surfaces risk (suicidality) before anything else | 2–5 min |
+| 2 | **Bridge from last session** | Continuity: "what stood out from last week?" Recovers the thread and tests retention | 2–3 min |
+| 3 | **Agenda setting** | Collaborative, *prioritised* list of 1–3 named items. Strategic, not open-ended venting | 3–5 min |
+| 4 | **Homework review** | Non-negotiable; skipping it extinguishes homework compliance | 5–10 min |
+| 5 | **Working the agenda items** | The core: guided discovery + one explicit technique (thought record, experiment, etc.) | 20–30 min |
+| 6 | **Capsule (periodic) summaries** | Interleaved *throughout* phase 5, every ~10 min or at each topic transition; checks shared understanding, consolidates learning | 1–2 min each |
+| 7 | **New homework** | Written down, rationale checked, likelihood-of-completion rated | 3–5 min |
+| 8 | **Final summary + feedback** | "What was most helpful today? Anything that bothered you?" Repairs alliance ruptures early | 3–5 min |
 
-Deferred: sankey, longitudinal Beck conceptualisation, emotion-wheel summaries. Revisit when data volume and a controlled taxonomy justify them.
+State-machine notes: phases 1–4 and 7–8 are near-mandatory transitions; phase 5↔6 is a loop; a **risk detection at phase 1 pre-empts the entire agenda** and re-routes. Session 1 differs: it adds socialisation to the cognitive model, problem list, goal setting, and psychoeducation.
 
-Cross-cutting rules: every artefact carries n, date range, and a `<details>` data table; palettes are neutral and Okabe–Ito-derived; no trend claims without stating the method; every LLM-derived element is labelled as such and user-editable.
+Sources: https://beckinstitute.org/ · https://mirecc.va.gov/MIRECC/docs/CBT-D_Manual_Depression.pdf · https://www.ncbi.nlm.nih.gov/books/NBK470241/
+
+---
+
+## 2. The arc across sessions
+
+Typical course: **12–20 sessions**, weekly, tapering to fortnightly/monthly.
+
+| Stage | Sessions | Content | How structure changes |
+|---|---|---|---|
+| Assessment & formulation | 1–2 (–4) | History, problem list, goals, measures baseline, shared longitudinal formulation (Beck's Cognitive Conceptualisation Diagram; Padesky's 5-Part / "hot cross bun" model) | Therapist-led; longer agenda-setting; heavy psychoeducation |
+| Early / skill-building | 3–6 | Behavioural activation, activity scheduling, thought records, distortion labelling | Highly structured, didactic; therapist sets most of the agenda |
+| Middle phase | 7–14 | Behavioural experiments, exposure, downward arrow → intermediate beliefs (rules/assumptions) and core beliefs; schema-level work | Client increasingly sets agenda; sessions shift from symptom-of-the-week to belief-level themes |
+| Relapse prevention & ending | last 2–4 | Therapy blueprint, early-warning signs, "what would I do if…", self-therapy sessions | Sessions spaced out (fortnightly/monthly boosters); client runs the structure themselves |
+
+The explicit goal is **the client becoming their own therapist** — structure is progressively handed over. That transfer is the design principle a self-help tool can honestly borrow.
+
+---
+
+## 3. Worksheet field specifications
+
+### 3.1 Thought Record — 5-column (Beck) and 7-column (Padesky, 1983)
+
+Padesky's 7-column record was the first to add evidence columns and an alternative/balanced-thought column (https://mindovermood.com/note-about-7-column-thought-record/). **Mind Over Mood worksheets are © Guilford Press — reproduce the *structure*, write your own labels and prompts.**
+
+| Col | Official label (MOM 2e, Wksht 9.2) | Type | Scale / constraint |
+|---|---|---|---|
+| 1 | Situation | text | Who / what / when / where |
+| 2 | Moods | array<{label, rating}> | Single word per mood; **0–100 %** |
+| 3 | Automatic Thoughts (Images) | array<{text, is_hot}> | One flagged as the **hot thought** |
+| 4 | Evidence That Supports the Hot Thought | text[] | Facts only, not interpretations |
+| 5 | Evidence That Does Not Support the Hot Thought | text[] | |
+| 6 | Alternative / Balanced Thoughts | {text, believability} | Believability **0–100 %** |
+| 7 | Rate Moods Now | array<{label, rating}> | Re-rate cols-2 moods, **0–100 %** |
+
+**5-column (Beck) variant:** Situation · Automatic Thought(s) *(+ belief % )* · Emotion(s) *(+ intensity 0–100)* · Adaptive/Alternative Response *(+ belief %)* · Outcome *(re-rate belief in AT %, re-rate emotion 0–100)*. Beck's DTR also has an optional **cognitive distortion** field on the AT.
+
+### 3.2 Behavioural Experiment Record (Bennett-Levy et al., *Oxford Guide to Behavioural Experiments in CBT*, 2004)
+
+| Field | Type | Notes |
+|---|---|---|
+| `target_cognition` | text | Belief to be tested |
+| `belief_rating_before` | int 0–100 | |
+| `alternative_belief` | text + int 0–100 | Optional B-vs-B design |
+| `experiment` | text | What, where, when, with whom |
+| `prediction` | text | Must be **specific and falsifiable** |
+| `safety_behaviours_to_drop` | text[] | |
+| `problems_anticipated` / `strategies` | text | |
+| `outcome` | text | What *actually* happened |
+| `belief_rating_after` | int 0–100 | |
+| `what_i_learned` | text | The reflective step — the point of the record |
+| `follow_up` | text | Next experiment |
+
+### 3.3 Activity Schedule / Weekly Activity Record
+
+Grid: 7 days × hourly or 3 blocks (morning/afternoon/evening). Per cell: `activity` (text), **`M` = Mastery 0–10**, **`P` = Pleasure 0–10** (Beck's original used 0–5; 0–10 is now common). Prospective variant adds `planned` vs `actual` and `mood_rating`.
+
+### 3.4 Exposure Hierarchy / SUDS Ladder
+
+`items[]`: `{ description, suds_anticipated: 0–100, rank }` — Wolpe's **Subjective Units of Distress Scale, 0–100** (0 = complete calm, 100 = worst imaginable). Exposure trial log: `{ item_id, date, suds_start, suds_peak, suds_end, duration_min, safety_behaviours_used[], learning }`. Inhibitory-learning variants replace habituation targets with `expectancy_before` / `outcome`.
+
+### 3.5 Downward Arrow
+
+Recursive: `{ thought, question: "If that were true, what would it mean about you/others/the future?" , child }` — repeat 3–6 levels until a **core belief** ("I'm unlovable", "I'm a failure", "the world is dangerous") is reached; terminate when answers stop changing.
+
+### 3.6 Cost-Benefit Analysis
+
+2×2: `advantages_of_believing` / `disadvantages_of_believing` / `advantages_of_alternative` / `disadvantages_of_alternative`; optional 0–100 weighting per row; `conclusion` text.
+
+### 3.7 Core Belief Worksheet (J. Beck)
+
+`old_core_belief` + `belief_now %` + `belief_most/least_this_week %`; `new_belief` + `belief_now %`; `evidence_contradicting_old_belief[]`; `evidence_supporting_old_belief_with_reframe[]` (two-column: evidence + reframe). Companion **Positive Data Log**: daily entries of evidence for the new belief.
+
+### 3.8 Safety-Behaviour Log
+
+`{ situation, feared_outcome, safety_behaviour, in_situation_anxiety 0–100, what_it_prevented_me_learning, dropped? (bool), result_when_dropped }`
+
+---
+
+## 4. Measures
+
+| Instrument | Items | Item scale | Range | Cutoffs | Licence |
+|---|---|---|---|---|---|
+| **PHQ-9** (depression, last 2 weeks) | 9 + 1 unscored functional-impairment item | 0–3 (not at all → nearly every day) | 0–27 | 5 / 10 / 15 / 20 = mild / moderate / moderately severe / severe | **Public domain.** "No permission required to reproduce, translate, display or distribute" (Pfizer, released 2010) |
+| **GAD-7** (anxiety) | 7 | 0–3 | 0–21 | 5 / 10 / 15 = mild / moderate / severe; ≥10 = clinical threshold | Public domain, same statement |
+| **PHQ-2** | 2 | 0–3 | 0–6 | ≥3 → administer PHQ-9 | Public domain |
+| **SRS** (Session Rating Scale, Duncan & Miller 2003) — alliance | 4 visual-analog 10 cm lines | 0–10 each | 0–40 | **≤36 = alliance concern** | **Licensed.** Free paper-and-pencil licence for individuals; *"NO ELECTRONIC OR DIGITAL USE OF THE SCALES IS PERMITTED"* without an authorised vendor agreement — **do not implement** |
+| **ORS** (Outcome Rating Scale) | 4 VAS | 0–10 | 0–40 | <25 clinical range | Same restriction as SRS |
+| **CTRS** (Cognitive Therapy Rating Scale) — *therapist* competence, not client-facing | 11 | 0–6 | 0–66 | ≥40 = competence threshold | Beck Institute, free for training use |
+
+**⚠ PHQ-9 item 9** — *"Thoughts that you would be better off dead, or of hurting yourself in some way"* — is a suicidality item. **Any response ≥1 must trigger escalation**, independent of total score. In `better-me`: hard-wire this into the deterministic risk classifier outside the LLM; a non-zero item 9 should short-circuit the session flow to signposting (crisis lines, GP/emergency), never to an LLM-generated response. Given that, seriously consider **omitting PHQ-9 item 9 entirely** or not administering PHQ-9 at all — administering a depression *screener* edges a self-reflection tool toward a diagnostic claim.
+
+Sources: https://www.phqscreeners.com · https://www.scottdmiller.com/downloadmeasures · https://beckinstitute.org/
+
+---
+
+## 5. Cognitive distortion taxonomy
+
+(Beck's "cognitive errors"; Burns, *Feeling Good*, popularised the 10-item list.)
+
+| Key | Distortion | One-line definition |
+|---|---|---|
+| `all_or_nothing` | All-or-nothing / black-and-white | Seeing things in two categories with no middle ground |
+| `overgeneralisation` | Overgeneralisation | Treating one event as a never-ending pattern ("always", "never") |
+| `mental_filter` | Mental filter | Dwelling on one negative detail so the whole picture darkens |
+| `disqualifying_positive` | Discounting the positive | Insisting positives "don't count" |
+| `jumping_conclusions` | Jumping to conclusions | Concluding without evidence — includes the next two |
+| `mind_reading` | Mind reading | Assuming you know what others think of you |
+| `fortune_telling` | Fortune telling | Predicting the future negatively as established fact |
+| `catastrophising` | Catastrophising / magnification | Assuming the worst outcome and that you couldn't cope |
+| `minimisation` | Minimisation | Shrinking your own strengths or good outcomes |
+| `emotional_reasoning` | Emotional reasoning | "I feel it, therefore it's true" |
+| `should_statements` | Should statements | Rigid rules for self/others; produces guilt or resentment |
+| `labelling` | Labelling | Attaching a fixed global label to self or others |
+| `personalisation` | Personalisation & blame | Taking responsibility for things not wholly in your control |
+| `tunnel_vision` | Tunnel vision | Seeing only the negative aspects of a situation |
+
+---
+
+## 6. Socratic questioning — prompt library
+
+Padesky's **four-stage model of guided discovery** ("Socratic Questioning: Changing Minds or Guiding Discovery?", 1993, https://padesky.com/newpad/wp-content/uploads/2012/11/socquest.pdf):
+
+1. **Informational questions** — surface facts outside current awareness
+2. **Empathic listening** — reflect accurately
+3. **Summarising** — collect what's emerged
+4. **Synthesising/analytical questions** — apply the new information to the original belief
+
+Stage-4 is the step most tools skip; without it, questioning becomes interrogation.
+
+**Question sequence for examining a thought** (Beck's standard evaluation questions):
+
+1. What went through your mind just then? What's the image?
+2. How much do you believe that, 0–100?
+3. What emotion does that bring, and how strong, 0–100?
+4. What's the evidence *for* this thought? What are the actual facts?
+5. What's the evidence *against* it — what facts don't fit?
+6. Is there an alternative explanation for what happened?
+7. What's the worst that could realistically happen — and how would you cope? What's the best? What's the most realistic?
+8. What's the effect of believing this thought? What would change if I believed something different?
+9. What would I tell a friend who told me this about themselves?
+10. Has this happened before? What actually happened then?
+11. Am I confusing a thought with a fact? Am I judging with hindsight I didn't have?
+12. Now — what's a more balanced way to put it? Re-rate belief and mood, 0–100.
+
+**Downward arrow (belief-level):** "Suppose that were true — what would that mean to you? … And if that were so, what would that say about you?" Repeat until it bottoms out.
+
+**Behavioural-experiment framing:** "How could we find out whether that's true? What would you predict? What exactly would we see if you're right — and what if you're wrong?"
+
+---
+
+## 7. Non-clinical tool: what's legitimate vs what needs a therapist
+
+**Legitimate for `better-me`:**
+- Structured self-reflection using CBT *shapes* — thought-record-style prompts, activity logs, values/goal setting, Socratic prompt sequences
+- Psychoeducation on the cognitive model, framed as general information
+- Self-tracking of mood on a plain 0–100 self-rating (not a validated screener)
+- Capsule summaries, homework-style intentions, blueprints — the self-management transfer that late-phase CBT aims at anyway
+- Explicit signposting to professional help and crisis services
+
+**Requires a licensed clinician — build hard refusals:**
+- Diagnosis, differential diagnosis, or interpreting a screener score as a condition
+- Any claim to treat, cure, or reduce symptoms of a disorder
+- Exposure therapy, trauma processing, imagery rescripting, schema-level restructuring — these are the interventions most likely to harm unsupervised
+- Risk assessment and safety planning; management of suicidality, self-harm, psychosis, eating disorders, substance dependence
+- Medication advice
+
+**Design consequences:** deterministic risk classifier outside the LLM as a hard gate on every turn (already your architecture); no gamification (streaks/rewards distort honest self-report and can shame relapse); label all outputs as reflection, never assessment; avoid clinical framing in copy ("session" is fine; "treatment", "therapy", "symptoms improved" are not); no clinical claims in marketing. Regulatory note: in the UK (MHRA) and EU (MDR), software claiming to *treat or diagnose* a condition can be a medical device; software offering general wellbeing reflection is not — the copy is what determines which side you land on. Get real regulatory advice before shipping publicly.
+
+**Key sources:** https://beckinstitute.org/cbt-resources/ · https://padesky.com/clinical-corner/publications/ · https://mindovermood.com/worksheets/ · https://mirecc.va.gov/MIRECC/docs/CBT-D_Manual_Depression.pdf · https://www.psychologytools.com/ · https://www.getselfhelp.co.uk/
