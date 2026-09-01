@@ -169,7 +169,17 @@ export class NullTranscriber implements Transcriber {
     return false;
   }
 
-  async transcribe(): Promise<Transcript> {
+  /**
+   * Parameters are declared even though they are unused.
+   *
+   * TypeScript permits an implementation with fewer parameters than its
+   * interface, so `transcribe()` type-checked fine — but it made the null
+   * engine structurally different from every real one, and a caller passing
+   * an AbortSignal would have had it silently dropped. Matching the full
+   * signature keeps the seam honest: swapping engines must never change what
+   * a caller can pass.
+   */
+  async transcribe(_audio: Blob, _opts: TranscribeOptions): Promise<Transcript> {
     throw new Error(
       "No transcription engine is configured. The recording is safe on this " +
         "device, but it cannot be transcribed. Configure an engine (or pick " +
