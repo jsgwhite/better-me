@@ -58,6 +58,9 @@ htmlcov/
 .vscode/
 *.swp
 
+# Loop checkpoints (runtime state, not source)
+loops/state/
+
 # Local model / data artefacts
 *.gguf
 *.safetensors
