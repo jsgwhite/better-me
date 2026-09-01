@@ -1,22 +1,22 @@
 /**
  * Fixture data — stands in for Supabase until P0 lands.
  *
- * Deliberately mixed: three different measurement kinds, one goal with no
- * metric at all, and a couple of days of gaps so the "12 of the last 30"
- * display has something honest to show.
+ * Deliberately messy: skipped days, genuinely missing days, and one goal with
+ * no metric at all, so the coverage line and the empty states have something
+ * honest to render.
  */
 import type { Entry, Goal, Metric, Task } from "@/lib/measurements";
 
 export const TODAY = "2026-09-01";
 
 export const metrics: Metric[] = [
-  { id: "m_gym", name: "Gym", kind: "duration", unit: "min", target: 45 },
-  { id: "m_coffee", name: "Coffee", kind: "count", unit: "cups", target: 3 },
-  { id: "m_deep", name: "Deep work", kind: "quantity", unit: "hours", target: 4 },
-  { id: "m_screen", name: "Screen time", kind: "limit", unit: "hours", target: 2 },
-  { id: "m_sleep", name: "Sleep", kind: "band", unit: "hours", bandLow: 7, bandHigh: 9 },
-  { id: "m_mood", name: "Mood", kind: "rating" },
-  { id: "m_meds", name: "Meditated", kind: "binary" },
+  { id: "m_gym", name: "Gym", valueKind: "duration", evaluation: "at_least", unit: "min", target: 45 },
+  { id: "m_coffee", name: "Coffee", valueKind: "count", evaluation: "at_most", unit: "cups", target: 3 },
+  { id: "m_deep", name: "Deep work", valueKind: "quantity", evaluation: "at_least", unit: "hours", target: 4 },
+  { id: "m_screen", name: "Screen time", valueKind: "quantity", evaluation: "at_most", unit: "hours", target: 2 },
+  { id: "m_sleep", name: "Sleep", valueKind: "quantity", evaluation: "within_band", unit: "hours", bandLow: 7, bandHigh: 9 },
+  { id: "m_mood", name: "Mood", valueKind: "rating", evaluation: "none" },
+  { id: "m_meds", name: "Meditated", valueKind: "bool", evaluation: "at_least", target: 1 },
 ];
 
 function seed(): Entry[] {
@@ -35,9 +35,14 @@ function seed(): Entry[] {
     date.setUTCDate(date.getUTCDate() - d);
     const iso = date.toISOString().slice(0, 10);
     for (const m of metrics) {
+      // a few explicit skips, so "skipped" and "no entry" are distinguishable
+      if (m.id === "m_gym" && d % 11 === 0) {
+        out.push({ metricId: m.id, observedOn: iso, state: "skipped" });
+        continue;
+      }
       const v = vals[m.id]?.(d) ?? null;
-      if (v === null) continue;
-      out.push({ metricId: m.id, observedOn: iso, value: v });
+      if (v === null) continue; // genuinely no entry
+      out.push({ metricId: m.id, observedOn: iso, state: "logged", value: v });
     }
   }
   return out;
@@ -46,35 +51,22 @@ function seed(): Entry[] {
 export const entries: Entry[] = seed();
 
 export const goals: Goal[] = [
-  {
-    id: "g_sleep",
-    statement: "Sleep between 7 and 9 hours",
-    metricId: "m_sleep",
-    targetDate: "2026-12-01",
-  },
-  {
-    id: "g_scroll",
-    statement: "Less doomscrolling in the evening",
-    metricId: "m_screen",
-  },
-  {
-    id: "g_move",
-    statement: "Move most days",
-    metricId: "m_gym",
-  },
+  { id: "g_sleep", statement: "Sleep between 7 and 9 hours", metricId: "m_sleep", targetDate: "2026-12-01" },
+  { id: "g_scroll", statement: "Less doomscrolling in the evening", metricId: "m_screen" },
+  { id: "g_move", statement: "Move most days", metricId: "m_gym" },
   {
     id: "g_father",
     statement: "Make peace with my father",
     metricId: null,
-    note: "Not measurable, and that is deliberate. Tracked with check-ins, not a chart.",
+    note: "Not measurable, and that is deliberate. Tracked with steps and notes, not a chart.",
   },
 ];
 
 export const tasks: Task[] = [
-  { id: "t1", goalId: "g_sleep", title: "Move phone charger out of the bedroom", estimateMinutes: 10, actualMinutes: 5, doneOn: "2026-08-20" },
+  { id: "t1", goalId: "g_sleep", title: "Move phone charger out of the bedroom", estimateMinutes: 15, actualMinutes: 5, doneOn: "2026-08-20" },
   { id: "t2", goalId: "g_sleep", title: "Set a wind-down alarm for 22:15", estimateMinutes: 5, actualMinutes: 15, doneOn: "2026-08-22" },
-  { id: "t3", goalId: "g_sleep", title: "Try two weeks without late coffee", estimateMinutes: 0, dueOn: "2026-09-14" },
+  { id: "t3", goalId: "g_sleep", title: "Try two weeks without late coffee", dueOn: "2026-09-14" },
   { id: "t4", goalId: "g_scroll", title: "Grayscale mode after 21:00", estimateMinutes: 15 },
-  { id: "t5", goalId: "g_move", title: "Book a returner session at the gym", estimateMinutes: 20, dueOn: "2026-09-05" },
+  { id: "t5", goalId: "g_move", title: "Book a returner session at the gym", estimateMinutes: 30, dueOn: "2026-09-05" },
   { id: "t6", goalId: "g_father", title: "Draft the letter I will not send", estimateMinutes: 60 },
 ];

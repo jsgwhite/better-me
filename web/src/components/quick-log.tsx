@@ -1,15 +1,24 @@
 /**
  * The quick-log row — the ONLY client component on this page.
  *
- * This is the daily friction point: gate G4 says logging five metrics must
- * take ≤ 6 interactions. That constraint is why binary is one tap, count is
- * +/- steppers, and "same as yesterday" exists at all.
+ * REVISED after research/2026-09-01-goal-tracking-ux.md. Four changes, each
+ * fixing something the first cut got wrong:
+ *
+ *  1. Ratings are an 11-chip row, not a slider. A slider must render SOME
+ *     position, so an unlogged mood displayed as "5" — the UI asserting a
+ *     feeling the user never reported. Chips have a true empty state.
+ *  2. Skip is a first-class recorded state. "Not applicable" and "never
+ *     answered" are different facts; collapsing them makes coverage lie.
+ *  3. "Same as yesterday" only prefills quantities and durations. Copying a
+ *     mood forward fabricates emotional data.
+ *  4. Copy shows a diff and must be confirmed, rather than silently writing.
  */
 "use client";
 
 import { useState } from "react";
 import {
-  KIND_META,
+  KIND_LABEL,
+  isPrefillable,
   shiftDate,
   verdictFor,
   type Entry,
@@ -19,9 +28,10 @@ import {
 const VERDICT_STYLE: Record<string, string> = {
   met: "text-emerald-400",
   under: "text-amber-500",
-  over: "text-red-400",
+  over: "text-amber-500",
   logged: "text-neutral-400",
-  none: "text-neutral-600",
+  skipped: "text-neutral-600",
+  none: "text-neutral-700",
 };
 
 export function QuickLog({
@@ -35,35 +45,53 @@ export function QuickLog({
 }) {
   const [date, setDate] = useState(today);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
+  const [pendingCopy, setPendingCopy] = useState<Metric[] | null>(null);
 
-  const valueFor = (metricId: string, on: string) =>
-    entries.find((e) => e.metricId === metricId && e.observedOn === on)?.value;
+  const entryFor = (metricId: string, on: string) =>
+    entries.find((e) => e.metricId === metricId && e.observedOn === on);
 
-  /** Upsert, never append — one value per metric per day. */
-  function setValue(metricId: string, value: number) {
+  /** Upsert, never append — one row per metric per day. */
+  function write(metricId: string, patch: Partial<Entry>) {
     setEntries((prev) => {
       const rest = prev.filter(
         (e) => !(e.metricId === metricId && e.observedOn === date),
       );
-      return [...rest, { metricId, observedOn: date, value }];
+      return [
+        ...rest,
+        { metricId, observedOn: date, state: "logged", ...patch } as Entry,
+      ];
     });
   }
 
-  function copyYesterday() {
+  const setValue = (id: string, value: number) =>
+    write(id, { state: "logged", value });
+  const skip = (id: string) => write(id, { state: "skipped", value: undefined });
+
+  /** Only carries forward slow-moving quantities — never ratings or binaries. */
+  function proposeCopy() {
     const y = shiftDate(date, -1);
-    for (const m of metrics) {
-      const v = valueFor(m.id, y);
-      if (v !== undefined) setValue(m.id, v);
-    }
+    const eligible = metrics.filter(
+      (m) =>
+        isPrefillable(m) &&
+        entryFor(m.id, y)?.state === "logged" &&
+        entryFor(m.id, date) === undefined,
+    );
+    setPendingCopy(eligible);
   }
 
-  const loggedToday = metrics.filter(
-    (m) => valueFor(m.id, date) !== undefined,
-  ).length;
+  function confirmCopy() {
+    const y = shiftDate(date, -1);
+    for (const m of pendingCopy ?? []) {
+      const prev = entryFor(m.id, y);
+      if (prev?.value !== undefined) setValue(m.id, prev.value);
+    }
+    setPendingCopy(null);
+  }
+
+  const answered = metrics.filter((m) => entryFor(m.id, date)).length;
 
   return (
     <section className="rounded-lg border border-neutral-800 bg-neutral-950">
-      {/* date scrubber — backfill is a first-class action, not a hidden edit */}
       <header className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
         <button
           onClick={() => setDate(shiftDate(date, -1))}
@@ -85,37 +113,91 @@ export function QuickLog({
         </button>
 
         <span className="ml-auto text-xs text-neutral-500">
-          {loggedToday} of {metrics.length} logged
+          {answered} of {metrics.length} answered
         </span>
         <button
-          onClick={copyYesterday}
+          onClick={proposeCopy}
           className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
         >
-          Same as yesterday
+          Copy amounts from yesterday
         </button>
       </header>
 
+      {pendingCopy && (
+        <div className="border-b border-neutral-800 bg-neutral-900/60 px-4 py-3 text-xs">
+          {pendingCopy.length === 0 ? (
+            <div className="flex items-center gap-3 text-neutral-400">
+              Nothing to copy — yesterday has no unfilled amounts.
+              <button
+                onClick={() => setPendingCopy(null)}
+                className="ml-auto text-neutral-300 underline"
+              >
+                Close
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="text-neutral-300">
+                Will copy: {pendingCopy.map((m) => m.name).join(", ")}.
+                <span className="text-neutral-500">
+                  {" "}
+                  Ratings and yes/no are never copied.
+                </span>
+              </span>
+              <button
+                onClick={confirmCopy}
+                className="ml-auto rounded bg-amber-700 px-2 py-1 font-medium text-amber-50"
+              >
+                Copy
+              </button>
+              <button
+                onClick={() => setPendingCopy(null)}
+                className="text-neutral-400 underline"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <ul className="divide-y divide-neutral-800">
         {metrics.map((m) => {
-          const v = valueFor(m.id, date);
-          const verdict = verdictFor(m, v);
+          const entry = entryFor(m.id, date);
+          const verdict = verdictFor(m, entry);
           return (
             <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-              <div className="w-32 shrink-0">
+              <div className="w-28 shrink-0">
                 <div className="text-sm">{m.name}</div>
                 <div className="text-[10px] uppercase tracking-wide text-neutral-600">
-                  {KIND_META[m.kind].label}
+                  {KIND_LABEL[m.valueKind]}
                 </div>
               </div>
 
               <div className="flex flex-1 items-center gap-2">
-                <Control metric={m} value={v} onChange={(n) => setValue(m.id, n)} />
+                <Control
+                  metric={m}
+                  entry={entry}
+                  onChange={(n) => setValue(m.id, n)}
+                />
               </div>
 
-              <div
-                className={`w-24 shrink-0 text-right text-xs ${VERDICT_STYLE[verdict]}`}
+              <button
+                onClick={() => skip(m.id)}
+                aria-label={`Skip ${m.name}`}
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                  entry?.state === "skipped"
+                    ? "bg-neutral-800 text-neutral-300"
+                    : "text-neutral-600 hover:text-neutral-400"
+                }`}
               >
-                {verdictLabel(m, v, verdict)}
+                skip
+              </button>
+
+              <div
+                className={`w-20 shrink-0 text-right text-xs ${VERDICT_STYLE[verdict]}`}
+              >
+                {label(m, entry, verdict)}
               </div>
             </li>
           );
@@ -125,45 +207,52 @@ export function QuickLog({
   );
 }
 
-function verdictLabel(m: Metric, v: number | undefined, verdict: string) {
-  if (v === undefined) return "—";
-  if (m.kind === "binary") return v > 0 ? "done" : "not today";
-  const unit = m.unit ? ` ${m.unit}` : "";
-  const shown = `${v}${unit}`;
+function label(m: Metric, e: Entry | undefined, verdict: string) {
+  if (!e) return "—";
+  if (e.state === "skipped") return "skipped";
+  if (m.valueKind === "bool") return (e.value ?? 0) > 0 ? "yes" : "no";
+  const shown = `${e.value}${m.unit ? ` ${m.unit}` : ""}`;
   if (verdict === "met") return `${shown} ✓`;
   if (verdict === "over") return `${shown} over`;
-  if (verdict === "under") return shown;
   return shown;
 }
 
-/** One control per measurement kind. Gate G3 asserts all seven render. */
+/** One control per valueKind. Gate G3 asserts all five render. */
 function Control({
   metric,
-  value,
+  entry,
   onChange,
 }: {
   metric: Metric;
-  value: number | undefined;
+  entry: Entry | undefined;
   onChange: (n: number) => void;
 }) {
+  const logged = entry?.state === "logged";
+  const value = logged ? entry?.value : undefined;
   const label = `${metric.name} value`;
 
-  switch (metric.kind) {
-    case "binary":
+  switch (metric.valueKind) {
+    case "bool":
       return (
-        <button
-          role="checkbox"
-          aria-checked={(value ?? 0) > 0}
-          aria-label={label}
-          onClick={() => onChange((value ?? 0) > 0 ? 0 : 1)}
-          className={`h-7 w-7 rounded border text-sm ${
-            (value ?? 0) > 0
-              ? "border-emerald-600 bg-emerald-900/40 text-emerald-300"
-              : "border-neutral-700 text-neutral-600 hover:border-neutral-500"
-          }`}
-        >
-          {(value ?? 0) > 0 ? "✓" : ""}
-        </button>
+        <div className="flex gap-1.5" role="group" aria-label={label}>
+          {[
+            { v: 1, t: "Yes" },
+            { v: 0, t: "No" },
+          ].map((o) => (
+            <button
+              key={o.v}
+              aria-pressed={value === o.v}
+              onClick={() => onChange(o.v)}
+              className={`rounded border px-2.5 py-1 text-xs ${
+                value === o.v
+                  ? "border-emerald-600 bg-emerald-900/40 text-emerald-300"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+              }`}
+            >
+              {o.t}
+            </button>
+          ))}
+        </div>
       );
 
     case "count":
@@ -177,7 +266,7 @@ function Control({
             −
           </button>
           <span className="w-8 text-center text-sm tabular-nums">
-            {value ?? 0}
+            {value ?? "–"}
           </span>
           <button
             aria-label={`Increase ${metric.name}`}
@@ -189,28 +278,33 @@ function Control({
         </div>
       );
 
+    /**
+     * Chips, not a slider. A slider always shows a thumb somewhere, so an
+     * unanswered rating renders as a value the user never gave. In a
+     * reflection app that is fabricated emotional data.
+     */
     case "rating":
       return (
-        <div className="flex flex-1 items-center gap-3">
-          <input
-            type="range"
-            min={1}
-            max={10}
-            aria-label={label}
-            value={value ?? 5}
-            onChange={(e) => onChange(Number(e.target.value))}
-            className="flex-1 accent-amber-600"
-          />
-          <span className="w-6 text-sm tabular-nums text-neutral-400">
-            {value ?? "–"}
-          </span>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={label}>
+          {Array.from({ length: 11 }, (_, n) => (
+            <button
+              key={n}
+              aria-pressed={value === n}
+              onClick={() => onChange(n)}
+              className={`h-6 w-6 rounded text-[11px] tabular-nums ${
+                value === n
+                  ? "bg-amber-700 text-amber-50"
+                  : "bg-neutral-900 text-neutral-500 hover:bg-neutral-800"
+              }`}
+            >
+              {n}
+            </button>
+          ))}
         </div>
       );
 
-    case "duration":
     case "quantity":
-    case "limit":
-    case "band":
+    case "duration":
       return (
         <input
           type="number"
@@ -219,7 +313,7 @@ function Control({
           value={value ?? ""}
           placeholder="–"
           onChange={(e) =>
-            onChange(e.target.value === "" ? 0 : Number(e.target.value))
+            e.target.value !== "" && onChange(Number(e.target.value))
           }
           className="w-24 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm tabular-nums outline-none focus:border-amber-600"
         />
