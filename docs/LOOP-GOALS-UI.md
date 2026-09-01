@@ -236,6 +236,31 @@ that resets to zero is a punishment. G8 enforces the difference in CI.
 
 ---
 
+## Build log — what actually broke
+
+**`tsc --noEmit` is not a build.** The gate script ran typecheck + the honesty
+lint and reported green while the dev server was throwing
+`Export KIND_META doesn't exist in target module`. Renaming exports in
+`measurements.ts` left stale imports in `page.tsx`; tsc was being run in a way
+that passed, but the bundler could not resolve the module. A watch-pattern
+alert on the dev server caught it, not the gates.
+
+Fix: `gates` now runs `tsc --noEmit && next build && check-honesty`. **If a
+gate cannot fail, it is not a gate** — and a gate that never compiles the app
+cannot fail on a broken import.
+
+Related: the first version of the honesty lint scanned *rendered dev-server
+HTML* and flagged `xp` inside Next's own `segment-explorer-node.js`. The gate
+was judging the framework. Scan source, not output.
+
+And it flagged the project's own copy — "Gaps are information, not failure" —
+which *refuses* the framing the gate exists to prevent. A gate that forces you
+to delete the sentence stating your principle is measuring the wrong thing, so
+negations are now allowed. A gate that cries wolf gets switched off, and then
+you have no gate.
+
+---
+
 ## Related
 
 - `docs/GOAL-LOOPS.md` — the loop concept, doors, and first worked example
