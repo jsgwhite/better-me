@@ -290,6 +290,20 @@ suite says about it. With valid JSX the gate caught it immediately.
 > test that does not verify its own mutation compiled is measuring nothing at
 > all.
 
+### Postscript: the same bug, in the monitoring
+
+The dev server was launched watching for the literal string `"Error"`. Dev
+servers emit errors constantly during normal editing — every transient HMR
+message became an alert, the rate limiter throttled them, and the harness
+eventually disabled the watch entirely.
+
+That is defect #3 again, one level up: a signal that fires on non-events trains
+you to ignore it, and then you miss the real one. Watch for *specific* strings
+on *bounded* processes; a long-lived dev server needs no watcher at all,
+because the gates already tell you when the build is broken.
+
+> Good monitoring is defined by what it does not alert on.
+
 ---
 
 ## Related
