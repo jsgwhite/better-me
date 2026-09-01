@@ -75,3 +75,8 @@ web/out/
 web/test-results/
 web/playwright-report/
 web/e2e/.results.json
+
+# Benchmark scratch (models sometimes write files instead of stdout)
+/measurement.ts
+web/src/lib/measurement.ts
+loops/state/
