@@ -21,7 +21,22 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="bg-neutral-900 text-neutral-100 antialiased">
+      {/*
+        suppressHydrationWarning is scoped to <body> ONLY.
+
+        Browser extensions (Grammarly, password managers) inject attributes
+        like data-gr-ext-installed into <body> before React hydrates, which
+        React reports as a server/client mismatch. It is not our bug and we
+        cannot prevent it.
+
+        This suppresses attribute diffs on this ONE element, one level deep —
+        it does not silence hydration errors in the app's own components. If a
+        real mismatch appears inside the tree, it will still be reported.
+      */}
+      <body
+        suppressHydrationWarning
+        className="bg-neutral-900 text-neutral-100 antialiased"
+      >
         <div className="flex h-screen overflow-hidden">
           <Rail />
           <main className="flex-1 overflow-y-auto">{children}</main>
