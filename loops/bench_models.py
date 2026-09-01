@@ -25,7 +25,9 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -247,12 +249,21 @@ TASKS = [
 
 
 def run_model(model: str, prompt: str) -> tuple[str, float, str | None]:
+    """Run one benchmark call in a throwaway directory.
+
+    Models under test sometimes WRITE FILES rather than answering on stdout —
+    the typescript task produced a `measurement.ts` in the repo root that
+    shadowed the real module and got committed by accident. Sandboxing the cwd
+    makes that impossible rather than merely unlikely.
+    """
     t0 = time.time()
     try:
+        scratch = tempfile.mkdtemp(prefix="bench-")
         r = subprocess.run(
             ["opencode", "run", "--model", model, prompt],
-            capture_output=True, text=True, timeout=TIMEOUT_S,
+            capture_output=True, text=True, timeout=TIMEOUT_S, cwd=scratch,
         )
+        shutil.rmtree(scratch, ignore_errors=True)
         out = (r.stdout or "") + (r.stderr or "")
         # Strip opencode's banner. The first version used '·' which did not
         # match reliably (encoding + leading '>'), so EVERY model appeared to
