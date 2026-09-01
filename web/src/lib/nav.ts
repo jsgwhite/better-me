@@ -13,6 +13,7 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {
     heading: "Library",
     items: [
+      { href: "/sessions", label: "Sessions", glyph: "◈" },
       { href: "/artefacts", label: "Artefacts", glyph: "◫" },
       { href: "/goals", label: "Goals & tasks", glyph: "✓" },
       { href: "/timeline", label: "Timeline", glyph: "◷" },
