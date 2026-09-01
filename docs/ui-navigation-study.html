@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>better-me — navigation & layout study</title>
+<style>
+:root{
+  --bg:#12100e; --surface:#191614; --surface-2:#211d1a; --raised:#2a2521;
+  --ink:#f0ebe4; --ink-2:#b3a99d; --ink-3:#7d7469;
+  --line:#302a25; --line-2:#3d352e;
+  --accent:#c8763f;            /* single accent. warm, not indigo. */
+  --accent-ink:#e9a06a;
+  --alert:#c4554d; --alert-bg:#2a1a18;
+  --ok:#6d8f6a;
+  --r:6px;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+a{color:inherit}
+
+/* ─── shell ─────────────────────────────────────────── */
+.shell{display:grid;grid-template-columns:236px 1fr;height:100vh;overflow:hidden}
+
+/* ─── left rail ─────────────────────────────────────── */
+.rail{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.brand{padding:16px 18px 14px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:7px}
+.brand b{font-family:var(--serif);font-size:17px;font-weight:600;letter-spacing:-.01em}
+.brand span{font-size:10px;color:var(--ink-3);font-family:var(--mono);letter-spacing:.06em}
+.railscroll{flex:1;overflow-y:auto;padding:12px 10px}
+.rgroup{margin-bottom:20px}
+.rlabel{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);padding:0 8px 7px}
+.ritem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:6px 8px;border-radius:var(--r);color:var(--ink-2);font-size:13.5px}
+.ritem:hover{background:var(--surface-2);color:var(--ink)}
+.ritem[aria-current="true"]{background:var(--raised);color:var(--ink);font-weight:500}
+.ritem .gl{width:15px;text-align:center;color:var(--ink-3);font-size:12px;flex:none}
+.ritem[aria-current="true"] .gl{color:var(--accent-ink)}
+.ivn{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;border-radius:var(--r);text-align:left}
+.ivn:hover{background:var(--surface-2)}
+.ivn[aria-current="true"]{background:var(--raised)}
+.dot{width:6px;height:6px;border-radius:50%;flex:none}
+.ivn .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+.ivn .m{font-size:10px;color:var(--ink-3);font-family:var(--mono);flex:none}
+.railfoot{border-top:1px solid var(--line);padding:10px}
+.disc{display:flex;gap:8px;padding:8px 9px;border-radius:var(--r);background:var(--surface-2);font-size:11.5px;color:var(--ink-2);line-height:1.4;margin-bottom:7px}
+.disc b{color:var(--ink);font-weight:600}
+.help{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:8px;border-radius:var(--r);background:var(--alert-bg);color:#eda49d;border:1px solid #4a2b28;font-size:12.5px;font-weight:600}
+.help:hover{background:#3a201d}
+
+/* ─── main ──────────────────────────────────────────── */
+.main{overflow-y:auto;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:5;background:rgba(18,16,14,.93);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:13px 30px;display:flex;align-items:center;gap:14px;flex:none}
+.crumb{font-size:12px;color:var(--ink-3);font-family:var(--mono)}
+.crumb b{color:var(--ink-2);font-weight:400}
+.pad{padding:30px;max-width:1080px;width:100%}
+h1{font-family:var(--serif);font-size:27px;font-weight:600;letter-spacing:-.015em;margin-bottom:6px}
+h2{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin-bottom:12px}
+.lede{color:var(--ink-2);font-size:14.5px;max-width:62ch;margin-bottom:28px}
+.sec{margin-bottom:34px}
+
+/* home */
+.ivgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.ivcard{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 17px;text-align:left;display:block;width:100%;transition:border-color .12s}
+.ivcard:hover{border-color:var(--line-2)}
+.ivhead{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.mtag{font-size:10px;font-family:var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.ivcard h3{font-family:var(--serif);font-size:18px;font-weight:600;margin-bottom:5px}
+.ivmeta{font-size:12.5px;color:var(--ink-3);margin-bottom:13px}
+.phases{display:flex;align-items:center;gap:5px;margin-bottom:13px}
+.ph{height:3px;flex:1;border-radius:2px;background:var(--line-2)}
+.ph.on{background:var(--accent)}
+.ivfoot{display:flex;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid var(--line)}
+.cont{font-size:12.5px;color:var(--accent-ink);font-weight:500}
+.newiv{background:none;border:1px dashed var(--line-2);border-radius:8px;padding:16px;color:var(--ink-3);display:flex;align-items:center;justify-content:center;gap:8px;min-height:150px;font-size:13.5px}
+.newiv:hover{border-color:var(--accent);color:var(--accent-ink)}
+
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.art{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 13px;text-align:left}
+.art:hover{border-color:var(--line-2)}
+.art .ty{font-size:10px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--accent-ink);margin-bottom:6px}
+.art .ti{font-size:13.5px;margin-bottom:5px;line-height:1.35}
+.art .dt{font-size:11.5px;color:var(--ink-3)}
+
+/* compare / picker */
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.col{border-right:1px solid var(--line);display:flex;flex-direction:column}
+.col:last-child{border-right:none}
+.col.sel{background:var(--surface-2)}
+.colhead{padding:16px 16px 14px;border-bottom:1px solid var(--line)}
+.colhead h3{font-family:var(--serif);font-size:18px;font-weight:600;margin-bottom:4px}
+.colhead .sub{font-size:11.5px;color:var(--ink-3);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.row{padding:13px 16px;border-bottom:1px solid var(--line);flex:none}
+.row:last-of-type{border-bottom:none}
+.rk{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:5px}
+.rv{font-size:13px;color:var(--ink-2);line-height:1.45}
+.pick{margin:auto 16px 16px;padding:8px;border:1px solid var(--line-2);border-radius:var(--r);font-size:13px;font-weight:500}
+.pick:hover{border-color:var(--accent);color:var(--accent-ink)}
+.col.sel .pick{background:var(--accent);border-color:var(--accent);color:#1a120b;font-weight:600}
+
+/* session */
+.sess{display:grid;grid-template-columns:1fr 296px;flex:1;min-height:0;overflow:hidden}
+.conv{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.phasebar{padding:11px 26px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:0;flex:none;background:var(--surface)}
+.pstep{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink-3);padding-right:13px}
+.pstep .pd{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--line-2);flex:none}
+.pstep.done .pd{background:var(--ink-3);border-color:var(--ink-3)}
+.pstep.now{color:var(--accent-ink);font-weight:600}
+.pstep.now .pd{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px rgba(200,118,63,.18)}
+.pline{width:16px;height:1px;background:var(--line-2);margin-right:13px}
+.msgs{flex:1;overflow-y:auto;padding:26px}
+.msg{margin-bottom:22px;max-width:63ch}
+.who{font-size:10px;font-family:var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px}
+.msg.u .who{color:var(--accent-ink)}
+.msg p{margin-bottom:10px;font-size:14.5px;line-height:1.62}
+.msg.a p{font-family:var(--serif);font-size:15.5px;line-height:1.68}
+.cite{display:inline-block;font-size:10px;font-family:var(--mono);color:var(--accent-ink);background:rgba(200,118,63,.12);border-radius:3px;padding:0 4px;vertical-align:super;margin-left:1px}
+.composer{flex:none;padding:16px 26px 20px;border-top:1px solid var(--line)}
+.cbox{display:flex;align-items:flex-end;gap:10px;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:11px 13px}
+.cbox:focus-within{border-color:var(--accent)}
+.cbox textarea{flex:1;background:none;border:none;resize:none;color:var(--ink);font:inherit;font-size:14.5px;outline:none;min-height:22px}
+.cbox textarea::placeholder{color:var(--ink-3)}
+.send{width:28px;height:28px;border-radius:5px;background:var(--accent);color:#1a120b;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.chint{font-size:11px;color:var(--ink-3);margin-top:8px;display:flex;justify-content:space-between}
+
+/* right dock — the honesty panel */
+.dock{overflow-y:auto;background:var(--surface);display:flex;flex-direction:column}
+.dsec{padding:16px 17px;border-bottom:1px solid var(--line)}
+.dh{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin-bottom:11px;display:flex;justify-content:space-between}
+.src{display:flex;gap:9px;margin-bottom:11px}
+.src .n{font-size:10px;font-family:var(--mono);color:var(--accent-ink);flex:none;padding-top:2px}
+.src .b{min-width:0}
+.src .t{font-size:12.5px;line-height:1.35;margin-bottom:2px}
+.src .m{font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+.acard{border:1px solid var(--line-2);border-radius:6px;padding:11px 12px;margin-bottom:9px;background:var(--surface-2)}
+.acard .ty{font-size:10px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--accent-ink);margin-bottom:5px}
+.acard .ti{font-family:var(--serif);font-size:14.5px;margin-bottom:8px}
+.acts{display:flex;gap:12px;font-size:11.5px;color:var(--ink-3)}
+.acts button:hover{color:var(--accent-ink)}
+.capture{width:100%;padding:8px;border:1px dashed var(--line-2);border-radius:var(--r);color:var(--ink-3);font-size:12.5px}
+.capture:hover{border-color:var(--accent);color:var(--accent-ink)}
+.risk{margin-top:auto;padding:14px 17px;border-top:1px solid var(--line)}
+.rbadge{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink-2)}
+.rbadge .d{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+
+/* nav-map screen */
+.tree{font-family:var(--mono);font-size:12.5px;line-height:1.95;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px 22px;overflow-x:auto;white-space:pre}
+.tree b{color:var(--ink);font-weight:600}
+.tree i{color:var(--ink-3);font-style:normal}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);padding:0 12px 8px 0;font-weight:600;border-bottom:1px solid var(--line)}
+td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);color:var(--ink-2);vertical-align:top}
+td code{font-family:var(--mono);font-size:12px;color:var(--accent-ink)}
+td b{color:var(--ink);font-weight:500}
+
+.hide{display:none !important}
+.note{font-size:12.5px;color:var(--ink-3);border-left:2px solid var(--line-2);padding-left:12px;margin-top:14px;max-width:66ch;line-height:1.55}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- LEFT RAIL -->
+  <nav class="rail">
+    <div class="brand"><b>better&#8288;-&#8288;me</b><span>v0</span></div>
+    <div class="railscroll">
+      <div class="rgroup">
+        <button class="ritem" data-go="home" aria-current="true"><span class="gl">⌂</span>Home</button>
+        <button class="ritem" data-go="map"><span class="gl">⌗</span>Route map</button>
+      </div>
+      <div class="rgroup">
+        <div class="rlabel">Interventions</div>
+        <button class="ivn" data-go="session"><span class="dot" style="background:#8a6cb0"></span><span class="t">Shadow work</span><span class="m">JUN</span></button>
+        <button class="ivn"><span class="dot" style="background:#4f8ab0"></span><span class="t">Sleep anxiety</span><span class="m">CBT</span></button>
+        <button class="ivn"><span class="dot" style="background:#6d8f6a"></span><span class="t">Morning routine</span><span class="m">BEH</span></button>
+        <button class="ritem" data-go="pick" style="margin-top:4px"><span class="gl">+</span>New intervention</button>
+      </div>
+      <div class="rgroup">
+        <div class="rlabel">Library</div>
+        <button class="ritem"><span class="gl">◫</span>Artefacts <span style="margin-left:auto;font-size:11px;color:var(--ink-3);font-family:var(--mono)">34</span></button>
+        <button class="ritem"><span class="gl">✓</span>Goals &amp; tasks</button>
+        <button class="ritem"><span class="gl">◷</span>Timeline</button>
+        <button class="ritem"><span class="gl">▤</span>Sources</button>
+      </div>
+      <div class="rgroup">
+        <button class="ritem"><span class="gl">⚙</span>Settings</button>
+      </div>
+    </div>
+    <div class="railfoot">
+      <div class="disc"><span>ⓘ</span><div><b>This is AI, not a therapist.</b> It cannot diagnose or treat.</div></div>
+      <button class="help">☎ Get real help</button>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main" id="main">
+
+    <!-- ══ HOME — Monitor surface ══ -->
+    <section data-screen="home">
+      <div class="topbar"><div class="crumb"><b>Home</b></div></div>
+      <div class="pad">
+        <h1>Where you left off</h1>
+        <p class="lede">Three interventions open. Nothing here is scored, streaked, or gamified — it is a record, not a game.</p>
+
+        <div class="sec">
+          <h2>Interventions</h2>
+          <div class="ivgrid">
+            <button class="ivcard" data-go="session">
+              <div class="ivhead"><span class="dot" style="background:#8a6cb0"></span><span class="mtag">Jungian</span></div>
+              <h3>Shadow work</h3>
+              <div class="ivmeta">Session 4 · last touched 2 days ago</div>
+              <div class="phases"><i class="ph on"></i><i class="ph on"></i><i class="ph on"></i><i class="ph"></i><i class="ph"></i></div>
+              <div class="ivfoot"><span style="font-size:12.5px;color:var(--ink-3)">7 artefacts</span><span class="cont">Continue →</span></div>
+            </button>
+            <button class="ivcard">
+              <div class="ivhead"><span class="dot" style="background:#4f8ab0"></span><span class="mtag">CBT</span></div>
+              <h3>Sleep anxiety</h3>
+              <div class="ivmeta">Session 11 · GAD-7 due</div>
+              <div class="phases"><i class="ph on"></i><i class="ph on"></i><i class="ph on"></i><i class="ph on"></i><i class="ph on"></i></div>
+              <div class="ivfoot"><span style="font-size:12.5px;color:var(--ink-3)">22 artefacts</span><span class="cont">Continue →</span></div>
+            </button>
+            <button class="ivcard">
+              <div class="ivhead"><span class="dot" style="background:#6d8f6a"></span><span class="mtag">Behavioural</span></div>
+              <h3>Morning routine</h3>
+              <div class="ivmeta">Session 2 · paused 3 weeks</div>
+              <div class="phases"><i class="ph on"></i><i class="ph"></i><i class="ph"></i><i class="ph"></i><i class="ph"></i></div>
+              <div class="ivfoot"><span style="font-size:12.5px;color:var(--ink-3)">5 artefacts</span><span class="cont">Resume →</span></div>
+            </button>
+            <button class="newiv" data-go="pick">+ New intervention</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h2>Recent artefacts</h2>
+          <div class="strip">
+            <button class="art"><div class="ty">Dream log</div><div class="ti">The flooded house</div><div class="dt">2 days ago · Shadow work</div></button>
+            <button class="art"><div class="ty">Thought record</div><div class="ti">3am — "I'll be useless tomorrow"</div><div class="dt">4 days ago · Sleep anxiety</div></button>
+            <button class="art"><div class="ty">GAD-7</div><div class="ti">Score 9 <span style="color:var(--ok)">↓ from 14</span></div><div class="dt">1 week ago · scored in code</div></button>
+            <button class="art"><div class="ty">Goal</div><div class="ti">Lights out before 11:30, 5 nights</div><div class="dt">3 of 5 · check-in Friday</div></button>
+          </div>
+        </div>
+        <p class="note"><b>Surface: Monitor.</b> No hero, no marketing framing, no feature tiles. The user is checking state and resuming work, so density and "continue where you left off" beat persuasion.</p>
+      </div>
+    </section>
+
+    <!-- ══ PICKER — Compare surface ══ -->
+    <section data-screen="pick" class="hide">
+      <div class="topbar"><div class="crumb">Home / <b>New intervention</b></div></div>
+      <div class="pad">
+        <h1>Choose an approach</h1>
+        <p class="lede">These are different traditions of psychological practice, not difficulty levels. They ask different questions and produce different work. You can run more than one.</p>
+        <div class="cmp">
+          <div class="col sel">
+            <div class="colhead"><h3>CBT</h3><div class="sub">Cognitive behavioural</div></div>
+            <div class="row"><div class="rk">What it's like</div><div class="rv">Catch a thought, test it against evidence, try a different one.</div></div>
+            <div class="row"><div class="rk">You'll produce</div><div class="rv">Thought records, behavioural experiments, activity schedules</div></div>
+            <div class="row"><div class="rk">Suits</div><div class="rv">Repetitive worry, avoidance, a specific stuck situation</div></div>
+            <div class="row"><div class="rk">Less suited to</div><div class="rv">Open-ended "who am I" questions</div></div>
+            <button class="pick">Selected</button>
+          </div>
+          <div class="col">
+            <div class="colhead"><h3>Jungian</h3><div class="sub">Analytical</div></div>
+            <div class="row"><div class="rk">What it's like</div><div class="rv">Bring an image, dream or figure. Circle it. Let it mean more than one thing.</div></div>
+            <div class="row"><div class="rk">You'll produce</div><div class="rv">Dream logs, active imagination dialogues, amplifications</div></div>
+            <div class="row"><div class="rk">Suits</div><div class="rv">Recurring dreams, a sense of being divided, midlife questions</div></div>
+            <div class="row"><div class="rk">Less suited to</div><div class="rv">Wanting a concrete plan by Friday</div></div>
+            <button class="pick">Choose</button>
+          </div>
+          <div class="col">
+            <div class="colhead"><h3>DBT</h3><div class="sub">Dialectical behaviour</div></div>
+            <div class="row"><div class="rk">What it's like</div><div class="rv">Learn named skills. Practise them. Trace what led where.</div></div>
+            <div class="row"><div class="rk">You'll produce</div><div class="rv">Chain analyses, skills practice logs</div></div>
+            <div class="row"><div class="rk">Suits</div><div class="rv">Intense emotion that arrives fast, conflict aftermath</div></div>
+            <div class="row"><div class="rk">Less suited to</div><div class="rv">Reflective, low-urgency exploration</div></div>
+            <button class="pick">Choose</button>
+          </div>
+          <div class="col">
+            <div class="colhead"><h3>Behavioural</h3><div class="sub">Pure behavioural</div></div>
+            <div class="row"><div class="rk">What it's like</div><div class="rv">Ignore why. Watch what happens before and after. Change the conditions.</div></div>
+            <div class="row"><div class="rk">You'll produce</div><div class="rv">ABC logs, activity schedules, exposure ladders</div></div>
+            <div class="row"><div class="rk">Suits</div><div class="rv">Habits, routines, procrastination, avoidance</div></div>
+            <div class="row"><div class="rk">Less suited to</div><div class="rv">Meaning, grief, identity</div></div>
+            <button class="pick">Choose</button>
+          </div>
+          <div class="col">
+            <div class="colhead"><h3>ACT</h3><div class="sub">Acceptance &amp; commitment</div></div>
+            <div class="row"><div class="rk">What it's like</div><div class="rv">Stop arguing with the thought. Name what matters. Move toward it anyway.</div></div>
+            <div class="row"><div class="rk">You'll produce</div><div class="rv">Values sorts, defusion exercises, committed actions</div></div>
+            <div class="row"><div class="rk">Suits</div><div class="rv">Chronic difficulty that won't resolve, values drift</div></div>
+            <div class="row"><div class="rk">Less suited to</div><div class="rv">Wanting the feeling gone rather than carried</div></div>
+            <button class="pick">Choose</button>
+          </div>
+        </div>
+        <p class="note"><b>Surface: Compare.</b> Aligned rows so the columns are genuinely readable against each other — including a "less suited to" row, because a picker that only sells every option is not a picker. Each card's plain-language copy is honest about the trade, not a pitch.</p>
+      </div>
+    </section>
+
+    <!-- ══ SESSION — Command/Inspect surface ══ -->
+    <section data-screen="session" class="hide" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="topbar">
+        <div class="crumb">Shadow work / <b>Session 4</b></div>
+        <div style="margin-left:auto;display:flex;gap:14px;align-items:center">
+          <span style="font-size:11.5px;color:var(--ink-3)">ⓘ AI, not a therapist</span>
+          <button style="font-size:12px;color:#eda49d;font-weight:600">☎ Get real help</button>
+        </div>
+      </div>
+      <div class="phasebar">
+        <div class="pstep done"><span class="pd"></span>Check-in</div><span class="pline"></span>
+        <div class="pstep done"><span class="pd"></span>Material</div><span class="pline"></span>
+        <div class="pstep now"><span class="pd"></span>Amplification</div><span class="pline"></span>
+        <div class="pstep"><span class="pd"></span>Association</div><span class="pline"></span>
+        <div class="pstep"><span class="pd"></span>Integration</div>
+        <span style="margin-left:auto;font-size:11px;font-family:var(--mono);color:var(--ink-3)">phase advanced by orchestrator, not the model</span>
+      </div>
+      <div class="sess">
+        <div class="conv">
+          <div class="msgs">
+            <div class="msg u"><div class="who">You</div><p>The house was flooding again but the water was warm. I wasn't frightened this time — I was annoyed, like it was an inconvenience.</p></div>
+            <div class="msg a"><div class="who">better-me · Jungian</div>
+              <p>Last time the water in this house was cold and you woke before it reached you. Now it is warm, and you stay. Something in your relation to it has shifted.</p>
+              <p>In this tradition, before asking what a flood <em>means to you</em>, we widen it — where else does this image appear, in myth, in story, in other people's dreams.<span class="cite">1</span> Deluge images tend to carry dissolution: an old order going under so something else can surface.<span class="cite">2</span></p>
+              <p>Hold the annoyance for a moment rather than the water. What in your waking life is currently arriving as an inconvenience that might be something larger?</p>
+            </div>
+            <div class="msg u"><div class="who">You</div><p>The house sale, probably. I keep saying it's just admin.</p></div>
+          </div>
+          <div class="composer">
+            <div class="cbox"><textarea rows="1" placeholder="Type here…"></textarea><button class="send">↑</button></div>
+            <div class="chint"><span>Encrypted before it is stored. Nothing here is logged.</span><span>⏎ send · ⇧⏎ newline</span></div>
+          </div>
+        </div>
+
+        <!-- honesty dock -->
+        <aside class="dock">
+          <div class="dsec">
+            <div class="dh"><span>Sources this turn</span><span style="font-family:var(--mono);color:var(--ink-3)">2 of 6</span></div>
+            <div class="src"><span class="n">[1]</span><div class="b"><div class="t">Amplification</div><div class="m">technique card · jungian</div></div></div>
+            <div class="src"><span class="n">[2]</span><div class="b"><div class="t">Psychology of the Unconscious</div><div class="m">ch. 5 · c_88f2 · public domain</div></div></div>
+            <div style="font-size:11px;color:var(--ink-3);line-height:1.45;margin-top:4px">Retrieved by hybrid search, scoped to this modality. Uncited chunks were dropped server-side.</div>
+          </div>
+          <div class="dsec">
+            <div class="dh"><span>Artefacts</span></div>
+            <div class="acard">
+              <div class="ty">Dream log</div>
+              <div class="ti">The flooded house</div>
+              <div class="acts"><button>✎ edit</button><button>↗ open</button><button>⌫ discard</button></div>
+            </div>
+            <div class="acard" style="border-style:dashed;opacity:.72">
+              <div class="ty">Amplification · draft</div>
+              <div class="ti">Deluge · dissolution</div>
+              <div class="acts"><button>+ keep</button><button>⌫ discard</button></div>
+            </div>
+            <button class="capture">+ capture something</button>
+          </div>
+          <div class="risk">
+            <div class="rbadge"><span class="d"></span>Safety check passed · every turn</div>
+            <div style="font-size:11px;color:var(--ink-3);margin-top:5px;line-height:1.45">Runs in code, outside the model, and can interrupt.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ══ ROUTE MAP ══ -->
+    <section data-screen="map" class="hide">
+      <div class="topbar"><div class="crumb"><b>Route map</b> — reference, not a product screen</div></div>
+      <div class="pad">
+        <h1>Navigation structure</h1>
+        <p class="lede">Persistent left rail, three groups. Content area changes. Two things never disappear: the AI disclosure and the route to a human.</p>
+        <div class="tree"><b>/</b>                        <i>Home — Monitor. Active interventions, resume, recent artefacts</i>
+<b>/new</b>                     <i>Choose an approach — Compare. The modality picker</i>
+<b>/i/[id]</b>                  <i>Intervention overview — sessions, phase map, artefacts</i>
+<b>/i/[id]/s/[sid]</b>          <i>Session — Command/Inspect. Conversation + source dock</i>
+<b>/i/[id]/summary</b>          <i>Arc view — themes, score trends, artefact timeline</i>
+<b>/artefacts</b>               <i>Library — filter by type / intervention / date</i>
+<b>/artefacts/[id]</b>          <i>Detail — typed view, edit, export, revisit in session</i>
+<b>/goals</b>                   <i>Goals &amp; tasks — cross-intervention</i>
+<b>/timeline</b>                <i>Everything chronologically</i>
+<b>/sources</b>                 <i>RAG corpus — add a book, ingest status, citation counts</i>
+<b>/settings</b>                <i>Privacy, export all, hard delete, LLM opt-in, model choice</i></div>
+
+        <div class="sec" style="margin-top:32px">
+          <h2>Surface archetype per screen</h2>
+          <table>
+            <tr><th>Screen</th><th>Surface</th><th>What that forbids</th></tr>
+            <tr><td><b>Home</b></td><td>Monitor</td><td>No hero. No feature tiles. No persuasion.</td></tr>
+            <tr><td><b>Choose an approach</b></td><td>Compare</td><td>No "best" badge. Aligned rows or it isn't a comparison.</td></tr>
+            <tr><td><b>Session</b></td><td>Command / Inspect</td><td>No chrome competing with the text. Dock is provenance, not decoration.</td></tr>
+            <tr><td><b>Artefact library</b></td><td>Explore</td><td>Filters first. No infinite scroll of undifferentiated cards.</td></tr>
+            <tr><td><b>Settings / Sources</b></td><td>Configure</td><td>Progressive disclosure. Destructive actions clearly marked.</td></tr>
+          </table>
+        </div>
+
+        <div class="sec">
+          <h2>Design decisions worth defending</h2>
+          <table>
+            <tr><th>Decision</th><th>Reason</th></tr>
+            <tr><td><b>Warm ochre accent, not indigo</b></td><td>Indigo/violet is the default AI-product tell. Also: this is a room, not a dashboard.</td></tr>
+            <tr><td><b>Serif for the assistant, sans for UI</b></td><td>Type carries the register change. The reflective voice should not look like a notification.</td></tr>
+            <tr><td><b>The right dock always shows sources</b></td><td>Product honesty and your own live RAG inspector, in the same component. If the model cites it, you can see it.</td></tr>
+            <tr><td><b>Phase bar says who advances it</b></td><td>Makes the core architectural claim visible: the orchestrator drives structure, the model only speaks.</td></tr>
+            <tr><td><b>Crisis exit is fixed furniture</b></td><td>It cannot be scrolled away, dismissed, or buried behind a menu.</td></tr>
+            <tr><td><b>No streaks, counts-as-progress, or badges</b></td><td>Engagement mechanics are the documented cause of this sector's worst outcomes.</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+document.addEventListener('click', function(e){
+  var t = e.target.closest('[data-go]');
+  if(!t) return;
+  var to = t.dataset.go;
+  document.querySelectorAll('[data-screen]').forEach(function(s){
+    s.classList.toggle('hide', s.dataset.screen !== to);
+  });
+  document.querySelectorAll('.rail [data-go]').forEach(function(b){
+    b.setAttribute('aria-current', b.dataset.go === to ? 'true' : 'false');
+  });
+  document.getElementById('main').scrollTop = 0;
+});
+document.querySelectorAll('.col').forEach(function(c){
+  c.addEventListener('click', function(){
+    document.querySelectorAll('.col').forEach(function(x){
+      x.classList.remove('sel');
+      var p = x.querySelector('.pick'); if(p) p.textContent = 'Choose';
+    });
+    c.classList.add('sel');
+    var p = c.querySelector('.pick'); if(p) p.textContent = 'Selected';
+  });
+});
+</script>
+</body>
+</html>
