@@ -1,0 +1,22 @@
+export type NavItem = { href: string; label: string; glyph: string };
+
+/**
+ * Single source of truth for the left rail.
+ *
+ * The rail is data, not markup. Adding a screen is one entry here plus one
+ * `page.tsx` — nothing else to wire.
+ */
+export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
+  {
+    items: [{ href: "/", label: "Home", glyph: "⌂" }],
+  },
+  {
+    heading: "Library",
+    items: [
+      { href: "/artefacts", label: "Artefacts", glyph: "◫" },
+      { href: "/goals", label: "Goals & tasks", glyph: "✓" },
+      { href: "/timeline", label: "Timeline", glyph: "◷" },
+      { href: "/sources", label: "Sources", glyph: "▤" },
+    ],
+  },
+];

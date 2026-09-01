@@ -1,0 +1,86 @@
+/**
+ * WHY "use client":
+ *
+ * This component calls usePathname() to highlight the active route. Hooks only
+ * run in the browser, so this file must opt out of server rendering.
+ *
+ * Note what is NOT in here: the page content. Only the ~1KB of nav needs to be
+ * client-side. Everything the pages render stays on the server. That split is
+ * what keeps gate G9 (bundle ≤ 40KB) winnable.
+ */
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { NAV_GROUPS } from "@/lib/nav";
+
+export function Rail() {
+  const pathname = usePathname();
+
+  return (
+    <nav className="flex w-[228px] shrink-0 flex-col border-r border-neutral-800 bg-neutral-950">
+      <div className="border-b border-neutral-800 px-4 py-4">
+        <span className="font-semibold tracking-tight text-neutral-100">
+          better-me
+        </span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3">
+        {NAV_GROUPS.map((group, i) => (
+          <div key={i} className="mb-5">
+            {group.heading && (
+              <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+                {group.heading}
+              </div>
+            )}
+            {group.items.map((item) => {
+              // Exact match for "/", prefix match for everything else, so
+              // /artefacts/123 still highlights "Artefacts".
+              const active =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname.startsWith(item.href);
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-2.5 rounded px-2 py-1.5 text-sm transition-colors ${
+                    active
+                      ? "bg-neutral-800 font-medium text-neutral-100"
+                      : "text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200"
+                  }`}
+                >
+                  <span
+                    className={`w-4 text-center text-xs ${
+                      active ? "text-amber-500" : "text-neutral-600"
+                    }`}
+                  >
+                    {item.glyph}
+                  </span>
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      <div className="border-t border-neutral-800 p-3">
+        <p className="mb-2 rounded bg-neutral-900 px-2 py-2 text-[11px] leading-snug text-neutral-400">
+          <span className="font-semibold text-neutral-200">
+            This is AI, not a therapist.
+          </span>{" "}
+          It cannot diagnose or treat.
+        </p>
+        <a
+          href="tel:1737"
+          className="block rounded border border-red-900/60 bg-red-950/40 px-2 py-2 text-center text-xs font-semibold text-red-300 hover:bg-red-950/70"
+        >
+          ☎ Get real help
+        </a>
+      </div>
+    </nav>
+  );
+}
