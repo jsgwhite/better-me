@@ -30,7 +30,7 @@ const VERDICT_STYLE: Record<string, string> = {
   under: "text-amber-500",
   over: "text-amber-500",
   logged: "text-neutral-400",
-  skipped: "text-neutral-600",
+  skipped: "text-neutral-400",
   none: "text-neutral-700",
 };
 
@@ -112,7 +112,7 @@ export function QuickLog({
           ›
         </button>
 
-        <span className="ml-auto text-xs text-neutral-500">
+        <span className="ml-auto text-xs text-neutral-400">
           {answered} of {metrics.length} answered
         </span>
         <button
@@ -139,7 +139,7 @@ export function QuickLog({
             <div className="flex items-center gap-3">
               <span className="text-neutral-300">
                 Will copy: {pendingCopy.map((m) => m.name).join(", ")}.
-                <span className="text-neutral-500">
+                <span className="text-neutral-400">
                   {" "}
                   Ratings and yes/no are never copied.
                 </span>
@@ -169,7 +169,7 @@ export function QuickLog({
             <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
               <div className="w-28 shrink-0">
                 <div className="text-sm">{m.name}</div>
-                <div className="text-[10px] uppercase tracking-wide text-neutral-600">
+                <div className="text-[10px] uppercase tracking-wide text-neutral-400">
                   {KIND_LABEL[m.valueKind]}
                 </div>
               </div>
@@ -188,7 +188,7 @@ export function QuickLog({
                 className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
                   entry?.state === "skipped"
                     ? "bg-neutral-800 text-neutral-300"
-                    : "text-neutral-600 hover:text-neutral-400"
+                    : "text-neutral-400 hover:text-neutral-400"
                 }`}
               >
                 skip
@@ -294,7 +294,7 @@ function Control({
               className={`h-6 w-6 rounded text-[11px] tabular-nums ${
                 value === n
                   ? "bg-amber-700 text-amber-50"
-                  : "bg-neutral-900 text-neutral-500 hover:bg-neutral-800"
+                  : "bg-neutral-900 text-neutral-400 hover:bg-neutral-800"
               }`}
             >
               {n}

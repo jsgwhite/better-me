@@ -238,26 +238,57 @@ that resets to zero is a punishment. G8 enforces the difference in CI.
 
 ## Build log — what actually broke
 
-**`tsc --noEmit` is not a build.** The gate script ran typecheck + the honesty
-lint and reported green while the dev server was throwing
-`Export KIND_META doesn't exist in target module`. Renaming exports in
-`measurements.ts` left stale imports in `page.tsx`; tsc was being run in a way
-that passed, but the bundler could not resolve the module. A watch-pattern
-alert on the dev server caught it, not the gates.
+### The gates were the buggy part, not the feature
 
-Fix: `gates` now runs `tsc --noEmit && next build && check-honesty`. **If a
-gate cannot fail, it is not a gate** — and a gate that never compiles the app
-cannot fail on a broken import.
+Five real defects, four of them in the *judges*. That ratio is the lesson.
 
-Related: the first version of the honesty lint scanned *rendered dev-server
-HTML* and flagged `xp` inside Next's own `segment-explorer-node.js`. The gate
-was judging the framework. Scan source, not output.
+**1. `tsc --noEmit` is not a build.** The gate script reported green while the
+dev server threw `Export KIND_META doesn't exist in target module`. Renaming
+exports left stale imports; typecheck passed, the bundler could not resolve
+them. Fixed: `gates` now runs a real `next build`.
 
-And it flagged the project's own copy — "Gaps are information, not failure" —
-which *refuses* the framing the gate exists to prevent. A gate that forces you
-to delete the sentence stating your principle is measuring the wrong thing, so
-negations are now allowed. A gate that cries wolf gets switched off, and then
-you have no gate.
+**2. The honesty lint scanned rendered dev-server HTML** and flagged `xp`
+inside Next's own `segment-explorer-node.js`. *The gate was judging the
+framework.* Fixed: scan source, word boundaries only.
+
+**3. The honesty lint flagged the project's own principle** — "Gaps are
+information, not failure" — a sentence that *refuses* the framing the gate
+exists to prevent. A gate that makes you delete your own principle is
+measuring the wrong thing. Fixed: negations allowed. A gate that cries wolf
+gets switched off, and then you have no gate.
+
+**4. A real bug the harness found: light mode was unreadable.** The
+create-next-app boilerplate set `body { color: var(--foreground) }` with a
+`prefers-color-scheme` pair. Every component was written against a dark
+surface, so a light-mode user got **contrast 1.1** — invisible text. Invisible
+to me too, because my browser is dark. Playwright defaults to light and caught
+it on the first run. The app is now explicitly `color-scheme: dark`.
+
+**5. G9's budget was fiction.** "≤ 40KB gzipped" was invented before anything
+could measure it, and was wrong twice: it named gzipped bytes while nothing
+measured compression, and 40KB is below the React+Next runtime floor for any
+interactive route. Measured reality: **459.2 KB uncompressed on the wire**.
+The budget is now 500KB — set just above measurement so it catches
+*regression*, which is the job it can actually do.
+
+### Mutation testing — the step that proved the rest
+
+A passing suite proves nothing until you check it can fail. Deliberately
+reintroducing the slider bug produced **NOT CAUGHT**, twice.
+
+The first cause was real: the assertion was scoped so a decoy element let it
+pass. Broadened to app-wide.
+
+The second was subtler and worse — **my sabotage was invalid JSX**, so
+`next build` failed and Playwright served a **stale bundle**. The "10 passed"
+was testing the old code. The mutation test itself was broken.
+
+Fix: assert the sabotaged build compiles (`exit 0`) *before* trusting what the
+suite says about it. With valid JSX the gate caught it immediately.
+
+> A green suite that was never shown to fail is decoration. And a mutation
+> test that does not verify its own mutation compiled is measuring nothing at
+> all.
 
 ---
 

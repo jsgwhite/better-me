@@ -29,7 +29,7 @@ export function Rail() {
         {NAV_GROUPS.map((group, i) => (
           <div key={i} className="mb-5">
             {group.heading && (
-              <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+              <div className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
                 {group.heading}
               </div>
             )}
@@ -54,7 +54,7 @@ export function Rail() {
                 >
                   <span
                     className={`w-4 text-center text-xs ${
-                      active ? "text-amber-500" : "text-neutral-600"
+                      active ? "text-amber-500" : "text-neutral-400"
                     }`}
                   >
                     {item.glyph}
