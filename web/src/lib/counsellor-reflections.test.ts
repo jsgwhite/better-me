@@ -1,0 +1,120 @@
+/**
+ * Tests for the scripted counsellor reflections.
+ *
+ * Hand-written. These assert the SAFETY PROPERTIES of the script, not its
+ * prose: it must never be empty, must always ground, must surface the crisis
+ * line on distress cues, and must not drift into diagnosis or praise. The
+ * exact sentences can change; these rules cannot.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  reflectionsFor,
+  reflectionsAsSpeech,
+  GROUNDING_REFLECTION,
+  CRISIS_LINE,
+  MAX_CUE_REFLECTIONS,
+} from "./counsellor-reflections";
+
+describe("reflectionsFor", () => {
+  it("always ends with the grounding reflection", () => {
+    for (const entry of ["", "   ", "I had a good day", "everything is on fire"]) {
+      const out = reflectionsFor(entry);
+      expect(out.at(-1)).toEqual(GROUNDING_REFLECTION);
+    }
+  });
+
+  it("never returns an empty list, even for an empty entry", () => {
+    expect(reflectionsFor("").length).toBeGreaterThan(0);
+    expect(reflectionsFor("   \n  ").length).toBe(1); // just the close
+  });
+
+  it("reflects a named worry back with an evidence question", () => {
+    const out = reflectionsFor("I was really anxious about the meeting tomorrow");
+    const worry = out.find((r) => r.id === "worry");
+    expect(worry, "worry cue did not fire").toBeTruthy();
+    expect(worry!.text.toLowerCase()).toContain("evidence");
+  });
+
+  it("names a 'should' without obeying it", () => {
+    const out = reflectionsFor("I should have finished it by now");
+    expect(out.some((r) => r.id === "should")).toBe(true);
+  });
+
+  it("surfaces the crisis line — first — on distress language", () => {
+    const out = reflectionsFor("I feel completely worthless and hopeless");
+    expect(out[0].id).toBe("crisis");
+    expect(out[0].text).toBe(CRISIS_LINE);
+    // and still grounds at the end
+    expect(out.at(-1)).toEqual(GROUNDING_REFLECTION);
+  });
+
+  it("does not raise the crisis line when no distress cue is present", () => {
+    const out = reflectionsFor("I was anxious but it went fine");
+    expect(out.some((r) => r.id === "crisis")).toBe(false);
+  });
+
+  it("caps cue reflections regardless of how many cues match", () => {
+    // worry + should + tired + isolation + overwhelm all present
+    const out = reflectionsFor(
+      "I'm so anxious, I should be coping, I'm exhausted, I feel alone and it's all too much",
+    );
+    const cueReflections = out.filter(
+      (r) => r.id !== "close" && r.id !== "crisis",
+    );
+    expect(cueReflections.length).toBeLessThanOrEqual(MAX_CUE_REFLECTIONS);
+  });
+
+  it("is deterministic — same entry, same reflections", () => {
+    const a = reflectionsFor("anxious about sleep again");
+    const b = reflectionsFor("anxious about sleep again");
+    expect(a).toEqual(b);
+  });
+
+  it("carries no diagnostic or clinical language", () => {
+    // Gamification is covered repo-wide by scripts/check-honesty.mjs, which
+    // scans this module's source. Here we guard the axis lint does not: the
+    // reflections must not describe the person in clinical terms or imply
+    // this demo is care.
+    const banned = [
+      "diagnos",
+      "disorder",
+      "symptom",
+      "patient",
+      "treatment",
+      "therap", // therapy / therapist
+      "medication",
+    ];
+    const entries = [
+      "",
+      "I feel anxious and worthless and alone and exhausted and overwhelmed",
+      "I should be better at this",
+    ];
+    for (const e of entries) {
+      const speech = reflectionsAsSpeech(reflectionsFor(e)).toLowerCase();
+      for (const word of banned) {
+        expect(speech, `"${word}" appeared in a reflection`).not.toContain(word);
+      }
+    }
+  });
+
+  it("every reflection has a non-empty id and text", () => {
+    const out = reflectionsFor(
+      "anxious, should, tired, alone, overwhelmed, hopeless",
+    );
+    for (const r of out) {
+      expect(r.id.length).toBeGreaterThan(0);
+      expect(r.text.trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("reflectionsAsSpeech", () => {
+  it("concatenates every reflection's text in order", () => {
+    const out = reflectionsFor("I was anxious about tomorrow");
+    const speech = reflectionsAsSpeech(out);
+    for (const r of out) expect(speech).toContain(r.text);
+    expect(speech.indexOf(out[0].text)).toBeLessThan(
+      speech.indexOf(out.at(-1)!.text),
+    );
+  });
+});
