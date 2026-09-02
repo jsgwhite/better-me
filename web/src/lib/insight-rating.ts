@@ -40,6 +40,17 @@ export interface InsightSummary {
   total: number;
 }
 
+/**
+ * Read a rating without falling through to Object.prototype for labels like
+ * "toString" or "constructor". `undefined` means genuinely unrated.
+ */
+export function ratingFor(
+  ratings: InsightRatings,
+  label: string,
+): InsightLevel | undefined {
+  return Object.hasOwn(ratings, label) ? ratings[label] : undefined;
+}
+
 export function summariseInsight(
   topicLabels: string[],
   ratings: InsightRatings,
@@ -47,7 +58,7 @@ export function summariseInsight(
   let rated = 0;
   let landed = 0;
   for (const label of topicLabels) {
-    const r = ratings[label];
+    const r = ratingFor(ratings, label);
     if (r === undefined) continue;
     rated += 1;
     if (r === "lands") landed += 1;

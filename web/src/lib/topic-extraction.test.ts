@@ -126,6 +126,36 @@ describe("parseTopicExtraction", () => {
     ).toThrow(/quote/);
   });
 
+  it("keeps the most salient topics when a model returns more than the cap", () => {
+    // 10 topics in ASCENDING salience order — the cap must not lop off the top.
+    const topics = Array.from({ length: 10 }, (_, i) =>
+      goodTopic({ label: `topic ${i}`, salience: (i + 1) / 20 }),
+    );
+    const out = parseTopicExtraction({ topics }, ctx);
+    expect(out.topics).toHaveLength(8);
+    // the two lowest-salience (topic 0, topic 1) are the ones dropped
+    expect(out.topics.map((t) => t.label)).not.toContain("topic 0");
+    expect(out.topics.map((t) => t.label)).not.toContain("topic 1");
+    expect(out.topics[0].label).toBe("topic 9");
+  });
+
+  it("rejects a firstMentionMs that is not a real segment offset", () => {
+    expect(() =>
+      parseTopicExtraction(
+        { topics: [goodTopic({ firstMentionMs: 999999 })] },
+        ctx,
+      ),
+    ).toThrow(/not a real segment offset/);
+  });
+
+  it("skips the segment-offset check when segmentStarts is empty", () => {
+    const out = parseTopicExtraction(
+      { topics: [goodTopic({ firstMentionMs: 999999 })] },
+      { ...ctx, segmentStarts: [] },
+    );
+    expect(out.topics[0].firstMentionMs).toBe(999999);
+  });
+
   it("drops exact-duplicate labels rather than double-counting", () => {
     const out = parseTopicExtraction(
       {

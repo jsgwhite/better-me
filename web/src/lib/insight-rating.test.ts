@@ -42,6 +42,14 @@ describe("summariseInsight", () => {
     expect(s.rated).toBe(0);
     expect(s.landed).toBe(0);
   });
+
+  it("does not treat Object.prototype names as rated", () => {
+    // "toString" / "constructor" resolve to inherited members on a plain {}.
+    const labels = ["toString", "constructor", "the clock"];
+    const s = summariseInsight(labels, {});
+    expect(s.rated).toBe(0);
+    expect(s.unrated).toBe(3);
+  });
 });
 
 describe("insightCaption", () => {

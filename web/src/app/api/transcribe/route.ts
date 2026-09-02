@@ -57,13 +57,12 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
  * backstop for the "audio never leaves the device" promise.
  */
 function assertLoopback(req: Request): void {
-  const host = (req.headers.get("host") ?? "").split(":")[0].toLowerCase();
-  const ok =
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host === "[::1]" ||
-    host === "";
+  const raw = (req.headers.get("host") ?? "").trim().toLowerCase();
+  // strip the port: bracketed IPv6 `[::1]:3000` -> `::1`, host:port -> host
+  const host = raw.startsWith("[")
+    ? raw.slice(1, raw.indexOf("]"))
+    : raw.split(":")[0];
+  const ok = host === "localhost" || host === "127.0.0.1" || host === "::1";
   if (!ok) {
     throw new HttpError(
       403,

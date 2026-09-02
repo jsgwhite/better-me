@@ -115,7 +115,12 @@ interface ParseContext {
   sessionId: string;
   sourceTranscriptId: string;
   model: string;
-  /** valid segment start offsets, to sanity-check firstMentionMs */
+  /**
+   * The transcript's real segment start offsets. When non-empty, every
+   * `firstMentionMs` must be one of them — a model that invents a timestamp
+   * off the end of the clip is rejected rather than placed nowhere. Pass `[]`
+   * to skip the check (e.g. re-validating an already-trusted fixture).
+   */
   segmentStarts: number[];
 }
 
@@ -183,6 +188,14 @@ export function parseTopicExtraction(
     if (!Number.isInteger(firstMentionMs) || firstMentionMs < 0) {
       throw new TopicExtractionError(`bad firstMentionMs for "${label}": ${rec.firstMentionMs}`);
     }
+    if (
+      ctx.segmentStarts.length > 0 &&
+      !ctx.segmentStarts.includes(firstMentionMs)
+    ) {
+      throw new TopicExtractionError(
+        `firstMentionMs ${firstMentionMs} for "${label}" is not a real segment offset`,
+      );
+    }
     if (!Number.isInteger(mentions) || mentions < 1) {
       throw new TopicExtractionError(`bad mentions for "${label}": ${rec.mentions}`);
     }
@@ -197,10 +210,12 @@ export function parseTopicExtraction(
     topics.push({ label, salience, firstMentionMs, mentions, quote });
   }
 
+  // Sort by salience BEFORE the cap, so a model that returns more than
+  // MAX_TOPICS out of order does not lose its most salient ones to truncation.
+  topics.sort((a, b) => b.salience - a.salience);
   if (topics.length > MAX_TOPICS) {
     topics.length = MAX_TOPICS;
   }
-  topics.sort((a, b) => b.salience - a.salience);
 
   return {
     sessionId: ctx.sessionId,

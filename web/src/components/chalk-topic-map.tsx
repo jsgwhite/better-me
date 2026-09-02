@@ -28,6 +28,7 @@ import {
   INSIGHT_LEVELS,
   summariseInsight,
   insightCaption,
+  ratingFor,
   type InsightLevel,
   type InsightRatings,
 } from "@/lib/insight-rating";
@@ -155,7 +156,7 @@ export function ChalkTopicMap({ analysis }: { analysis: TopicAnalysis }) {
   function react(label: string, level: InsightLevel) {
     setRatings((r) => ({
       ...r,
-      [label]: r[label] === level ? undefined : level,
+      [label]: ratingFor(r, label) === level ? undefined : level,
     }));
   }
 
@@ -281,7 +282,7 @@ export function ChalkTopicMap({ analysis }: { analysis: TopicAnalysis }) {
                     aria-label={`Insight reaction for ${t.label}`}
                   >
                     {INSIGHT_LEVELS.map((lvl) => {
-                      const active = ratings[t.label] === lvl.id;
+                      const active = ratingFor(ratings, t.label) === lvl.id;
                       return (
                         <button
                           key={lvl.id}
