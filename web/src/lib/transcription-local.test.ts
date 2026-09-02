@@ -108,6 +108,23 @@ describe("LocalWhisperTranscriber", () => {
     ).rejects.toThrow(/501/);
   });
 
+  it("uses the global fetch without an illegal-invocation `this` error", async () => {
+    // Regression: `this.fetchImpl = opts.fetchImpl ?? fetch` then calling
+    // `this.fetchImpl(...)` invokes native fetch with the wrong `this` and
+    // throws, which isAvailable()'s catch turned into a silent `false` and a
+    // permanently dead mic button in the browser.
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    try {
+      const t = new LocalWhisperTranscriber(); // no injected fetch
+      expect(await t.isAvailable()).toBe(true);
+      expect(spy).toHaveBeenCalledWith("/api/transcribe", { method: "OPTIONS" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("isAvailable() is true only when the OPTIONS probe is ok", async () => {
     const up = new LocalWhisperTranscriber({
       fetchImpl: (async () => new Response(null, { status: 200 })) as typeof fetch,

@@ -118,7 +118,12 @@ export class LocalWhisperTranscriber implements Transcriber {
 
   constructor(opts: LocalWhisperOptions = {}) {
     this.endpoint = opts.endpoint ?? "/api/transcribe";
-    this.fetchImpl = opts.fetchImpl ?? fetch;
+    // Native `fetch` throws "Illegal invocation" if called with any `this`
+    // other than the global object. Storing it as `this.fetchImpl` and calling
+    // `this.fetchImpl(...)` does exactly that, so wrap the default. An injected
+    // fetch (tests) is used as given.
+    this.fetchImpl =
+      opts.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   async isAvailable(): Promise<boolean> {
