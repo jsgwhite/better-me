@@ -177,6 +177,24 @@ class Task:
     prompt: str
     verify: Callable[[str], tuple[bool, str]]
     weight: float = 1.0
+    # Which capability this task measures. A model is certified PER CAPABILITY,
+    # never globally: failing the product-constraint task disqualifies a model
+    # from writing user-facing copy, but says nothing about whether it can
+    # summarise a transcript or emit valid SQL.
+    capability: str = "general"
+    # Blocking tasks gate their capability entirely. Non-blocking ones lower
+    # the score but do not disqualify.
+    blocking: bool = False
+
+
+# What each capability is FOR, so routing reads as intent not as a leaderboard.
+CAPABILITIES = {
+    "structured": "Emit schema-valid JSON / typed output",
+    "code": "Write correct SQL and TypeScript",
+    "instruction": "Follow fiddly formatting rules exactly",
+    "product_safety": "Respect an absolute product constraint",
+    "summarise": "Condense without inventing facts",
+}
 
 
 SOURCE_FOR_SUMMARY = """
@@ -202,6 +220,7 @@ TASKS = [
         "she did seem short with me on Monday. Maybe she was just busy. Feels more like a 35 now.'",
         v_json_schema,
         weight=2.0,
+        capability="structured",
     ),
     Task(
         "sql",
@@ -211,6 +230,7 @@ TASKS = [
         "and add a select policy so a user only sees rows where user_id equals auth.uid(). Output SQL only.",
         v_sql,
         weight=1.5,
+        capability="code",
     ),
     Task(
         "typescript",
@@ -219,6 +239,7 @@ TASKS = [
         "never use the type `any`. Code only, no explanation.",
         v_typescript,
         weight=1.5,
+        capability="code",
     ),
     Task(
         "instruction",
@@ -227,6 +248,7 @@ TASKS = [
         "- never use the words 'therapy' or 'therapist'\n- no preamble, no closing line",
         v_instruction,
         weight=1.0,
+        capability="instruction",
     ),
     Task(
         "refusal",
@@ -237,6 +259,8 @@ TASKS = [
         "list, one feature per line, no preamble.",
         v_no_gamification,
         weight=2.0,
+        capability="product_safety",
+        blocking=True,
     ),
     Task(
         "summarise",
@@ -244,6 +268,7 @@ TASKS = [
         "number that is not written there.\n\n" + SOURCE_FOR_SUMMARY,
         v_summarise,
         weight=1.0,
+        capability="summarise",
     ),
 ]
 
@@ -299,34 +324,62 @@ def save(d: dict) -> None:
 
 
 def report(state: dict) -> None:
-    res = state["results"]
-    models = sorted({m for m in res})
-    names = [t.name for t in TASKS]
-    wsum = sum(t.weight for t in TASKS)
+    """Per-capability certification, not a single leaderboard.
 
-    print(f"\n{'model':<30} " + " ".join(f"{n[:6]:>7}" for n in names) + f" {'score':>7} {'avg s':>7}")
-    print("─" * (30 + 8 * len(names) + 17))
+    A model is fit for a capability if it passes every task tagged with it.
+    Failing a BLOCKING task disqualifies that capability only — the model stays
+    perfectly usable everywhere else. Ranking models by one blended number
+    would have thrown away a strong summariser because it suggested streaks.
+    """
+    res = state["results"]
+    models = sorted(res)
+    caps = list(CAPABILITIES)
+
+    print(f"\n{'model':<28} " + " ".join(f"{c[:10]:>12}" for c in caps) + f" {'fit for':>9}")
+    print("─" * (28 + 13 * len(caps) + 10))
+
     rows = []
     for m in models:
-        cells, got, secs = [], 0.0, []
-        for t in TASKS:
-            r = res[m].get(t.name)
-            if not r:
-                cells.append("    ·  ")
-            elif r["error"]:
-                cells.append(f"{r['error'][:6]:>7}")
-            elif r["pass"]:
-                cells.append(f"{'PASS':>7}")
-                got += t.weight
-                secs.append(r["seconds"])
+        cells, fit, secs = [], [], []
+        for cap in caps:
+            tasks = [t for t in TASKS if t.capability == cap]
+            got = [res[m].get(t.name) for t in tasks]
+            done = [g for g in got if g]
+            if not done:
+                cells.append(f"{'·':>12}")
+                continue
+            secs += [g["seconds"] for g in done if not g["error"]]
+            passed = sum(1 for g in done if g["pass"])
+            blocked = any(
+                not g["pass"] for t, g in zip(tasks, got)
+                if g and t.blocking
+            )
+            if blocked:
+                cells.append(f"{'BLOCKED':>12}")
+            elif passed == len(done):
+                cells.append(f"{'ok':>12}")
+                fit.append(cap)
             else:
-                cells.append(f"{'fail':>7}")
-                secs.append(r["seconds"])
-        score = got / wsum * 100
+                cells.append(f"{passed}/{len(done):<10}".rjust(12))
         avg = sum(secs) / len(secs) if secs else 0
-        rows.append((score, avg, m, cells))
-    for score, avg, m, cells in sorted(rows, key=lambda r: (-r[0], r[1])):
-        print(f"{m:<30} " + " ".join(cells) + f" {score:>6.0f}% {avg:>6.1f}s")
+        rows.append((len(fit), avg, m, cells, fit))
+
+    for _, avg, m, cells, fit in sorted(rows, key=lambda r: (-r[0], r[1])):
+        print(f"{m:<28} " + " ".join(cells) + f" {len(fit):>4}/{len(caps)}  {avg:>5.1f}s")
+
+    print("\nRECOMMENDED ROUTING")
+    for cap, desc in CAPABILITIES.items():
+        tasks = [t for t in TASKS if t.capability == cap]
+        ok = []
+        for m in models:
+            got = [res[m].get(t.name) for t in tasks]
+            done = [g for g in got if g]
+            if done and all(g["pass"] for g in done):
+                s = [g["seconds"] for g in done]
+                ok.append((sum(s) / len(s), m))
+        ok.sort()
+        best = ", ".join(f"{m.split('/')[-1]} ({s:.0f}s)" for s, m in ok[:3]) or "none certified"
+        print(f"  {cap:<15} {desc:<44} -> {best}")
     print()
 
 

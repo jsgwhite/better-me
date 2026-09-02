@@ -80,3 +80,6 @@ web/e2e/.results.json
 /measurement.ts
 web/src/lib/measurement.ts
 loops/state/
+
+# Pause flag (runtime state)
+.pause
