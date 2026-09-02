@@ -146,7 +146,7 @@ export const sessions: CbtSession[] = [
     agenda: ["Review what is holding up", "Plan for the busy work week", "Decide what to continue"],
     summary: "A run of early meetings brought the worry back. The plan worked better when it was treated as a flexible routine, not another work task to get perfect.",
     artefactIds: ["sleep-thought-5"],
-    transcriptStatus: "recorded",
+    transcriptStatus: "transcribed",
   },
   {
     id: "sleep-session-6",

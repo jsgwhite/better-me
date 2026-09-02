@@ -40,13 +40,15 @@ test("S3 list drills into a session detail", async ({ page }) => {
  */
 
 test("S4 every chart states its n and offers the raw numbers", async ({ page }) => {
-  await page.goto("/sessions");
+  // The dashboard moved to /sessions/analysis with the topic map.
+  await page.goto("/sessions/analysis");
+  const dash = page.locator("section[aria-labelledby='dash-h']");
   // A trend drawn from 5 points is not a trend unless it says so.
-  await expect(page.getByText(/n = \d+ of \d+/)).toBeVisible();
-  const details = page.getByText("Show the numbers");
+  await expect(dash.getByText(/n = \d+ of \d+/)).toBeVisible();
+  const details = dash.getByText("Show the numbers");
   await expect(details).toBeVisible();
   await details.click();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(dash.getByRole("table")).toBeVisible();
 });
 
 test("S5 an unrated thought record never shows a fabricated delta", async ({ page }) => {
@@ -124,7 +126,7 @@ test("S8 session pages have no critical or serious a11y violations", async ({ pa
 });
 
 test("S9 charts carry a text alternative, not colour alone", async ({ page }) => {
-  await page.goto("/sessions");
+  await page.goto("/sessions/analysis");
   const chart = page.getByRole("img", { name: /mood at end of session/i });
   await expect(chart).toBeVisible();
   const label = await chart.getAttribute("aria-label");

@@ -172,7 +172,11 @@ export function VoiceJournal() {
       recorder.start();
       setPhase("recording");
     } catch {
-      // Denied permission, no device, or insecure context.
+      // Denied permission, no device, insecure context, or a MediaRecorder
+      // that threw after getUserMedia already opened the mic. Release the
+      // track either way so the OS mic indicator does not stay on.
+      stopStream();
+      recorderRef.current = null;
       setPhase("error");
       setNotice(
         "This machine did not grant microphone access. You can still try the flow with sample data.",

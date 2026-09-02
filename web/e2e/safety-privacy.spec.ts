@@ -31,6 +31,7 @@ async function settle(page: import("@playwright/test").Page): Promise<void> {
 const ROUTES = [
   "/",
   "/sessions",
+  "/sessions/analysis",
   "/sessions/new",
   "/sessions/new/thought-record",
   "/sessions/voice",
@@ -211,13 +212,19 @@ test.describe("honest measurement", () => {
     "recording",
   ];
 
+  // The dashboard moved to /sessions/analysis; scope to its section so the
+  // topic map (which also has an n caption and a numbers table) can't be
+  // mistaken for it.
+  const dashOf = (page: import("@playwright/test").Page) =>
+    page.locator("section[aria-labelledby='dash-h']");
+
   for (const id of METRIC_IDS) {
     test(`metric "${id}" states its sample size`, async ({ page }) => {
-      await page.goto(`/sessions?metric=${id}`);
-      const fig = page.locator("figure").first();
-      await expect(fig).toBeVisible();
+      await page.goto(`/sessions/analysis?metric=${id}`);
+      const dash = dashOf(page);
+      await expect(dash).toBeVisible();
       await expect(
-        fig.getByText(/\bn = \d+ of \d+\b/),
+        dash.getByText(/\bn = \d+ of \d+\b/),
         `metric ${id} renders a chart without stating n`,
       ).toBeVisible();
     });
@@ -227,9 +234,10 @@ test.describe("honest measurement", () => {
      * A chart the reader cannot check is an assertion, not evidence.
      */
     test(`metric "${id}" exposes a raw data table`, async ({ page }) => {
-      await page.goto(`/sessions?metric=${id}`);
-      await page.getByText("Show the numbers").click();
-      const rows = page.locator("table tbody tr");
+      await page.goto(`/sessions/analysis?metric=${id}`);
+      const dash = dashOf(page);
+      await dash.getByText("Show the numbers").click();
+      const rows = dash.locator("table tbody tr");
       expect(await rows.count(), `metric ${id} has an empty data table`)
         .toBeGreaterThan(0);
     });
@@ -242,10 +250,11 @@ test.describe("honest measurement", () => {
    * across the metric registry instead of hard-coded to one screen.
    */
   test("unrecorded values render as a dash, never as zero", async ({ page }) => {
-    await page.goto("/sessions?metric=recording");
-    await page.getByText("Show the numbers").click();
+    await page.goto("/sessions/analysis?metric=recording");
+    const dash = page.locator("section[aria-labelledby='dash-h']");
+    await dash.getByText("Show the numbers").click();
 
-    const cells = page.locator("table tbody tr td:nth-child(2)");
+    const cells = dash.locator("table tbody tr td:nth-child(2)");
     const n = await cells.count();
     expect(n).toBeGreaterThan(0);
 
@@ -273,8 +282,11 @@ test.describe("honest measurement", () => {
    * The chart's aria-label must carry real values, not a generic name.
    */
   test("chart aria-label carries actual values", async ({ page }) => {
-    await page.goto("/sessions?metric=mood");
-    const label = await page.locator("svg[role=img]").first().getAttribute("aria-label");
+    await page.goto("/sessions/analysis?metric=mood");
+    // select the metric chart by name — the topic map's SVG also has role=img
+    const label = await page
+      .getByRole("img", { name: /mood at end of session/i })
+      .getAttribute("aria-label");
     expect(label, "chart has no aria-label").toBeTruthy();
     expect(label!.length, "aria-label is too short to convey the data")
       .toBeGreaterThan(30);

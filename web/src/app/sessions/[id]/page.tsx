@@ -3,6 +3,11 @@ import { notFound } from "next/navigation";
 import { SESSION_PHASES, sessions, artefactsForSession } from "@/lib/cbt-fixtures";
 import { artefactTitle, intensityDelta, DISTORTION_LABEL } from "@/lib/cbt";
 import type { CbtArtefact } from "@/lib/cbt";
+import {
+  transcriptForSession,
+  extractionForSession,
+} from "@/lib/transcript-fixtures";
+import { formatTimestamp } from "@/lib/transcription";
 
 /**
  * /sessions/[id] — one CBT session.
@@ -128,6 +133,9 @@ export default async function SessionPage({
         </section>
       )}
 
+      <TranscriptSection sessionId={session.id} />
+
+
       <section>
         <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
           Artefacts from this session
@@ -145,6 +153,89 @@ export default async function SessionPage({
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * Transcript + the topics extracted from it.
+ *
+ * `sleep-session-5` has a real whisper capture; its extraction was produced by
+ * the parent model (opencode was down — see docs/SPIKE-TRANSCRIPT-ANALYSIS.md).
+ * Other transcribed sessions carry a hand-authored sample extraction and say so.
+ * The transcript is a <details> so the page isn't dominated by it.
+ */
+function TranscriptSection({ sessionId }: { sessionId: string }) {
+  const transcript = transcriptForSession(sessionId);
+  const extraction = extractionForSession(sessionId);
+  if (!transcript && !extraction) return null;
+
+  const isSample = !transcript;
+  const fullText = transcript?.segments.map((s) => s.text.trim()).join(" ");
+
+  return (
+    <section className="mb-8">
+      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+        Transcript &amp; topics
+      </h2>
+
+      {transcript ? (
+        <details className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
+          <summary className="cursor-pointer text-[13px] text-neutral-300 hover:text-neutral-100">
+            Transcript · {formatTimestamp(transcript.segments.at(-1)?.to ?? 0)} ·
+            on-device Whisper
+          </summary>
+          <p className="mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-300">
+            {fullText}
+          </p>
+          <p className="mt-2 text-[11px] text-neutral-400">
+            Recorded and transcribed on this device. The audio was discarded
+            after transcription.
+          </p>
+        </details>
+      ) : (
+        <p className="rounded-lg border border-neutral-800 bg-neutral-950 p-4 text-[13px] text-neutral-400">
+          Transcript not captured in this scaffold. The topics below are a
+          hand-authored sample, not a real analysis.
+        </p>
+      )}
+
+      {extraction && (
+        <div className="mt-3">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h3 className="text-[11px] uppercase tracking-widest text-neutral-400">
+              Topics raised
+            </h3>
+            <span className="text-[10px] text-neutral-400">
+              {isSample ? "sample" : "extracted by"} · {extraction.model}
+            </span>
+          </div>
+          <ul className="flex flex-wrap gap-1.5">
+            {extraction.topics.map((t) => (
+              <li
+                key={t.label}
+                title={`“${t.quote}” · first at ${formatTimestamp(t.firstMentionMs)} · ${t.mentions} mention${t.mentions === 1 ? "" : "s"}`}
+                className="rounded border border-neutral-700 px-2 py-0.5 text-[12px] text-neutral-300"
+              >
+                {t.label}
+                {t.mentions > 1 && (
+                  <span className="ml-1 text-neutral-500 tabular-nums">
+                    ×{t.mentions}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-neutral-400">
+            <Link
+              href="/sessions/analysis"
+              className="text-amber-500 hover:text-amber-400"
+            >
+              See topics across all sessions →
+            </Link>
+          </p>
+        </div>
+      )}
+    </section>
   );
 }
 
