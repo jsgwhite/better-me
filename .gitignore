@@ -58,7 +58,20 @@ htmlcov/
 .vscode/
 *.swp
 
+# Loop checkpoints (runtime state, not source)
+loops/state/
+
 # Local model / data artefacts
 *.gguf
 *.safetensors
 data/local/
+
+# Next.js app
+web/node_modules/
+web/.next/
+web/out/
+
+# Playwright
+web/test-results/
+web/playwright-report/
+web/e2e/.results.json

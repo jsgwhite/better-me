@@ -1,0 +1,12 @@
+{
+  "G1": true,
+  "G2": true,
+  "G3": true,
+  "G4_interactions": 5,
+  "G5": true,
+  "skip_is_data": true,
+  "copy_excludes_subjective": true,
+  "G7_violations": 0,
+  "G7b": true,
+  "G9_kb": 459.2
+}
