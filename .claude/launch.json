@@ -4,8 +4,8 @@
     {
       "name": "better-me-web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "web", "--", "-p", "3400"],
-      "port": 3400
+      "runtimeArgs": ["run", "dev", "--prefix", "web", "--", "-p", "3200", "-H", "0.0.0.0"],
+      "port": 3200
     }
   ]
 }

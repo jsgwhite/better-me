@@ -176,17 +176,28 @@ function Series({
 
       return (
         <>
-          {runs.map((r, ri) => (
-            <path
-              key={ri}
-              d={r
-                .map((p, i) => `${i ? "L" : "M"}${px(p.x)},${py(p.y as number)}`)
-                .join(" ")}
-              fill="none"
-              className="stroke-amber-600"
-              strokeWidth={1.5}
-            />
-          ))}
+          {/*
+            n = 2 rule. A line through two points asserts a trajectory, and two
+            observations cannot support one. The caption saying "too few points"
+            does not undo it — the shape makes the claim before the text is read,
+            and the shape is what people remember.
+
+            So below 3 known points we draw the dots and suppress the path. The
+            values are still shown; only the unearned assertion is withheld.
+          */}
+          {runs
+            .filter((r) => r.length >= 3)
+            .map((r, ri) => (
+              <path
+                key={ri}
+                d={r
+                  .map((p, i) => `${i ? "L" : "M"}${px(p.x)},${py(p.y as number)}`)
+                  .join(" ")}
+                fill="none"
+                className="stroke-amber-600"
+                strokeWidth={1.5}
+              />
+            ))}
           {points.map((p, i) =>
             p.y === null ? null : (
               <circle key={i} cx={px(i)} cy={py(p.y)} r={3} className="fill-amber-500" />
