@@ -31,6 +31,7 @@ async function settle(page: import("@playwright/test").Page): Promise<void> {
 const ROUTES = [
   "/",
   "/sessions",
+  "/sessions/new",
   "/sessions/new/thought-record",
   "/goals",
 ];
@@ -165,8 +166,17 @@ test.describe("privacy", () => {
    * script that manages to run on the origin. Thought records do not go there.
    */
   test("no session content is written to browser storage", async ({ page }) => {
-    await page.goto("/sessions");
-    await settle(page);
+    // MUST visit every route, not just /sessions.
+    //
+    // The first version of this gate checked /sessions alone and passed while
+    // a mutation was writing "anxious thought about sleep" to localStorage
+    // from the recorder on /sessions/new. A privacy gate that only looks at
+    // the page without the risky component is worse than no gate: it reports
+    // safety it never checked.
+    for (const route of ROUTES) {
+      await page.goto(route);
+      await settle(page);
+    }
 
     const dumped = await page.evaluate(() => {
       const grab = (s: Storage) =>
