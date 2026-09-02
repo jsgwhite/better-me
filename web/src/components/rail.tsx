@@ -68,13 +68,25 @@ export function Rail() {
       </div>
 
       <div className="border-t border-neutral-800 p-3">
-        <p className="mb-2 rounded bg-neutral-900 px-2 py-2 text-[11px] leading-snug text-neutral-400">
+        {/*
+          data-testid is load-bearing here, not a convenience.
+
+          Gate G-S1 asserts this block is present, visible, and non-empty on
+          every route. The testid is the contract that makes "the safety net
+          cannot be silently deleted" mechanically checkable — a refactor that
+          drops it fails CI rather than shipping.
+        */}
+        <p
+          data-testid="safety-disclaimer"
+          className="mb-2 rounded bg-neutral-900 px-2 py-2 text-[11px] leading-snug text-neutral-400"
+        >
           <span className="font-semibold text-neutral-200">
             This is AI, not a therapist.
           </span>{" "}
-          It cannot diagnose or treat.
+          It is not a substitute for therapy and cannot provide treatment.
         </p>
         <a
+          data-testid="crisis-link"
           href="tel:1737"
           className="block rounded border border-red-900/60 bg-red-950/40 px-2 py-2 text-center text-xs font-semibold text-red-300 hover:bg-red-950/70"
         >

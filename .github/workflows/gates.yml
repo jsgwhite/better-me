@@ -1,0 +1,66 @@
+name: gates
+
+# Every gate that runs locally runs here. If it can't fail in CI, it isn't a gate.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # ── Tier 1: cheap, fails fast ────────────────────────────────────────
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # A product constraint enforced as code. See docs/LOOP-GOALS-UI.md —
+      # engagement mechanics are the documented cause of this sector's worst
+      # outcomes, so "no gamification" is a build failure, not a code review note.
+      - name: Honesty gate (no gamification language)
+        run: node scripts/check-honesty.mjs
+
+      - name: Unit tests
+        run: npx vitest run src/
+
+      # ── Tier 2: needs a browser and a production build ───────────────────
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # Playwright's webServer config runs `next build && next start` itself.
+      # Building here first means a build break surfaces as a build error
+      # rather than a confusing 15-minute webServer timeout.
+      - name: Build
+        run: npm run build
+
+      - name: End-to-end gates
+        run: npx playwright test
+
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          retention-days: 7
