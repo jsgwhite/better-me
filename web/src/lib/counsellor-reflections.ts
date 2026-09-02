@@ -1,0 +1,159 @@
+/**
+ * Scripted counsellor reflections — deterministic, no model in the loop.
+ *
+ * WHY THIS IS NOT AN LLM CALL:
+ *
+ * PLAN.md D4 says the safety layer — a deterministic risk classifier that can
+ * override the model — ships with the *first* real conversation, and P4 builds
+ * it. Until then, nothing in this app generates free-form counsellor speech.
+ * A voice demo that made the "counsellor" say model-authored sentences would
+ * be exactly the thing the plan gates.
+ *
+ * So the speak-back demo uses a small fixed set of *reflections* — the
+ * technique-neutral moves a CBT-ish check-in actually uses (reflecting content,
+ * naming a "should", noticing evidence-vs-feeling). They are picked by keyword,
+ * not generated. Every user sees the same line for the same cue. It is honest
+ * about being canned, and it cannot say anything unsafe because the sentences
+ * are all written here, in review, by a person.
+ *
+ * Pure module: string in, structured suggestions out. No React, no I/O.
+ */
+
+export interface Reflection {
+  /** Stable id: the cue that selected it. Also shown in the UI for honesty. */
+  id: string;
+  /** What in the entry triggered this reflection ("" for the always-on close). */
+  cue: string;
+  /** The sentence a synthetic voice would read aloud. */
+  text: string;
+}
+
+/**
+ * NZ crisis resources. Mirrors the wording in the left-rail crisis link and
+ * README. Spoken and shown whenever the entry trips a distress cue.
+ */
+export const CRISIS_LINE =
+  "If things feel unsafe or too heavy, you can call or text 1737 any time, " +
+  "or dial 111 in an emergency. This demo is not able to help in a crisis.";
+
+/**
+ * Always read last. A grounding, non-directive close — never advice, never
+ * praise, never a score.
+ */
+export const GROUNDING_REFLECTION: Reflection = {
+  id: "close",
+  cue: "",
+  text:
+    "Thank you for saying that out loud. Nothing here needs deciding right now — " +
+    "notice how it sits with you, and come back to it when you're ready.",
+};
+
+/**
+ * Ordered cue table. First match wins per cue; several cues can fire. Kept
+ * small and legible on purpose — this is a script, not a classifier.
+ *
+ * `test` runs against the lower-cased entry text. `distress: true` cues also
+ * surface CRISIS_LINE.
+ */
+interface Cue {
+  id: string;
+  label: string;
+  test: RegExp;
+  text: string;
+  distress?: boolean;
+}
+
+const CUES: Cue[] = [
+  {
+    id: "worry",
+    label: "worry / anxiety named",
+    test: /\b(worr(y|ied|ies)|anxious|anxiety|nervous|scared|afraid|dread)\b/,
+    text:
+      "It sounds like the worry felt louder than the evidence you had for it. " +
+      "What did the worry predict, and what actually happened?",
+  },
+  {
+    id: "should",
+    label: "a 'should' / 'must' rule",
+    test: /\b(should|shouldn't|must|have to|had to|ought to|supposed to)\b/,
+    text:
+      "I noticed a 'should' in there. Whose rule is that, and would you hold " +
+      "a friend to it as tightly as you're holding yourself?",
+  },
+  {
+    id: "evidence",
+    label: "feeling vs evidence",
+    test: /\b(feel|felt|feeling)\b.*\b(but|even though|despite)\b|\bevidence\b/,
+    text:
+      "You're holding a feeling and a fact side by side. Both can be true — " +
+      "the feeling is real, and it may still be a stronger signal than the situation warrants.",
+  },
+  {
+    id: "tired",
+    label: "tiredness / sleep",
+    test: /\b(tired|exhausted|drained|no energy|can't sleep|couldn't sleep|insomnia|sleep)\b/,
+    text:
+      "A tired mind is a poor judge of how big a problem is. Rest first, if you can, " +
+      "and let this look different in the morning.",
+  },
+  {
+    id: "self-critical",
+    label: "harsh self-talk",
+    test: /\b(stupid|idiot|useless|worthless|hate myself|hopeless|pathetic|not good enough)\b/,
+    distress: true,
+    text:
+      "That's a hard way to speak to yourself. If a friend said this exact thing to you, " +
+      "what would you want them to hear back?",
+  },
+  {
+    id: "isolation",
+    label: "alone / withdrawn",
+    test: /\b(alone|lonely|no one|nobody|isolated|by myself|cut off)\b/,
+    text:
+      "Feeling on your own with this makes it heavier. Is there one person you'd be " +
+      "willing to tell even a small part of it to?",
+  },
+  {
+    id: "overwhelm",
+    label: "too much at once",
+    test: /\b(overwhelm|too much|can't cope|drowning|everything at once|piling up|falling apart)\b/,
+    text:
+      "When it's all arriving at once, nothing gets a fair look. What is the one piece " +
+      "that, if it eased, would give you the most room?",
+  },
+];
+
+/**
+ * Reflections for one journal entry.
+ *
+ * - Up to `MAX_CUE_REFLECTIONS` cue matches, in table order.
+ * - A distress cue also yields the crisis reflection, once, first.
+ * - Always ends with GROUNDING_REFLECTION.
+ * - Empty / whitespace entry → just the grounding close (never an empty list;
+ *   a demo that offers nothing to say is worse than a plain one).
+ */
+export const MAX_CUE_REFLECTIONS = 3;
+
+export function reflectionsFor(entryText: string): Reflection[] {
+  const hay = (entryText ?? "").toLowerCase();
+  const out: Reflection[] = [];
+
+  const matched = CUES.filter((c) => c.test.test(hay));
+  const anyDistress = matched.some((c) => c.distress);
+
+  if (anyDistress) {
+    out.push({ id: "crisis", cue: "distress language", text: CRISIS_LINE });
+  }
+
+  for (const c of matched.slice(0, MAX_CUE_REFLECTIONS)) {
+    out.push({ id: c.id, cue: c.label, text: c.text });
+  }
+
+  out.push(GROUNDING_REFLECTION);
+  return out;
+}
+
+/** Join reflections into one block for a single spoken pass. */
+export function reflectionsAsSpeech(reflections: Reflection[]): string {
+  return reflections.map((r) => r.text).join(" ");
+}
