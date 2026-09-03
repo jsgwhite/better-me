@@ -93,21 +93,37 @@ test("M6 hiding the time removes the remaining-minutes line", async ({
   await expect(page.getByText(/minutes left/)).toHaveCount(0);
 });
 
-test("M7 a full sit is not written to browser storage", async ({ page }) => {
+test("M7 a sit writes nothing but the voice-preference list", async ({
+  page,
+}) => {
   await page.goto(ROUTE);
   await page.getByRole("button", { name: "3 min" }).click();
   await page.getByRole("button", { name: "Begin" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).click();
 
-  const keys = await page.evaluate(() => [
-    ...Object.keys(localStorage),
-    ...Object.keys(sessionStorage),
-  ]);
-  expect(
-    keys.filter((k) => /medit/i.test(k)),
-    `meditation wrote to browser storage: ${keys.join(", ")}`,
-  ).toEqual([]);
+  const dump = await page.evaluate(() => {
+    const grab = (s: Storage) =>
+      Object.keys(s).map((k) => ({ k, v: s.getItem(k) ?? "" }));
+    return [...grab(localStorage), ...grab(sessionStorage)];
+  });
+
+  // The ONLY key meditation may add is the recent-voice list (voiceURI
+  // identifiers the user picked — a per-browser convenience they asked for).
+  const mine = dump.filter((e) => /medit/i.test(e.k));
+  for (const e of mine) {
+    expect(e.k, `unexpected meditation storage key: ${e.k}`).toBe(
+      "better-me:meditation:voices",
+    );
+    const parsed = JSON.parse(e.v);
+    expect(Array.isArray(parsed)).toBe(true);
+    expect(parsed.every((x: unknown) => typeof x === "string")).toBe(true);
+  }
+  // Nothing anyone said or felt, ever — the G-P3 words.
+  const all = dump.map((e) => `${e.k}=${e.v}`).join("\n").toLowerCase();
+  for (const leak of ["thought", "evidence", "distortion", "mood", "anxious"]) {
+    expect(all.includes(leak), `"${leak}" in storage:\n${all}`).toBe(false);
+  }
 });
 
 test("M8 no critical or serious accessibility violations", async ({ page }) => {

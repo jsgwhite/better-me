@@ -18,6 +18,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildMeditation, type Meditation } from "@/lib/meditation-script";
 import { MeditationAudio, SOUND_BEDS, type SoundBed } from "@/lib/meditation-audio";
+import {
+  groupVoices,
+  preferredVoiceURI,
+  readRecentVoices,
+  rememberVoice,
+} from "@/lib/meditation-voices";
 
 type RunPhase = "setup" | "running" | "paused" | "done";
 
@@ -57,6 +63,8 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
   const [hideTime, setHideTime] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceURI, setVoiceURI] = useState("");
+  // voiceURIs this browser has picked before, most-recent first (localStorage).
+  const [recentVoices, setRecentVoices] = useState<string[]>([]);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [curCue, setCurCue] = useState("");
 
@@ -76,6 +84,7 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
     setHasSpeech(
       typeof window !== "undefined" && "speechSynthesis" in window,
     );
+    setRecentVoices(readRecentVoices());
   }, []);
 
   useEffect(() => {
@@ -83,19 +92,21 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
     const load = () => {
       const list = window.speechSynthesis.getVoices();
       setVoices(list);
-      setVoiceURI(
-        (cur) =>
-          cur ||
-          list.find((v) => v.default)?.voiceURI ||
-          list[0]?.voiceURI ||
-          "",
-      );
+      setVoiceURI((cur) => cur || preferredVoiceURI(list, readRecentVoices()));
     };
     load();
     window.speechSynthesis.addEventListener("voiceschanged", load);
     return () =>
       window.speechSynthesis.removeEventListener("voiceschanged", load);
   }, [hasSpeech]);
+
+  /** Select a voice and move it to the front of the remembered list. */
+  const pickVoice = useCallback((uri: string) => {
+    setVoiceURI(uri);
+    setRecentVoices((r) => rememberVoice(uri, r));
+  }, []);
+
+  const voiceGroups = groupVoices(voices, recentVoices);
 
   const speak = useCallback(
     (text: string) => {
@@ -212,6 +223,7 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
     elapsedRef.current = 0;
     setElapsedSec(0);
     setCurCue("");
+    setRecentVoices((r) => rememberVoice(voiceURI, r));
     const audio = new MeditationAudio();
     audio.setBedVolume(bedVol);
     audioRef.current = audio;
@@ -238,8 +250,6 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
   const remaining = medRef.current
     ? medRef.current.totalSec - elapsedSec
     : minutes * 60;
-  const localVoices = voices.filter((v) => v.localService);
-  const otherVoices = voices.filter((v) => !v.localService);
 
   return (
     <section className="space-y-6 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
@@ -323,31 +333,25 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
                   <select
                     aria-label="Voice"
                     value={voiceURI}
-                    onChange={(e) => setVoiceURI(e.target.value)}
+                    onChange={(e) => pickVoice(e.target.value)}
                     className="max-w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
                   >
-                    {localVoices.length > 0 && (
-                      <optgroup label="On this device">
-                        {localVoices.map((v) => (
+                    {voiceGroups.map((g) => (
+                      <optgroup key={g.id} label={g.label}>
+                        {g.voices.map((v) => (
                           <option key={v.voiceURI} value={v.voiceURI}>
                             {v.name} ({v.lang})
                           </option>
                         ))}
                       </optgroup>
-                    )}
-                    {otherVoices.length > 0 && (
-                      <optgroup label="Sent to a network service">
-                        {otherVoices.map((v) => (
-                          <option key={v.voiceURI} value={v.voiceURI}>
-                            {v.name} ({v.lang})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
+                    ))}
                   </select>
                   <button
                     type="button"
-                    onClick={() => speak(SAMPLE_LINE)}
+                    onClick={() => {
+                      pickVoice(voiceURI);
+                      speak(SAMPLE_LINE);
+                    }}
                     className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
                   >
                     Hear a sample
