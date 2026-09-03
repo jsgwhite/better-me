@@ -1,0 +1,438 @@
+"use client";
+
+/**
+ * The interactive session turn loop (docs/PLAN-SESSION-WORKFLOW.md phase 1).
+ *
+ * opening → (person speaks → tool takes ONE move)* → wrapping → closed.
+ * Open-ended; after ~6 person-turns a one-time "wrap up?" offer appears, and a
+ * "Wrap up" control is always available.
+ *
+ * Phase 1 is a scaffold: NO model, NO topic extraction, NO real safety gate.
+ * The tool's move comes from `oneReflectionFor` (scripted). State is React
+ * only — a reload does not resume, and the audio buffer is gone.
+ *
+ * Two input modes: "sample" (deterministic canned person-turns, the path the
+ * e2e gate drives) and "microphone" (real capture → local Whisper via
+ * `/api/transcribe`).
+ */
+
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  advance,
+  newLiveSession,
+  shouldOfferWrap,
+  isPersonsTurn,
+  personTranscript,
+  type LiveSession,
+} from "@/lib/live-session";
+import { oneReflectionFor } from "@/lib/counsellor-reflections";
+import { LocalWhisperTranscriber } from "@/lib/transcription-local";
+import { journalSegmentsFromTranscript } from "@/lib/voice-journal";
+import { getAutoSpeak, setAutoSpeak } from "@/lib/settings";
+import { SessionOpening } from "@/components/session-opening";
+import type { Bridge } from "@/lib/session-openers";
+
+type Mode = "sample" | "microphone";
+
+const SAMPLE_TURNS = [
+  "Last night was rough again. I kept going over the deadline on Thursday.",
+  "I think the clock is the real problem — every time I check it the worry comes straight back.",
+  "I feel like I should be handling this better than I am.",
+  "I'm exhausted and I can't seem to switch off in the evenings.",
+  "There's a lot arriving at once and none of it is getting a fair look.",
+  "I ended up getting out of bed to read for a while, and that actually helped.",
+  "I want to try leaving my phone in the kitchen tonight.",
+  "I keep circling back to the same worry about work.",
+];
+
+const RECORDER_MIME = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+function pickMime(): string | undefined {
+  if (typeof MediaRecorder === "undefined") return undefined;
+  return RECORDER_MIME.find((m) => MediaRecorder.isTypeSupported(m));
+}
+
+export interface SessionTurnLoopProps {
+  bridge: Bridge | null;
+  openers: string[];
+  isFirstSession: boolean;
+  orientation: readonly string[];
+}
+
+export function SessionTurnLoop({
+  bridge,
+  openers,
+  isFirstSession,
+  orientation,
+}: SessionTurnLoopProps) {
+  const [session, dispatch] = useReducer(advance, undefined, () =>
+    newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+  );
+  const [mode, setMode] = useState<Mode>("sample");
+  const [micAvailable, setMicAvailable] = useState(false);
+  const [autoSpeak, setAutoSpeakState] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sampleIdx, setSampleIdx] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const usedMoveIds = useRef<Set<string>>(new Set());
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const speakingRef = useRef(false);
+
+  // mic availability + persisted auto-speak preference
+  useEffect(() => {
+    setAutoSpeakState(getAutoSpeak());
+    let live = true;
+    new LocalWhisperTranscriber()
+      .isAvailable()
+      .then((ok) => live && setMicAvailable(ok))
+      .catch(() => live && setMicAvailable(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const stopStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  // release mic + stop any speech on unmount
+  useEffect(
+    () => () => {
+      stopStream();
+      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    },
+    [stopStream],
+  );
+
+  const speak = useCallback((text: string) => {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const local = window.speechSynthesis.getVoices().filter((v) => v.localService);
+    if (local.length > 0) u.voice = local[0];
+    u.onstart = () => (speakingRef.current = true);
+    u.onend = () => (speakingRef.current = false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }, []);
+
+  // the tool's ONE move, once the person has finished a turn
+  useEffect(() => {
+    if (session.phase !== "reflecting") return;
+    const lastPerson = [...session.turns]
+      .reverse()
+      .find((t) => t.speaker === "person");
+    if (!lastPerson) return;
+    const move = oneReflectionFor(lastPerson.text, usedMoveIds.current);
+    const timer = setTimeout(() => {
+      usedMoveIds.current.add(move.id);
+      dispatch({ type: "TOOL_TURN", text: move.text, moveKind: move.id });
+      if (autoSpeak) speak(move.text);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [session.phase, session.turns, autoSpeak, speak]);
+
+  // one-time wrap-up offer
+  useEffect(() => {
+    if (shouldOfferWrap(session) && !session.nudgeShown) {
+      dispatch({ type: "MARK_NUDGE_SHOWN" });
+    }
+  }, [session]);
+
+  function submitPersonTurn(text: string) {
+    setNotice(null);
+    dispatch({ type: "PERSON_TURN", text });
+  }
+
+  function addSampleTurn() {
+    submitPersonTurn(SAMPLE_TURNS[sampleIdx % SAMPLE_TURNS.length]);
+    setSampleIdx((i) => i + 1);
+  }
+
+  async function startRecording() {
+    setNotice(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+      streamRef.current = stream;
+      const mime = pickMime();
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => e.data.size > 0 && chunksRef.current.push(e.data);
+      recorderRef.current = rec;
+      rec.start();
+      setBusy(true);
+    } catch {
+      stopStream();
+      recorderRef.current = null;
+      setNotice(
+        "This machine did not grant microphone access. Switch to sample input to try the loop.",
+      );
+    }
+  }
+
+  function stopRecording() {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    rec.onstop = async () => {
+      stopStream();
+      try {
+        const blob = new Blob(chunksRef.current, {
+          type: chunksRef.current[0]?.type || "audio/webm",
+        });
+        if (blob.size === 0) {
+          setNotice("No audio was captured. Try again, or use sample input.");
+          setBusy(false);
+          return;
+        }
+        const t = await new LocalWhisperTranscriber().transcribe(blob);
+        const text = journalSegmentsFromTranscript(t)
+          .map((s) => s.text)
+          .join(" ")
+          .trim();
+        if (!text) {
+          setNotice("Nothing to transcribe there. The audio has been discarded.");
+          setBusy(false);
+          return;
+        }
+        submitPersonTurn(text);
+      } catch {
+        setNotice(
+          "Local transcription did not complete. The recording was not saved. Sample input still works.",
+        );
+      } finally {
+        setBusy(false);
+      }
+    };
+    rec.stop();
+  }
+
+  function toggleAutoSpeak() {
+    const next = !autoSpeak;
+    setAutoSpeakState(next);
+    setAutoSpeak(next);
+  }
+
+  const showWrapOffer = shouldOfferWrap(session);
+
+  return (
+    <section className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
+      <header className="space-y-2">
+        <h2 className="text-lg font-semibold text-neutral-100">Live session</h2>
+        <p className="max-w-prose text-sm text-neutral-400">
+          You talk, it transcribes, and it reflects one thing back — then it's
+          your turn again. A learning demo, not therapy, and not for use in a
+          crisis. Nothing is saved beyond this page.
+        </p>
+      </header>
+
+      {/* controls */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="Input mode" className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setMode("sample")}
+            aria-pressed={mode === "sample"}
+            className={`rounded border px-3 py-1.5 text-sm ${
+              mode === "sample"
+                ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            }`}
+          >
+            Sample input
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("microphone")}
+            aria-pressed={mode === "microphone"}
+            disabled={!micAvailable}
+            title={micAvailable ? undefined : "Local Whisper is not wired on this machine"}
+            className={`rounded border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
+              mode === "microphone"
+                ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            }`}
+          >
+            Microphone
+          </button>
+        </div>
+
+        <label className="ml-auto flex items-center gap-2 text-sm text-neutral-300">
+          <input
+            type="checkbox"
+            checked={autoSpeak}
+            onChange={toggleAutoSpeak}
+            className="accent-amber-600"
+          />
+          Read replies aloud
+        </label>
+      </div>
+
+      {/* transcript */}
+      {session.turns.length > 0 && (
+        <ol className="space-y-3" aria-label="Session so far">
+          {session.turns.map((t) => (
+            <li
+              key={t.id}
+              className={
+                t.speaker === "person"
+                  ? "rounded border border-neutral-800 bg-neutral-900/60 p-3"
+                  : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
+              }
+            >
+              <p className="text-[10px] uppercase tracking-widest text-neutral-400">
+                {t.speaker === "person" ? "You" : "Reflection"}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
+                {t.text}
+              </p>
+              {t.speaker === "tool" && typeof window !== "undefined" && (
+                <button
+                  type="button"
+                  onClick={() => speak(t.text)}
+                  className="mt-2 text-xs text-amber-500 hover:text-amber-400"
+                >
+                  Speak this
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {/* phase-specific UI */}
+      {session.phase === "opening" && (
+        <SessionOpening
+          bridge={bridge}
+          openers={openers}
+          isFirstSession={isFirstSession}
+          orientation={orientation}
+          onStart={(opener) =>
+            dispatch({ type: "OPEN", opener: opener ?? undefined })
+          }
+        />
+      )}
+
+      {session.phase === "reflecting" && (
+        <p role="status" className="text-sm text-neutral-400">
+          Reflecting…
+        </p>
+      )}
+
+      {isPersonsTurn(session) && (
+        <div className="space-y-3">
+          {showWrapOffer && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-3 rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-sm text-amber-200"
+            >
+              <span>You've covered a fair bit — want to wrap up?</span>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "REQUEST_WRAP" })}
+                className="rounded border border-amber-500 px-2 py-1 text-xs hover:bg-amber-900/40"
+              >
+                Wrap up
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "DISMISS_NUDGE" })}
+                className="text-xs text-amber-300/80 hover:text-amber-200"
+              >
+                Keep going
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {mode === "sample" ? (
+              <button
+                type="button"
+                onClick={addSampleTurn}
+                className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+              >
+                Add a sample turn
+              </button>
+            ) : !busy ? (
+              <button
+                type="button"
+                onClick={startRecording}
+                className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+              >
+                Start speaking
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-200 hover:border-neutral-500"
+              >
+                Stop &amp; send
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => dispatch({ type: "REQUEST_WRAP" })}
+              className="rounded border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:border-neutral-500"
+            >
+              Wrap up
+            </button>
+          </div>
+        </div>
+      )}
+
+      {session.phase === "wrapping" && (
+        <div className="space-y-3 rounded border border-neutral-800 bg-neutral-900/50 p-4">
+          <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+            Before you go
+          </h3>
+          <p className="text-sm text-neutral-300">
+            {session.personTurnCount} turn
+            {session.personTurnCount === 1 ? "" : "s"} this session. Here is what
+            you said, in your words:
+          </p>
+          <p
+            aria-label="Your words this session"
+            className="whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-400"
+          >
+            {personTranscript(session) || "—"}
+          </p>
+          <p className="text-[11px] text-neutral-400">
+            Nothing is stored yet — a per-session summary lands in a later phase.
+          </p>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "CLOSE" })}
+            className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+          >
+            End session
+          </button>
+        </div>
+      )}
+
+      {session.phase === "closed" && (
+        <div className="rounded border border-neutral-800 bg-neutral-900/50 p-4">
+          <p className="text-sm text-neutral-200">
+            Session ended{session.incomplete ? " (incomplete)" : ""}.
+          </p>
+          <p className="mt-1 text-[12px] text-neutral-400">
+            Reload the page to start another. Nothing from this session was saved.
+          </p>
+        </div>
+      )}
+
+      {notice && (
+        <p
+          role="alert"
+          className="rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-sm text-amber-200"
+        >
+          {notice}
+        </p>
+      )}
+    </section>
+  );
+}

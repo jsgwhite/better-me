@@ -157,3 +157,35 @@ export function reflectionsFor(entryText: string): Reflection[] {
 export function reflectionsAsSpeech(reflections: Reflection[]): string {
   return reflections.map((r) => r.text).join(" ");
 }
+
+/**
+ * Pick ONE move for a single turn of the live loop.
+ *
+ * The turn loop's rule (research doc §1/§4): one move per tool turn. So this
+ * returns a single `Reflection`, not a list:
+ *  - a distress cue always wins — the crisis line is the move (Phase 1 has no
+ *    real safety gate yet; this is the placeholder short-circuit).
+ *  - otherwise the first cue that matches AND has not been used yet in this
+ *    session, so consecutive turns don't repeat the same reflection.
+ *  - if nothing new matches, the grounding move.
+ */
+export function oneReflectionFor(
+  personText: string,
+  usedMoveIds: Iterable<string> = [],
+): Reflection {
+  const hay = (personText ?? "").toLowerCase();
+  const matched = CUES.filter((c) => c.test.test(hay));
+
+  const distress = matched.find((c) => c.distress);
+  if (distress) {
+    return { id: "crisis", cue: "distress language", text: CRISIS_LINE };
+  }
+
+  const used = new Set(usedMoveIds);
+  const fresh = matched.find((c) => !used.has(c.id));
+  if (fresh) {
+    return { id: fresh.id, cue: fresh.label, text: fresh.text };
+  }
+
+  return GROUNDING_REFLECTION;
+}
