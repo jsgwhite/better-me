@@ -21,7 +21,7 @@ proves the seam and the data shapes.
 | Piece | What | Where |
 |---|---|---|
 | Real transcript | ~30s spoken reflection → `whisper-cli` (local) → captured `TranscriptSegment[]`, saved as a fixture and marked "real capture" | `web/src/lib/transcript-fixtures.ts` |
-| Extraction seam | `POST /api/analyse-transcript`: transcript text + offsets → JSON topics via a routed model. Prompt is exported (prompt-as-code). A captured result also ships as a fixture so screens render and gates run without a live call. | `web/src/app/api/analyse-transcript/route.ts`, `web/src/lib/topic-extraction.ts` |
+| Extraction seam | `web/src/lib/topic-extraction.ts` — prompt (as code) + strict parser. The live `POST /api/analyse-transcript` route is **not built** (see `docs/PLAN-SESSION-WORKFLOW.md` phase 3); a captured result ships as a fixture so screens render and gates run without a live call. | `web/src/lib/topic-extraction.ts` |
 | Extraction schema + parser | `TopicExtraction` = `{ topics: {label, salience, firstMentionMs, mentions, quote}[], model, extractedAt }`. `parseTopicExtraction(raw)` — pure, hand-tested, rejects malformed output loudly. | `web/src/lib/topic-extraction.ts` |
 | Aggregation | per-session extractions → `{ topic, totalMentions, sessionOrdinals[], firstSeen, lastSeen }[]` sorted by frequency. Pure, hand-tested. | `web/src/lib/topic-analysis.ts` |
 | Chalk topic map | rough.js. Two views: **frequency** (topics as chalk blobs sized by mentions) and **timeline** (topic rows × session columns, chalk marks + connecting lines where a topic recurs). Draws itself in on mount (~1.5s), respects `prefers-reduced-motion`. Dark chalkboard. | `web/src/components/chalk-topic-map.tsx` |
