@@ -5,7 +5,8 @@
  * returns the handful of things the person actually talked about, each anchored
  * to a verbatim quote and a timestamp. This file owns the *contract*: the
  * prompt (as code), the output schema, and a strict parser. The model call
- * itself lives in `src/app/api/analyse-transcript/route.ts`.
+ * itself — a `POST /api/analyse-transcript` route — is NOT built yet (planned
+ * in `docs/PLAN-SESSION-WORKFLOW.md` phase 3); fixtures stand in for it today.
  *
  * Design rules, each with a test:
  *  - Topics are the SPEAKER'S OWN FRAMING, quoted — never a clinical label
