@@ -103,38 +103,83 @@ describe("advance", () => {
     // once closed, no further change
     expect(advance(s, { type: "MARK_INCOMPLETE" })).toBe(s);
   });
+
+  it("OPEN carries the setup; UPDATE_SETUP edits it without re-arming the offer", () => {
+    let s = advance(newLiveSession("s1"), {
+      type: "OPEN",
+      setup: { type: "venting", goal: "  say it out loud  ", target: { kind: "turns", count: 3 } },
+    });
+    expect(s.setup.type).toBe("venting");
+    expect(s.setup.goal).toBe("say it out loud"); // trimmed
+    expect(s.setup.target).toEqual({ kind: "turns", count: 3 });
+
+    s = advance(s, { type: "DISMISS_NUDGE" });
+    s = advance(s, { type: "UPDATE_SETUP", patch: { target: { kind: "none" } } });
+    expect(s.setup.target).toEqual({ kind: "none" });
+    expect(s.nudgeDismissed).toBe(true); // still dismissed — not re-armed
+  });
+
+  it("ADD_CLOSING_NOTE stores the trimmed answer, empty → null", () => {
+    let s = advance(start(), { type: "REQUEST_WRAP" });
+    s = advance(s, { type: "ADD_CLOSING_NOTE", text: "  a bit better  " });
+    expect(s.closingNote).toBe("a bit better");
+    s = advance(s, { type: "ADD_CLOSING_NOTE", text: "   " });
+    expect(s.closingNote).toBeNull();
+  });
+
+  it("UPDATE_SETUP is a no-op once closed", () => {
+    let s = advance(advance(start(), { type: "REQUEST_WRAP" }), { type: "CLOSE" });
+    expect(advance(s, { type: "UPDATE_SETUP", patch: { type: "planning" } })).toBe(s);
+  });
 });
 
 describe("shouldOfferWrap", () => {
-  it("is false before the nudge threshold", () => {
-    let s = start();
-    for (let i = 1; i < NUDGE_AT_PERSON_TURNS; i++) {
-      s = toolTurn(personTurn(s, `turn ${i}`, i));
-    }
-    expect(s.personTurnCount).toBe(NUDGE_AT_PERSON_TURNS - 1);
-    expect(shouldOfferWrap(s)).toBe(false);
+  /** open with an explicit target */
+  const startWith = (target: LiveSession["setup"]["target"]) =>
+    advance(newLiveSession("s1", "2026-09-03T00:00:00.000Z"), {
+      type: "OPEN",
+      setup: { target },
+    });
+
+  it("time target: fires only once the elapsed time is reached", () => {
+    const s = startWith({ kind: "time", minutes: 10 });
+    expect(shouldOfferWrap(s, 9 * 60_000)).toBe(false);
+    expect(shouldOfferWrap(s, 10 * 60_000)).toBe(true);
   });
 
-  it("becomes true at the threshold and stops once dismissed", () => {
-    let s = start();
-    for (let i = 1; i <= NUDGE_AT_PERSON_TURNS; i++) {
-      s = personTurn(s, `turn ${i}`, i);
-      s = toolTurn(s);
-    }
-    expect(s.personTurnCount).toBe(NUDGE_AT_PERSON_TURNS);
-    expect(shouldOfferWrap(s)).toBe(true);
+  it("turn target: fires at the turn count, not before", () => {
+    let s = startWith({ kind: "turns", count: 3 });
+    s = toolTurn(personTurn(s, "one", 1));
+    s = toolTurn(personTurn(s, "two", 2));
+    expect(shouldOfferWrap(s, 0)).toBe(false);
+    s = personTurn(s, "three", 3);
+    expect(shouldOfferWrap(s, 0)).toBe(true);
+  });
+
+  it("no target: falls back to the 6-person-turn floor", () => {
+    let s = startWith({ kind: "none" });
+    for (let i = 1; i < NUDGE_AT_PERSON_TURNS; i++) s = toolTurn(personTurn(s, `t${i}`, i));
+    expect(shouldOfferWrap(s, 999 * 60_000)).toBe(false); // time is irrelevant
+    s = personTurn(s, "sixth", 6);
+    expect(shouldOfferWrap(s, 0)).toBe(true);
+  });
+
+  it("stops once dismissed, and dismissing is not a wrap", () => {
+    let s = startWith({ kind: "turns", count: 1 });
+    s = personTurn(s, "one", 1);
+    expect(shouldOfferWrap(s, 0)).toBe(true);
     s = advance(s, { type: "DISMISS_NUDGE" });
-    expect(shouldOfferWrap(s)).toBe(false);
-    // and the loop keeps going — dismissing the nudge is not a wrap
-    s = personTurn(s, "still talking", 9);
+    expect(shouldOfferWrap(s, 999_000)).toBe(false);
+    s = toolTurn(s);
+    s = personTurn(s, "still going", 2);
     expect(s.phase).toBe("reflecting");
   });
 
-  it("is false once wrapping/closed even if the count qualifies", () => {
-    let s = start();
-    for (let i = 1; i <= NUDGE_AT_PERSON_TURNS; i++) s = toolTurn(personTurn(s, `t${i}`, i));
+  it("is false once wrapping/closed even if the target is met", () => {
+    let s = startWith({ kind: "turns", count: 1 });
+    s = personTurn(s, "one", 1);
     s = advance(s, { type: "REQUEST_WRAP" });
-    expect(shouldOfferWrap(s)).toBe(false);
+    expect(shouldOfferWrap(s, 0)).toBe(false);
   });
 });
 

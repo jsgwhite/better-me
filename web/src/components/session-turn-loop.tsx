@@ -23,13 +23,15 @@ import {
   shouldOfferWrap,
   isPersonsTurn,
   personTranscript,
-  type LiveSession,
 } from "@/lib/live-session";
 import { oneReflectionFor } from "@/lib/counsellor-reflections";
+import { elizaReflect, ELIZA_DISCLOSURE } from "@/lib/eliza";
+import { sessionType, type Setup } from "@/lib/session-setup";
 import { LocalWhisperTranscriber } from "@/lib/transcription-local";
 import { journalSegmentsFromTranscript } from "@/lib/voice-journal";
 import { getAutoSpeak, setAutoSpeak } from "@/lib/settings";
 import { SessionOpening } from "@/components/session-opening";
+import { SessionStrip } from "@/components/session-strip";
 import type { Bridge } from "@/lib/session-openers";
 
 type Mode = "sample" | "microphone";
@@ -53,14 +55,12 @@ function pickMime(): string | undefined {
 
 export interface SessionTurnLoopProps {
   bridge: Bridge | null;
-  openers: string[];
   isFirstSession: boolean;
   orientation: readonly string[];
 }
 
 export function SessionTurnLoop({
   bridge,
-  openers,
   isFirstSession,
   orientation,
 }: SessionTurnLoopProps) {
@@ -73,6 +73,10 @@ export function SessionTurnLoop({
   const [notice, setNotice] = useState<string | null>(null);
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+
+  const usesEliza = sessionType(session.setup.type).responder === "eliza";
+  const inLoop = session.phase === "listening" || session.phase === "reflecting";
 
   const usedMoveIds = useRef<Set<string>>(new Set());
   const streamRef = useRef<MediaStream | null>(null);
@@ -118,6 +122,16 @@ export function SessionTurnLoop({
     window.speechSynthesis.speak(u);
   }, []);
 
+  // elapsed clock while the loop is running — feeds the time-based wrap offer.
+  // Not shown as a countdown (docs/UI-SESSION-FLOW.md §3).
+  useEffect(() => {
+    if (!inLoop) return;
+    const tick = () => setElapsedMs(Date.now() - Date.parse(session.startedAt));
+    tick();
+    const t = setInterval(tick, 5_000);
+    return () => clearInterval(t);
+  }, [inLoop, session.startedAt]);
+
   // the tool's ONE move, once the person has finished a turn
   useEffect(() => {
     if (session.phase !== "reflecting") return;
@@ -125,21 +139,29 @@ export function SessionTurnLoop({
       .reverse()
       .find((t) => t.speaker === "person");
     if (!lastPerson) return;
-    const move = oneReflectionFor(lastPerson.text, usedMoveIds.current);
+
+    const toolTurns = session.turns.filter((t) => t.speaker === "tool").length;
+    const move = usesEliza
+      ? { id: "eliza", text: elizaReflect(lastPerson.text, toolTurns) }
+      : (() => {
+          const r = oneReflectionFor(lastPerson.text, usedMoveIds.current);
+          return { id: r.id, text: r.text };
+        })();
+
     const timer = setTimeout(() => {
-      usedMoveIds.current.add(move.id);
+      if (!usesEliza) usedMoveIds.current.add(move.id);
       dispatch({ type: "TOOL_TURN", text: move.text, moveKind: move.id });
       if (autoSpeak) speak(move.text);
     }, 250);
     return () => clearTimeout(timer);
-  }, [session.phase, session.turns, autoSpeak, speak]);
+  }, [session.phase, session.turns, usesEliza, autoSpeak, speak]);
 
   // one-time wrap-up offer
   useEffect(() => {
-    if (shouldOfferWrap(session) && !session.nudgeShown) {
+    if (shouldOfferWrap(session, elapsedMs) && !session.nudgeShown) {
       dispatch({ type: "MARK_NUDGE_SHOWN" });
     }
-  }, [session]);
+  }, [session, elapsedMs]);
 
   function submitPersonTurn(text: string) {
     setNotice(null);
@@ -216,7 +238,13 @@ export function SessionTurnLoop({
     setAutoSpeak(next);
   }
 
-  const showWrapOffer = shouldOfferWrap(session);
+  const showWrapOffer = shouldOfferWrap(session, elapsedMs);
+  const wrapPrompt =
+    session.setup.target.kind === "time"
+      ? `That's about the ${session.setup.target.minutes} minutes you planned. Keep going, or wrap up?`
+      : session.setup.target.kind === "turns"
+        ? `That's the ${session.setup.target.count} turns you planned. Keep going, or wrap up?`
+        : "You've covered a fair bit — want to wrap up?";
 
   return (
     <section className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
@@ -228,6 +256,22 @@ export function SessionTurnLoop({
           crisis. Nothing is saved beyond this page.
         </p>
       </header>
+
+      {inLoop && (
+        <SessionStrip
+          setup={session.setup}
+          onChange={(patch) => dispatch({ type: "UPDATE_SETUP", patch })}
+        />
+      )}
+
+      {inLoop && usesEliza && (
+        <p
+          role="note"
+          className="rounded border border-neutral-700 bg-neutral-900/50 px-3 py-2 text-xs text-neutral-400"
+        >
+          {ELIZA_DISCLOSURE}
+        </p>
+      )}
 
       {/* controls */}
       <div className="flex flex-wrap items-center gap-3">
@@ -307,11 +351,10 @@ export function SessionTurnLoop({
       {session.phase === "opening" && (
         <SessionOpening
           bridge={bridge}
-          openers={openers}
           isFirstSession={isFirstSession}
           orientation={orientation}
-          onStart={(opener) =>
-            dispatch({ type: "OPEN", opener: opener ?? undefined })
+          onStart={(opener: string | null, setup: Setup) =>
+            dispatch({ type: "OPEN", opener: opener ?? undefined, setup })
           }
         />
       )}
@@ -329,7 +372,7 @@ export function SessionTurnLoop({
               role="status"
               className="flex flex-wrap items-center gap-3 rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-sm text-amber-200"
             >
-              <span>You've covered a fair bit — want to wrap up?</span>
+              <span>{wrapPrompt}</span>
               <button
                 type="button"
                 onClick={() => dispatch({ type: "REQUEST_WRAP" })}
@@ -386,23 +429,50 @@ export function SessionTurnLoop({
       )}
 
       {session.phase === "wrapping" && (
-        <div className="space-y-3 rounded border border-neutral-800 bg-neutral-900/50 p-4">
-          <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-            Before you go
-          </h3>
-          <p className="text-sm text-neutral-300">
-            {session.personTurnCount} turn
-            {session.personTurnCount === 1 ? "" : "s"} this session. Here is what
-            you said, in your words:
-          </p>
-          <p
-            aria-label="Your words this session"
-            className="whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-400"
-          >
-            {personTranscript(session) || "—"}
-          </p>
+        <div className="space-y-4 rounded border border-neutral-800 bg-neutral-900/50 p-4">
+          <div className="space-y-2">
+            <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+              Before you go
+            </h3>
+            <p className="text-sm text-neutral-300">
+              {session.personTurnCount} turn
+              {session.personTurnCount === 1 ? "" : "s"} this session. Here is
+              what you said, in your words:
+            </p>
+            <p
+              aria-label="Your words this session"
+              className="whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-400"
+            >
+              {personTranscript(session) || "—"}
+            </p>
+          </div>
+
+          {session.setup.goal && (
+            <div className="space-y-2 border-t border-neutral-800 pt-3">
+              <label
+                htmlFor="closing-note"
+                className="block text-sm text-neutral-300"
+              >
+                You said you wanted:{" "}
+                <span className="text-neutral-100">“{session.setup.goal}”</span>.
+                Anything to add about that now?{" "}
+                <span className="text-neutral-500">optional</span>
+              </label>
+              <textarea
+                id="closing-note"
+                rows={2}
+                defaultValue={session.closingNote ?? ""}
+                onBlur={(e) =>
+                  dispatch({ type: "ADD_CLOSING_NOTE", text: e.target.value })
+                }
+                className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-amber-600"
+              />
+            </div>
+          )}
+
           <p className="text-[11px] text-neutral-400">
-            Nothing is stored yet — a per-session summary lands in a later phase.
+            Looking over this session takes a moment — a per-session summary
+            lands in the next phase. Nothing is stored yet.
           </p>
           <button
             type="button"

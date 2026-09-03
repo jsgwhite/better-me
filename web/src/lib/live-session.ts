@@ -2,18 +2,27 @@
  * Live session — the interactive turn loop's state machine.
  *
  * One session is: opening → (person speaks → tool reflects)* → wrapping → closed.
- * The person's turn is primary; the tool takes exactly one move in reply
- * (`counsellor-reflections.ts` picks it). The loop is open-ended: after
- * `NUDGE_AT_PERSON_TURNS` person-turns the UI offers "wrap up?" once, and a
- * "Wrap up" control is always available.
+ * The person's turn is primary; the tool takes exactly one move in reply. The
+ * loop is open-ended: when the guessed target (time or turns) is reached — or,
+ * with no target, after `NUDGE_AT_PERSON_TURNS` person-turns — the UI offers
+ * "wrap up?" once, and a "Wrap up" control is always available.
  *
- * Phase 1 scaffold (docs/PLAN-SESSION-WORKFLOW.md): NO model, NO topic
- * extraction, NO real safety gate. State lives in React only — a reload does
- * not resume; the session is marked incomplete and the audio buffer is gone.
+ * Scaffold (docs/PLAN-SESSION-WORKFLOW.md, docs/UI-SESSION-FLOW.md): NO topic
+ * extraction and NO real safety gate yet. State lives in React only — a reload
+ * does not resume; the session is marked incomplete and the audio buffer is
+ * gone.
  *
  * Pure module: a reducer and predicates, no React, no I/O. `advance` returns
- * the SAME reference for a no-op so callers can skip a re-render.
+ * the SAME reference for a no-op so callers can skip a re-render. Wall-clock
+ * time is always passed IN (`shouldOfferWrap`), never read here.
  */
+
+import {
+  DEFAULT_SETUP,
+  makeSetup,
+  targetReached,
+  type Setup,
+} from "./session-setup";
 
 export type LivePhase =
   | "opening"
@@ -36,23 +45,35 @@ export interface LiveSession {
   id: string;
   startedAt: string;
   phase: LivePhase;
+  /** the choices from the opening screen; set at OPEN, editable via UPDATE_SETUP */
+  setup: Setup;
   turns: LiveTurn[];
   personTurnCount: number;
-  /** the ~6-turn "wrap up?" offer has been shown at least once */
+  /** the one "wrap up?" offer has been shown at least once */
   nudgeShown: boolean;
   /** the person dismissed that offer — do not show it again */
   nudgeDismissed: boolean;
+  /** the optional answer to the goal question on the close screen */
+  closingNote: string | null;
   /** closed by a reload/unmount rather than an explicit wrap-up */
   incomplete: boolean;
 }
 
-/** After this many person-turns, offer "wrap up?" once. Not a cap. */
+/** With no target set, offer "wrap up?" once after this many person-turns. */
 export const NUDGE_AT_PERSON_TURNS = 6;
 
 export type LiveEvent =
-  | { type: "OPEN"; opener?: string; now?: string; id?: string }
+  | {
+      type: "OPEN";
+      opener?: string;
+      setup?: Partial<Setup>;
+      now?: string;
+      id?: string;
+    }
   | { type: "PERSON_TURN"; text: string; now?: string; id?: string }
   | { type: "TOOL_TURN"; text: string; moveKind: string; now?: string; id?: string }
+  | { type: "UPDATE_SETUP"; patch: Partial<Setup> }
+  | { type: "ADD_CLOSING_NOTE"; text: string }
   | { type: "MARK_NUDGE_SHOWN" }
   | { type: "DISMISS_NUDGE" }
   | { type: "REQUEST_WRAP" }
@@ -69,25 +90,31 @@ export function newLiveSession(id: string, now: string = new Date().toISOString(
     id,
     startedAt: now,
     phase: "opening",
+    setup: DEFAULT_SETUP,
     turns: [],
     personTurnCount: 0,
     nudgeShown: false,
     nudgeDismissed: false,
+    closingNote: null,
     incomplete: false,
   };
 }
 
 /**
  * Whether the UI should currently show the one-time "want to wrap up?" offer.
- * True once the person has taken enough turns, until they dismiss it or the
- * session leaves the loop.
+ * Fires once the guessed target is reached (time needs `elapsedMs` passed in),
+ * or — with no target — after `NUDGE_AT_PERSON_TURNS`. Stays true until the
+ * person dismisses it or the session leaves the loop.
  */
-export function shouldOfferWrap(s: LiveSession): boolean {
-  return (
-    s.personTurnCount >= NUDGE_AT_PERSON_TURNS &&
-    !s.nudgeDismissed &&
-    (s.phase === "listening" || s.phase === "reflecting")
-  );
+export function shouldOfferWrap(s: LiveSession, elapsedMs: number): boolean {
+  if (s.nudgeDismissed) return false;
+  if (s.phase !== "listening" && s.phase !== "reflecting") return false;
+
+  const now = { elapsedMs, personTurnCount: s.personTurnCount };
+  if (s.setup.target.kind === "none") {
+    return s.personTurnCount >= NUDGE_AT_PERSON_TURNS;
+  }
+  return targetReached(s.setup.target, now);
 }
 
 /** Whose move is it — for disabling the mic / showing a "thinking" state. */
@@ -99,13 +126,15 @@ export function advance(state: LiveSession, event: LiveEvent): LiveSession {
   switch (event.type) {
     case "OPEN": {
       if (state.phase !== "opening") return state;
+      const setup = event.setup ? makeSetup(event.setup) : state.setup;
       const opener = event.opener?.trim();
-      if (!opener) return { ...state, phase: "listening" };
+      if (!opener) return { ...state, phase: "listening", setup };
       // A chosen opener is the tool's first turn — session context, not a
       // conclusion. The person still speaks next.
       return {
         ...state,
         phase: "listening",
+        setup,
         turns: [
           {
             id: turnId(event.id),
@@ -116,6 +145,17 @@ export function advance(state: LiveSession, event: LiveEvent): LiveSession {
           },
         ],
       };
+    }
+
+    case "UPDATE_SETUP": {
+      // Allowed any time before close; never re-arms a dismissed offer.
+      if (state.phase === "closed") return state;
+      return { ...state, setup: makeSetup({ ...state.setup, ...event.patch }) };
+    }
+
+    case "ADD_CLOSING_NOTE": {
+      const text = event.text.trim();
+      return { ...state, closingNote: text.length > 0 ? text : null };
     }
 
     case "PERSON_TURN": {
