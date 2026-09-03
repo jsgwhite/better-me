@@ -1,0 +1,498 @@
+"use client";
+
+/**
+ * The meditation player (docs/UI-MEDITATION.md).
+ *
+ * setup → running ⇄ paused → done. A guided-mindfulness timer that speaks a
+ * sparse script (`meditation-script.ts`) through a chosen `speechSynthesis`
+ * voice, over an optional synthesised sound bed (`meditation-audio.ts`), with
+ * a bell at the start, each phase change, and the end.
+ *
+ * Also the voice-clarity bench — the voice picker, pace, and a "hear a sample"
+ * button are first-class on the setup screen.
+ *
+ * No model, no network, no storage; options are re-chosen each visit.
+ * `?fast=1` compresses the clock for the e2e gate.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { buildMeditation, type Meditation } from "@/lib/meditation-script";
+import { MeditationAudio, SOUND_BEDS, type SoundBed } from "@/lib/meditation-audio";
+
+type RunPhase = "setup" | "running" | "paused" | "done";
+
+const LENGTH_CHIPS = [3, 5, 10, 15, 20];
+const DEFAULT_MIN = 10;
+const RATE_MIN = 0.6;
+const RATE_MAX = 1.1;
+const DEFAULT_RATE = 0.85;
+
+const SAMPLE_LINE =
+  "Rest your attention on the breath, wherever you feel it most clearly.";
+
+/** "about 7 minutes left" — whole minutes, rounded up. */
+function aboutMinutesLeft(sec: number): string {
+  const m = Math.max(0, Math.ceil(sec / 60));
+  return `about ${m} minute${m === 1 ? "" : "s"} left`;
+}
+
+/** "about 4 minutes" — a plain span, rounded to the nearest minute. */
+function aboutMinutesElapsed(sec: number): string {
+  const m = Math.max(1, Math.round(sec / 60));
+  return `about ${m} minute${m === 1 ? "" : "s"}`;
+}
+
+export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
+  const tickMs = fast ? 50 : 1000;
+
+  const [phase, setPhase] = useState<RunPhase>("setup");
+  const [minutes, setMinutes] = useState(DEFAULT_MIN);
+  const [bed, setBed] = useState<SoundBed>("brown");
+  const [rate, setRate] = useState(DEFAULT_RATE);
+  const [voiceVol, setVoiceVol] = useState(1);
+  const [bedVol, setBedVol] = useState(0.25);
+  const [hideTime, setHideTime] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceURI, setVoiceURI] = useState("");
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [curCue, setCurCue] = useState("");
+
+  const audioRef = useRef<MeditationAudio | null>(null);
+  const medRef = useRef<Meditation | null>(null);
+  const cueIdxRef = useRef(0);
+  const phaseIdxRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+  const wakeRef = useRef<WakeLockSentinel | null>(null);
+
+  const hasSpeech = typeof window !== "undefined" && "speechSynthesis" in window;
+
+  useEffect(() => {
+    if (!hasSpeech) return;
+    const load = () => {
+      const list = window.speechSynthesis.getVoices();
+      setVoices(list);
+      setVoiceURI(
+        (cur) =>
+          cur ||
+          list.find((v) => v.default)?.voiceURI ||
+          list[0]?.voiceURI ||
+          "",
+      );
+    };
+    load();
+    window.speechSynthesis.addEventListener("voiceschanged", load);
+    return () =>
+      window.speechSynthesis.removeEventListener("voiceschanged", load);
+  }, [hasSpeech]);
+
+  const speak = useCallback(
+    (text: string) => {
+      if (!hasSpeech) return;
+      const u = new SpeechSynthesisUtterance(text);
+      const v = voices.find((x) => x.voiceURI === voiceURI);
+      if (v) u.voice = v;
+      u.rate = rate;
+      u.volume = voiceVol;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    },
+    [hasSpeech, voices, voiceURI, rate, voiceVol],
+  );
+
+  const releaseWake = useCallback(() => {
+    void wakeRef.current?.release().catch(() => {});
+    wakeRef.current = null;
+  }, []);
+
+  const teardown = useCallback(() => {
+    if (timerRef.current) window.clearInterval(timerRef.current);
+    timerRef.current = null;
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    void audioRef.current?.close();
+    audioRef.current = null;
+    releaseWake();
+  }, [releaseWake]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && phase === "running") {
+        setPhase("paused");
+      }
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      teardown();
+    };
+  }, [phase, teardown]);
+
+  // the clock
+  useEffect(() => {
+    if (phase !== "running") {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      timerRef.current = null;
+      if (phase === "paused") {
+        window.speechSynthesis?.cancel();
+        audioRef.current?.stopBed();
+        releaseWake();
+      }
+      return;
+    }
+    const med = medRef.current;
+    if (!med) return;
+
+    timerRef.current = window.setInterval(() => {
+      setElapsedSec((prev) => {
+        const t = prev + 1;
+        while (
+          cueIdxRef.current < med.cues.length &&
+          med.cues[cueIdxRef.current].atSec <= t
+        ) {
+          if (!document.hidden) speak(med.cues[cueIdxRef.current].text);
+          setCurCue(med.cues[cueIdxRef.current].text);
+          cueIdxRef.current += 1;
+        }
+        while (
+          phaseIdxRef.current < med.phaseStarts.length &&
+          med.phaseStarts[phaseIdxRef.current].atSec <= t
+        ) {
+          if (t > 0) audioRef.current?.bell(196);
+          phaseIdxRef.current += 1;
+        }
+        if (t >= med.totalSec) {
+          audioRef.current?.bell(174);
+          audioRef.current?.stopBed();
+          setPhase("done");
+        }
+        return t;
+      });
+    }, tickMs);
+
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+  }, [phase, tickMs, speak, releaseWake]);
+
+  async function begin() {
+    const med = buildMeditation(minutes * 60);
+    medRef.current = med;
+    cueIdxRef.current = 0;
+    phaseIdxRef.current = 0;
+    setElapsedSec(0);
+    setCurCue("");
+    const audio = new MeditationAudio();
+    audio.setBedVolume(bedVol);
+    audioRef.current = audio;
+    await audio.start(bed); // user gesture unlocks audio
+    audio.bell(220);
+    try {
+      wakeRef.current =
+        (await navigator.wakeLock?.request("screen")) ?? null;
+    } catch {
+      /* unsupported / denied */
+    }
+    setPhase("running");
+  }
+
+  function stop() {
+    teardown();
+    medRef.current = null;
+    setPhase("setup");
+  }
+
+  const remaining = medRef.current
+    ? medRef.current.totalSec - elapsedSec
+    : minutes * 60;
+  const localVoices = voices.filter((v) => v.localService);
+  const otherVoices = voices.filter((v) => !v.localService);
+
+  return (
+    <section className="space-y-6 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
+      {phase === "setup" && (
+        <div className="space-y-6">
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] uppercase tracking-widest text-neutral-400">
+              How long?
+            </legend>
+            <div className="flex flex-wrap items-center gap-2">
+              {LENGTH_CHIPS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={minutes === m}
+                  onClick={() => setMinutes(m)}
+                  className={`rounded border px-3 py-1.5 text-sm ${
+                    minutes === m
+                      ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                      : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+                  }`}
+                >
+                  {m} min
+                </button>
+              ))}
+              <label className="flex items-center gap-2 text-sm text-neutral-400">
+                or
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={60}
+                  value={minutes}
+                  onChange={(e) =>
+                    setMinutes(
+                      Math.max(1, Math.min(60, Number(e.target.value) || 1)),
+                    )
+                  }
+                  aria-label="Custom length in minutes"
+                  className="w-16 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200 outline-none focus:border-amber-600"
+                />
+                min
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] uppercase tracking-widest text-neutral-400">
+              Background sound
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {SOUND_BEDS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={bed === s.id}
+                  onClick={() => setBed(s.id)}
+                  className={`rounded border px-3 py-1.5 text-sm ${
+                    bed === s.id
+                      ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                      : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-neutral-400">
+              Synthesised in the browser — no audio files. A bell marks the
+              start, each change, and the end regardless.
+            </p>
+          </fieldset>
+
+          <fieldset className="space-y-3">
+            <legend className="text-[11px] uppercase tracking-widest text-neutral-400">
+              Voice
+            </legend>
+            {hasSpeech && voices.length > 0 ? (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <select
+                    aria-label="Voice"
+                    value={voiceURI}
+                    onChange={(e) => setVoiceURI(e.target.value)}
+                    className="max-w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
+                  >
+                    {localVoices.length > 0 && (
+                      <optgroup label="On this device">
+                        {localVoices.map((v) => (
+                          <option key={v.voiceURI} value={v.voiceURI}>
+                            {v.name} ({v.lang})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {otherVoices.length > 0 && (
+                      <optgroup label="Sent to a network service">
+                        {otherVoices.map((v) => (
+                          <option key={v.voiceURI} value={v.voiceURI}>
+                            {v.name} ({v.lang})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => speak(SAMPLE_LINE)}
+                    className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
+                  >
+                    Hear a sample
+                  </button>
+                </div>
+                <p className="text-xs italic text-neutral-400">“{SAMPLE_LINE}”</p>
+                <label className="flex items-center gap-3 text-sm text-neutral-400">
+                  Pace
+                  <input
+                    type="range"
+                    min={RATE_MIN}
+                    max={RATE_MAX}
+                    step={0.05}
+                    value={rate}
+                    onChange={(e) => setRate(Number(e.target.value))}
+                    aria-label="Speaking pace"
+                    className="w-40 accent-amber-600"
+                  />
+                  <span className="tabular-nums">{rate.toFixed(2)}×</span>
+                </label>
+              </>
+            ) : (
+              <p className="text-sm text-neutral-400">
+                {hasSpeech
+                  ? "Finding voices…"
+                  : "This browser has no speech synthesis — the meditation runs with the bell and background sound, and the cues show on screen."}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] uppercase tracking-widest text-neutral-400">
+              Volume
+            </legend>
+            <label className="flex items-center gap-3 text-sm text-neutral-400">
+              <span className="w-24">Voice</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={voiceVol}
+                onChange={(e) => setVoiceVol(Number(e.target.value))}
+                aria-label="Voice volume"
+                className="w-40 accent-amber-600"
+              />
+              <span className="tabular-nums">{voiceVol.toFixed(2)}</span>
+            </label>
+            <label className="flex items-center gap-3 text-sm text-neutral-400">
+              <span className="w-24">Background</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={bedVol}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setBedVol(v);
+                  audioRef.current?.setBedVolume(v);
+                }}
+                aria-label="Background volume"
+                className="w-40 accent-amber-600"
+              />
+              <span className="tabular-nums">{bedVol.toFixed(2)}</span>
+            </label>
+          </fieldset>
+
+          <label className="flex items-center gap-2 text-sm text-neutral-300">
+            <input
+              type="checkbox"
+              checked={hideTime}
+              onChange={(e) => setHideTime(e.target.checked)}
+              className="accent-amber-600"
+            />
+            Hide the time while I&apos;m sitting
+          </label>
+
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={begin}
+              className="rounded bg-amber-700 px-5 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+            >
+              Begin
+            </button>
+            <span className="text-xs text-neutral-400">
+              Nothing here is recorded or saved.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {(phase === "running" || phase === "paused") && (
+        <div className="flex flex-col items-center gap-6 py-6 text-center">
+          <div
+            aria-hidden="true"
+            className={`h-40 w-40 rounded-full border border-amber-700/50 bg-amber-950/20 ${
+              phase === "running"
+                ? "motion-safe:animate-[breathe_10s_ease-in-out_infinite] motion-reduce:animate-[breathe-fade_10s_ease-in-out_infinite]"
+                : ""
+            }`}
+          />
+          {phase === "paused" && (
+            <p className="text-[11px] uppercase tracking-widest text-neutral-400">
+              Paused
+            </p>
+          )}
+          <p
+            aria-live="polite"
+            className="min-h-[3rem] max-w-sm text-sm leading-relaxed text-neutral-200"
+          >
+            {phase === "paused" ? "Take your time." : curCue}
+          </p>
+          {!hideTime && (
+            <p className="text-xs tabular-nums text-neutral-400">
+              {aboutMinutesLeft(remaining)}
+            </p>
+          )}
+          <div className="flex gap-2">
+            {phase === "running" ? (
+              <button
+                type="button"
+                onClick={() => setPhase("paused")}
+                className="rounded border border-neutral-700 px-4 py-1.5 text-sm text-neutral-200 hover:border-neutral-500"
+              >
+                Pause
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  await audioRef.current?.start(bed);
+                  audioRef.current?.setBedVolume(bedVol);
+                  setPhase("running");
+                }}
+                className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+              >
+                Resume
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={stop}
+              className="rounded border border-neutral-700 px-4 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
+            >
+              Stop
+            </button>
+          </div>
+        </div>
+      )}
+
+      {phase === "done" && (
+        <div className="space-y-3 py-6 text-center">
+          <p className="text-[11px] uppercase tracking-widest text-neutral-400">
+            Done
+          </p>
+          <p className="text-sm text-neutral-300">
+            {elapsedSec < (medRef.current?.totalSec ?? minutes * 60) - 2
+              ? `You stopped after ${aboutMinutesElapsed(elapsedSec)}.`
+              : `That is the end of the ${minutes} minutes. Take a moment before moving on.`}
+          </p>
+          <div className="flex justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={begin}
+              className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+            >
+              Again
+            </button>
+            <button
+              type="button"
+              onClick={stop}
+              className="rounded border border-neutral-700 px-4 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
+            >
+              Change settings
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
