@@ -2,17 +2,43 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { LIVE_SESSION_ENABLED } from "@/lib/flags";
 import { SessionTurnLoop } from "@/components/session-turn-loop";
+import { sessions } from "@/lib/cbt-fixtures";
+import { topicExtractions } from "@/lib/transcript-fixtures";
+import { aggregateTopics } from "@/lib/topic-analysis";
+import {
+  bridgeFromHistory,
+  pickOpeners,
+  FIRST_SESSION_ORIENTATION,
+} from "@/lib/session-openers";
 
 /**
  * /sessions/live — the interactive turn loop (docs/PLAN-SESSION-WORKFLOW.md).
  *
- * Phase 1 scaffold: a fresh session every visit, client-only state, no model.
- * Behind `BETTER_ME_LIVE_SESSION` (on unless the env var is "off"). The loop
- * folds into `/sessions/[id]/live` and the standalone `/sessions/voice` retires
- * in later phases.
+ * Phase 1–2 scaffold: a fresh session every visit, client-only state, no model.
+ * The opening bridge is derived from the existing analysis fixtures (phase 5
+ * swaps that for a real longitudinal profile). `?first=1` renders the
+ * no-history first-session opening instead.
+ *
+ * Behind `BETTER_ME_LIVE_SESSION`. Folds into `/sessions/[id]/live` and retires
+ * the standalone `/sessions/voice` in later phases.
  */
-export default function LiveSessionPage() {
+export default async function LiveSessionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ first?: string }>;
+}) {
   if (!LIVE_SESSION_ENABLED) notFound();
+
+  const { first } = await searchParams;
+  const isFirstSession = first === "1" || first === "true";
+
+  const ordinalOf = (id: string) =>
+    sessions.find((s) => s.id === id)?.ordinal ?? 0;
+  const analysis = aggregateTopics(topicExtractions, {
+    sessionsTotal: sessions.length,
+    ordinalOf,
+  });
+  const bridge = isFirstSession ? null : bridgeFromHistory(analysis);
 
   return (
     <div className="mx-auto max-w-3xl p-8">
@@ -30,7 +56,12 @@ export default function LiveSessionPage() {
         reflects one thing back before handing the turn to you again. Early
         scaffold — the reflections are scripted, and nothing is saved yet.
       </p>
-      <SessionTurnLoop />
+      <SessionTurnLoop
+        bridge={bridge}
+        openers={pickOpeners(3)}
+        isFirstSession={isFirstSession}
+        orientation={FIRST_SESSION_ORIENTATION}
+      />
     </div>
   );
 }

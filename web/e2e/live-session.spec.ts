@@ -12,7 +12,7 @@ const ROUTE = "/sessions/live";
 
 async function startAndTakeTurns(page: Page, n: number) {
   await page.goto(ROUTE);
-  await page.getByRole("button", { name: "Start the session" }).click();
+  await page.getByRole("button", { name: "Just start talking" }).click();
   for (let i = 1; i <= n; i++) {
     await page.getByRole("button", { name: "Add a sample turn" }).click();
     // wait for the tool's reply to that turn before the next turn
@@ -118,6 +118,72 @@ test("L6 the read-aloud preference persists as a namespaced setting only", async
 
   await page.reload();
   await expect(page.getByLabel("Read replies aloud")).toBeChecked();
+});
+
+test("L8 a returning session opens with a dismissible bridge stating n of N", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  const bridge = page.getByRole("region", {
+    name: /bridge from your recent sessions/i,
+  });
+  await expect(bridge).toBeVisible();
+  // names a recurring topic and states its sample size honestly
+  await expect(bridge).toContainText(/\bof \d+ sessions/i);
+  await expect(bridge).toContainText(/prompt, not a conclusion/i);
+  // dismissible in one action
+  await bridge.getByRole("button", { name: /dismiss the bridge/i }).click();
+  await expect(bridge).toHaveCount(0);
+  // openers and "just start" are still there
+  await expect(
+    page.getByRole("button", { name: "Just start talking" }),
+  ).toBeVisible();
+});
+
+test("L9 a first session shows orientation, never a fabricated bridge", async ({
+  page,
+}) => {
+  await page.goto(`${ROUTE}?first=1`);
+  await expect(
+    page.getByRole("region", { name: /bridge from your recent sessions/i }),
+  ).toHaveCount(0);
+  const orient = page.getByRole("region", {
+    name: /first session orientation/i,
+  });
+  await expect(orient).toBeVisible();
+  await expect(orient).toContainText(/not therapy/i);
+  await expect(orient).toContainText(/crisis/i);
+});
+
+test("L10 choosing an opener seeds it as the tool's first turn", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  const opener = page
+    .getByRole("button", { name: /^What would be useful to notice today\?$/ });
+  const openerText = (await opener.innerText()).trim();
+  await opener.click();
+
+  const convo = page.getByRole("list", { name: "Session so far" });
+  // exactly one turn so far, and it's the tool speaking the opener
+  await expect(convo.getByRole("listitem")).toHaveCount(1);
+  await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
+  await expect(convo).toContainText(openerText);
+  // it's still the person's move — the sample-turn control is available
+  await expect(
+    page.getByRole("button", { name: "Add a sample turn" }),
+  ).toBeVisible();
+});
+
+test("L11 'just start' begins with the person's turn, no seeded turn", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  await expect(page.getByRole("list", { name: "Session so far" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  const convo = page.getByRole("list", { name: "Session so far" });
+  await expect(convo.getByText("You", { exact: true })).toHaveCount(1);
 });
 
 test("L7 no critical or serious a11y violations across the loop", async ({

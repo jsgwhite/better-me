@@ -50,7 +50,7 @@ export interface LiveSession {
 export const NUDGE_AT_PERSON_TURNS = 6;
 
 export type LiveEvent =
-  | { type: "OPEN" }
+  | { type: "OPEN"; opener?: string; now?: string; id?: string }
   | { type: "PERSON_TURN"; text: string; now?: string; id?: string }
   | { type: "TOOL_TURN"; text: string; moveKind: string; now?: string; id?: string }
   | { type: "MARK_NUDGE_SHOWN" }
@@ -97,9 +97,26 @@ export function isPersonsTurn(s: LiveSession): boolean {
 
 export function advance(state: LiveSession, event: LiveEvent): LiveSession {
   switch (event.type) {
-    case "OPEN":
+    case "OPEN": {
       if (state.phase !== "opening") return state;
-      return { ...state, phase: "listening" };
+      const opener = event.opener?.trim();
+      if (!opener) return { ...state, phase: "listening" };
+      // A chosen opener is the tool's first turn — session context, not a
+      // conclusion. The person still speaks next.
+      return {
+        ...state,
+        phase: "listening",
+        turns: [
+          {
+            id: turnId(event.id),
+            speaker: "tool",
+            text: opener,
+            moveKind: "opener",
+            at: event.now ?? new Date().toISOString(),
+          },
+        ],
+      };
+    }
 
     case "PERSON_TURN": {
       if (state.phase !== "listening") return state;

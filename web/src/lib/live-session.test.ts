@@ -31,7 +31,31 @@ describe("advance", () => {
     expect(s0.phase).toBe("opening");
     const s1 = advance(s0, { type: "OPEN" });
     expect(s1.phase).toBe("listening");
+    expect(s1.turns).toHaveLength(0);
     expect(advance(s1, { type: "OPEN" })).toBe(s1); // no-op, same ref
+  });
+
+  it("a chosen opener seeds the tool's first turn but it's still the person's move", () => {
+    const s = advance(newLiveSession("s1"), {
+      type: "OPEN",
+      opener: "Where would you like to start?",
+      id: "op",
+    });
+    expect(s.phase).toBe("listening");
+    expect(s.turns).toEqual([
+      expect.objectContaining({
+        speaker: "tool",
+        moveKind: "opener",
+        text: "Where would you like to start?",
+      }),
+    ]);
+    expect(s.personTurnCount).toBe(0);
+  });
+
+  it("an empty opener is treated as a free start", () => {
+    const s = advance(newLiveSession("s1"), { type: "OPEN", opener: "   " });
+    expect(s.phase).toBe("listening");
+    expect(s.turns).toHaveLength(0);
   });
 
   it("alternates person → tool and counts only person turns", () => {

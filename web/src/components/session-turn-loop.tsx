@@ -29,6 +29,8 @@ import { oneReflectionFor } from "@/lib/counsellor-reflections";
 import { LocalWhisperTranscriber } from "@/lib/transcription-local";
 import { journalSegmentsFromTranscript } from "@/lib/voice-journal";
 import { getAutoSpeak, setAutoSpeak } from "@/lib/settings";
+import { SessionOpening } from "@/components/session-opening";
+import type { Bridge } from "@/lib/session-openers";
 
 type Mode = "sample" | "microphone";
 
@@ -49,7 +51,19 @@ function pickMime(): string | undefined {
   return RECORDER_MIME.find((m) => MediaRecorder.isTypeSupported(m));
 }
 
-export function SessionTurnLoop() {
+export interface SessionTurnLoopProps {
+  bridge: Bridge | null;
+  openers: string[];
+  isFirstSession: boolean;
+  orientation: readonly string[];
+}
+
+export function SessionTurnLoop({
+  bridge,
+  openers,
+  isFirstSession,
+  orientation,
+}: SessionTurnLoopProps) {
   const [session, dispatch] = useReducer(advance, undefined, () =>
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
   );
@@ -291,13 +305,15 @@ export function SessionTurnLoop() {
 
       {/* phase-specific UI */}
       {session.phase === "opening" && (
-        <button
-          type="button"
-          onClick={() => dispatch({ type: "OPEN" })}
-          className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
-        >
-          Start the session
-        </button>
+        <SessionOpening
+          bridge={bridge}
+          openers={openers}
+          isFirstSession={isFirstSession}
+          orientation={orientation}
+          onStart={(opener) =>
+            dispatch({ type: "OPEN", opener: opener ?? undefined })
+          }
+        />
       )}
 
       {session.phase === "reflecting" && (
