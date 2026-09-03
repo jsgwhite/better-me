@@ -14,7 +14,7 @@
  */
 
 import { useState } from "react";
-import type { Bridge } from "@/lib/session-openers";
+import type { Bridge, CarriedNote } from "@/lib/session-openers";
 import {
   DEFAULT_SETUP,
   makeSetup,
@@ -28,14 +28,20 @@ export function SessionOpening({
   isFirstSession,
   orientation,
   onStart,
+  initialSetup,
+  carried = null,
 }: {
   bridge: Bridge | null;
   isFirstSession: boolean;
   orientation: readonly string[];
   onStart: (opener: string | null, setup: Setup) => void;
+  /** preselect the setup (the full flow passes a shorter target) */
+  initialSetup?: Setup;
+  /** something the person chose at an earlier step to bring into this session */
+  carried?: CarriedNote | null;
 }) {
   const [bridgeDismissed, setBridgeDismissed] = useState(false);
-  const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP);
+  const [setup, setSetup] = useState<Setup>(initialSetup ?? DEFAULT_SETUP);
   const showBridge = !isFirstSession && bridge && !bridgeDismissed;
   const openers = openersForType(setup.type, 3);
 
@@ -82,6 +88,17 @@ export function SessionOpening({
           </p>
         </div>
       ) : null}
+
+      {carried && (
+        <p
+          role="note"
+          className="rounded border border-neutral-700 bg-neutral-900/50 px-3 py-2 text-sm text-neutral-300"
+        >
+          You said you wanted to come back to:{" "}
+          <span className="text-neutral-100">“{carried.label}”</span>{" "}
+          <span className="text-neutral-400">({carried.source})</span>
+        </p>
+      )}
 
       <SessionSetup setup={setup} onChange={change} />
 

@@ -41,7 +41,10 @@ test("G2 nav wiring and active state", async ({ page }) => {
     "page",
   );
 
-  await page.getByRole("link", { name: "Goals & tasks" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Goals & tasks" })
+    .click();
   await expect(page).toHaveURL(/\/goals$/);
 
   // The clicked item became current, and Home gave it up. Both halves matter:

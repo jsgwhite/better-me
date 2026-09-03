@@ -8,7 +8,12 @@ export type NavItem = { href: string; label: string; glyph: string };
  */
 export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {
-    items: [{ href: "/", label: "Home", glyph: "⌂" }],
+    items: [
+      { href: "/", label: "Home", glyph: "⌂" },
+      // A static link to the recommended path — furniture, not a nudge; it
+      // never changes and never counts anything.
+      { href: "/flow", label: "Full flow", glyph: "◎" },
+    ],
   },
   {
     // Its own group, above the Library — Meditation is a standalone tool, not
