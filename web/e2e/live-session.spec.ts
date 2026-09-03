@@ -242,6 +242,65 @@ test("L15 with a goal set, the close screen asks it back and stores the answer",
   await expect(page.getByText(/session ended/i)).toBeVisible();
 });
 
+test("L16 wrapping starts an async summary; the marker then opens it inline", async ({
+  page,
+}) => {
+  await startAndTakeTurns(page, 2);
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+
+  // it does not block — "looking over this" shows while the job runs
+  await expect(page.getByText(/looking over this session/i)).toBeVisible();
+
+  // then a persistent, non-auto-dismissing "ready" marker
+  const marker = page.getByText(/notes from this session are ready/i);
+  await expect(marker).toBeVisible();
+
+  await page.getByRole("button", { name: "Open" }).click();
+  const card = page.getByRole("region", { name: "Session summary" });
+  await expect(card).toBeVisible();
+  // the stub summary's topics are the person's own turns, quoted
+  await expect(card).toContainText("the clock is the real problem");
+});
+
+test("L17 the summary names the goal verbatim and its own provenance", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page
+    .getByLabel(/what would make this worth your time/i)
+    .fill("stop rehearsing Thursday");
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await expect(page.getByText("Reflection", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+  await expect(
+    page.getByText(/notes from this session are ready/i),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open" }).click();
+
+  const card = page.getByRole("region", { name: "Session summary" });
+  await expect(card).toContainText("stop rehearsing Thursday");
+  await expect(card).toContainText(/not an assessment of you/i);
+  await expect(card).toContainText(/generated locally without a model/i);
+});
+
+test("L18 a summary that does not come back offers one retry, never a fake", async ({
+  page,
+}) => {
+  await page.goto(`${ROUTE}?summary=error`);
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await expect(page.getByText("Reflection", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+
+  await expect(page.getByText(/didn.t come back/i)).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Session summary" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText(/didn.t come back/i)).toBeVisible();
+});
+
 test("L7 no critical or serious a11y violations across the loop", async ({
   page,
 }) => {

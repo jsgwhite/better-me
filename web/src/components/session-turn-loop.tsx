@@ -32,6 +32,12 @@ import { journalSegmentsFromTranscript } from "@/lib/voice-journal";
 import { getAutoSpeak, setAutoSpeak } from "@/lib/settings";
 import { SessionOpening } from "@/components/session-opening";
 import { SessionStrip } from "@/components/session-strip";
+import {
+  SummaryReadyMarker,
+  type SummaryJobStatus,
+} from "@/components/summary-ready-marker";
+import { SessionSummaryCard } from "@/components/session-summary-card";
+import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge } from "@/lib/session-openers";
 
 type Mode = "sample" | "microphone";
@@ -53,16 +59,27 @@ function pickMime(): string | undefined {
   return RECORDER_MIME.find((m) => MediaRecorder.isTypeSupported(m));
 }
 
+export interface RecurringTopic {
+  label: string;
+  sessionOrdinals: number[];
+  sessionsTotal: number;
+}
+
 export interface SessionTurnLoopProps {
   bridge: Bridge | null;
   isFirstSession: boolean;
   orientation: readonly string[];
+  recurringTopics: RecurringTopic[];
+  /** dev-only: force the "notes didn't come back" path */
+  forceSummaryError?: boolean;
 }
 
 export function SessionTurnLoop({
   bridge,
   isFirstSession,
   orientation,
+  recurringTopics,
+  forceSummaryError = false,
 }: SessionTurnLoopProps) {
   const [session, dispatch] = useReducer(advance, undefined, () =>
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
@@ -74,6 +91,15 @@ export function SessionTurnLoop({
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
+
+  // the async summary job (docs/UI-SESSION-FLOW.md §4)
+  const [summaryStatus, setSummaryStatus] = useState<SummaryJobStatus | "idle">(
+    "idle",
+  );
+  const [summary, setSummary] = useState<SessionSummary | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [markerDismissed, setMarkerDismissed] = useState(false);
+  const summaryRunId = useRef(0);
 
   const usesEliza = sessionType(session.setup.type).responder === "eliza";
   const inLoop = session.phase === "listening" || session.phase === "reflecting";
@@ -237,6 +263,39 @@ export function SessionTurnLoop({
     setAutoSpeakState(next);
     setAutoSpeak(next);
   }
+
+  const runSummaryJob = useCallback(async () => {
+    const runId = ++summaryRunId.current;
+    setSummaryStatus("running");
+    setSummary(null);
+    if (forceSummaryError) {
+      window.setTimeout(() => {
+        if (summaryRunId.current === runId) setSummaryStatus("errored");
+      }, 300);
+      return;
+    }
+    try {
+      const res = await fetch("/api/session-summary", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ session, recurringTopics }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as { summary: SessionSummary };
+      if (summaryRunId.current !== runId) return;
+      setSummary(body.summary);
+      setSummaryStatus("ready");
+    } catch {
+      if (summaryRunId.current === runId) setSummaryStatus("errored");
+    }
+  }, [session, recurringTopics, forceSummaryError]);
+
+  // start the job once, when the session enters "wrapping"
+  useEffect(() => {
+    if (session.phase === "wrapping" && summaryStatus === "idle") {
+      void runSummaryJob();
+    }
+  }, [session.phase, summaryStatus, runSummaryJob]);
 
   const showWrapOffer = shouldOfferWrap(session, elapsedMs);
   const wrapPrompt =
@@ -471,8 +530,8 @@ export function SessionTurnLoop({
           )}
 
           <p className="text-[11px] text-neutral-400">
-            Looking over this session takes a moment — a per-session summary
-            lands in the next phase. Nothing is stored yet.
+            The notes below are being put together — you don&apos;t have to wait.
+            Nothing is stored yet.
           </p>
           <button
             type="button"
@@ -487,13 +546,27 @@ export function SessionTurnLoop({
       {session.phase === "closed" && (
         <div className="rounded border border-neutral-800 bg-neutral-900/50 p-4">
           <p className="text-sm text-neutral-200">
-            Session ended{session.incomplete ? " (incomplete)" : ""}.
+            Session ended{session.incomplete ? " — ended early" : ""}.
           </p>
           <p className="mt-1 text-[12px] text-neutral-400">
             Reload the page to start another. Nothing from this session was saved.
           </p>
         </div>
       )}
+
+      {/* the async summary job's marker + the summary itself */}
+      {(session.phase === "wrapping" || session.phase === "closed") &&
+        summaryStatus !== "idle" &&
+        !markerDismissed && (
+          <SummaryReadyMarker
+            status={summaryStatus}
+            open={summaryOpen}
+            onOpen={() => setSummaryOpen((o) => !o)}
+            onDismiss={() => setMarkerDismissed(true)}
+            onRetry={() => void runSummaryJob()}
+          />
+        )}
+      {summaryOpen && summary && <SessionSummaryCard summary={summary} />}
 
       {notice && (
         <p

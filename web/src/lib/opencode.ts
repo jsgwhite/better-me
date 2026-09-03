@@ -28,13 +28,22 @@ const run = promisify(execFile);
 
 const OPENCODE_BIN = process.env.BETTER_ME_OPENCODE ?? "opencode";
 
-/** Default model for user-facing summary/reflection prose. Passed `refusal`. */
-export const DEFAULT_PROSE_MODEL =
-  process.env.BETTER_ME_PROSE_MODEL ?? "opencode-go/qwen3.8-max";
+/**
+ * Model defaults, deliberately CHEAP. The opencode-go weekly budget has to
+ * cover the app's own runtime calls during use and testing, so nothing here
+ * routes to an expensive tier. `glm-5.3` is the cheapest model that passed
+ * `MODEL-ROUTING.md`'s `refusal` test, so it is the floor for anything a
+ * person reads; the *flash* variants failed `refusal` and are only used for
+ * strict-schema output a parser checks.
+ */
 
-/** Default model for strict-schema, non-spoken extraction. */
+/** User-facing summary prose. Cheapest that held the no-gamification line. */
+export const DEFAULT_PROSE_MODEL =
+  process.env.BETTER_ME_PROSE_MODEL ?? "opencode-go/glm-5.3";
+
+/** Strict-schema, parser-checked, never spoken — a flash model is fine here. */
 export const DEFAULT_EXTRACT_MODEL =
-  process.env.BETTER_ME_EXTRACT_MODEL ?? "opencode-go/glm-5.3";
+  process.env.BETTER_ME_EXTRACT_MODEL ?? "opencode-go/glm-5.3-flash";
 
 export class OpencodeError extends Error {
   constructor(message: string) {
