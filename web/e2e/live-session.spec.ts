@@ -2,7 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
- * Gates for the live-session turn loop (docs/PLAN-SESSION-WORKFLOW.md phase 1).
+ * Gates for the live-session turn loop (docs/PLAN-SESSION-WORKFLOW.md phases
+ * 1-2, docs/UI-SESSION-FLOW.md).
  *
  * Driven in SAMPLE input mode: deterministic canned person-turns, no mic, no
  * model. Each test is one machine-checkable claim.
@@ -10,12 +11,13 @@ import AxeBuilder from "@axe-core/playwright";
 
 const ROUTE = "/sessions/live";
 
+/** Open with "No target" so the 6-person-turn wrap fallback is in play. */
 async function startAndTakeTurns(page: Page, n: number) {
   await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
   await page.getByRole("button", { name: "Just start talking" }).click();
   for (let i = 1; i <= n; i++) {
     await page.getByRole("button", { name: "Add a sample turn" }).click();
-    // wait for the tool's reply to that turn before the next turn
     await expect(page.getByText("Reflection", { exact: true })).toHaveCount(i);
   }
 }
@@ -35,16 +37,13 @@ test("L2 three person-turns each draw exactly one tool move back", async ({
   const convo = page.getByRole("list", { name: "Session so far" });
   await expect(convo.getByText("You", { exact: true })).toHaveCount(3);
   await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(3);
-  // one move = one reflection paragraph per tool turn, never a stacked list
   const toolItems = convo.locator("li", { hasText: "Reflection" });
   for (let i = 0; i < (await toolItems.count()); i++) {
-    await expect(
-      toolItems.nth(i).locator("p.whitespace-pre-wrap"),
-    ).toHaveCount(1);
+    await expect(toolItems.nth(i).locator("p.whitespace-pre-wrap")).toHaveCount(1);
   }
 });
 
-test("L3 the wrap-up offer appears only after ~6 turns and can be declined", async ({
+test("L3 with no target, the wrap offer appears only after ~6 turns and can be declined", async ({
   page,
 }) => {
   await startAndTakeTurns(page, 5);
@@ -54,7 +53,6 @@ test("L3 the wrap-up offer appears only after ~6 turns and can be declined", asy
   await expect(page.getByText("Reflection", { exact: true })).toHaveCount(6);
   await expect(page.getByText(/want to wrap up/i)).toBeVisible();
 
-  // "Keep going" dismisses it and the loop continues
   await page.getByRole("button", { name: "Keep going" }).click();
   await expect(page.getByText(/want to wrap up/i)).toHaveCount(0);
   await page.getByRole("button", { name: "Add a sample turn" }).click();
@@ -66,14 +64,10 @@ test("L4 wrap up shows the person's own words then ends the session", async ({
   page,
 }) => {
   await startAndTakeTurns(page, 2);
-  await page
-    .getByRole("button", { name: "Wrap up" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
   await expect(
     page.getByRole("heading", { name: /before you go/i }),
   ).toBeVisible();
-  // the recap is the person's own words
   await expect(page.getByLabel("Your words this session")).toContainText(
     "the clock is the real problem",
   );
@@ -113,7 +107,6 @@ test("L6 the read-aloud preference persists as a namespaced setting only", async
     ),
   );
   expect(settings["betterme.settings.autoSpeak"]).toBe("true");
-  // the ONLY thing in storage is that one preference key
   expect(Object.keys(settings)).toEqual(["betterme.settings.autoSpeak"]);
 
   await page.reload();
@@ -128,13 +121,10 @@ test("L8 a returning session opens with a dismissible bridge stating n of N", as
     name: /bridge from your recent sessions/i,
   });
   await expect(bridge).toBeVisible();
-  // names a recurring topic and states its sample size honestly
   await expect(bridge).toContainText(/\bof \d+ sessions/i);
   await expect(bridge).toContainText(/prompt, not a conclusion/i);
-  // dismissible in one action
   await bridge.getByRole("button", { name: /dismiss the bridge/i }).click();
   await expect(bridge).toHaveCount(0);
-  // openers and "just start" are still there
   await expect(
     page.getByRole("button", { name: "Just start talking" }),
   ).toBeVisible();
@@ -159,17 +149,16 @@ test("L10 choosing an opener seeds it as the tool's first turn", async ({
   page,
 }) => {
   await page.goto(ROUTE);
-  const opener = page
-    .getByRole("button", { name: /^What would be useful to notice today\?$/ });
+  const opener = page.getByRole("button", {
+    name: /^What would be useful to notice today\?$/,
+  });
   const openerText = (await opener.innerText()).trim();
   await opener.click();
 
   const convo = page.getByRole("list", { name: "Session so far" });
-  // exactly one turn so far, and it's the tool speaking the opener
   await expect(convo.getByRole("listitem")).toHaveCount(1);
   await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
   await expect(convo).toContainText(openerText);
-  // it's still the person's move — the sample-turn control is available
   await expect(
     page.getByRole("button", { name: "Add a sample turn" }),
   ).toBeVisible();
@@ -184,6 +173,73 @@ test("L11 'just start' begins with the person's turn, no seeded turn", async ({
   await page.getByRole("button", { name: "Add a sample turn" }).click();
   const convo = page.getByRole("list", { name: "Session so far" });
   await expect(convo.getByText("You", { exact: true })).toHaveCount(1);
+});
+
+test("L12 the target defaults to 10 min and the strip shows the chosen setup", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await expect(page.getByRole("button", { name: "10 min" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  // the muted strip carries the setup, once, and there is no countdown/clock
+  await expect(page.getByText("~10 min")).toBeVisible();
+  await expect(page.getByText(/\d+:\d\d/)).toHaveCount(0);
+});
+
+test("L13 a turn target fires the wrap offer with wording that names it", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: /count turns instead/i }).click();
+  await page.getByRole("button", { name: "3 turns" }).click();
+  await page.getByRole("button", { name: "Just start talking" }).click();
+
+  for (let i = 1; i <= 2; i++) {
+    await page.getByRole("button", { name: "Add a sample turn" }).click();
+    await expect(page.getByText("Reflection", { exact: true })).toHaveCount(i);
+  }
+  await expect(page.getByText(/3 turns you planned/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await expect(page.getByText("Reflection", { exact: true })).toHaveCount(3);
+  await expect(page.getByText(/that's the 3 turns you planned/i)).toBeVisible();
+});
+
+test("L14 'just listening' warns it is not real listening and echoes as questions", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("radio", { name: "Just listening" }).click();
+  await page.getByRole("button", { name: "Just start talking" }).click();
+
+  await expect(page.getByText(/not real listening/i)).toBeVisible();
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  const convo = page.getByRole("list", { name: "Session so far" });
+  const reply = convo.locator("li", { hasText: "Reflection" }).locator("p.whitespace-pre-wrap");
+  await expect(reply).toContainText("?");
+  await expect(reply).toContainText(/\byou\b/); // pronoun-flipped
+});
+
+test("L15 with a goal set, the close screen asks it back and stores the answer", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByLabel(/what would make this worth your time/i).fill("stop rehearsing Thursday");
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await expect(page.getByText("Reflection", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+
+  await expect(page.getByText(/you said you wanted/i)).toContainText(
+    "stop rehearsing Thursday",
+  );
+  const note = page.getByLabel(/anything to add about that now/i);
+  await note.fill("a little, yeah");
+  await note.blur();
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByText(/session ended/i)).toBeVisible();
 });
 
 test("L7 no critical or serious a11y violations across the loop", async ({
@@ -203,7 +259,7 @@ test("L7 no critical or serious a11y violations across the loop", async ({
   };
 
   await page.goto(ROUTE);
-  await scan("opening");
+  await scan("opening + setup");
   await startAndTakeTurns(page, 2);
   await scan("mid-loop");
   await page.getByRole("button", { name: "Wrap up" }).first().click();

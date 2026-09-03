@@ -1,37 +1,49 @@
 "use client";
 
 /**
- * The opening step of a live session (docs/PLAN-SESSION-WORKFLOW.md phase 2).
+ * The opening step of a live session (docs/PLAN-SESSION-WORKFLOW.md phase 2,
+ * docs/UI-SESSION-FLOW.md §2).
  *
- * Returning session: a dismissible bridge from prior material + a few optional
- * openers + "just start". First session: orientation copy in place of a bridge
- * (never fabricated continuity) + the same openers.
+ * One screen: a dismissible bridge from prior material (or first-session
+ * orientation — never fabricated continuity), then the three setup controls
+ * (type / goal / guessed length), then a few optional openers and "just start".
+ * Everything has a default, so "Just start talking" works from first render.
  *
- * Choosing an opener seeds it as the tool's first turn; "just start" / free
- * begins with the person's turn.
+ * Choosing an opener seeds it as the tool's first turn; "just start" begins
+ * with the person's turn. Either way the chosen `setup` goes with it.
  */
 
 import { useState } from "react";
 import type { Bridge } from "@/lib/session-openers";
+import {
+  DEFAULT_SETUP,
+  makeSetup,
+  openersForType,
+  type Setup,
+} from "@/lib/session-setup";
+import { SessionSetup } from "@/components/session-setup";
 
 export function SessionOpening({
   bridge,
-  openers,
   isFirstSession,
   orientation,
   onStart,
 }: {
   bridge: Bridge | null;
-  openers: string[];
   isFirstSession: boolean;
   orientation: readonly string[];
-  onStart: (opener: string | null) => void;
+  onStart: (opener: string | null, setup: Setup) => void;
 }) {
   const [bridgeDismissed, setBridgeDismissed] = useState(false);
+  const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP);
   const showBridge = !isFirstSession && bridge && !bridgeDismissed;
+  const openers = openersForType(setup.type, 3);
+
+  const change = (patch: Partial<Setup>) =>
+    setSetup((s) => makeSetup({ ...s, ...patch }));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {isFirstSession ? (
         <div
           role="region"
@@ -71,6 +83,8 @@ export function SessionOpening({
         </div>
       ) : null}
 
+      <SessionSetup setup={setup} onChange={change} />
+
       <div className="space-y-2">
         <p className="text-[11px] uppercase tracking-widest text-neutral-400">
           A place to start, if it helps
@@ -80,7 +94,7 @@ export function SessionOpening({
             <li key={opener}>
               <button
                 type="button"
-                onClick={() => onStart(opener)}
+                onClick={() => onStart(opener, setup)}
                 className="w-full rounded border border-neutral-700 px-3 py-2 text-left text-sm text-neutral-200 hover:border-amber-600 hover:bg-neutral-900/60"
               >
                 {opener}
@@ -92,7 +106,7 @@ export function SessionOpening({
 
       <button
         type="button"
-        onClick={() => onStart(null)}
+        onClick={() => onStart(null, setup)}
         className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
       >
         Just start talking

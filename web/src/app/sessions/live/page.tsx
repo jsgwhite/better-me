@@ -7,7 +7,6 @@ import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
 import {
   bridgeFromHistory,
-  pickOpeners,
   FIRST_SESSION_ORIENTATION,
 } from "@/lib/session-openers";
 
@@ -58,7 +57,6 @@ export default async function LiveSessionPage({
       </p>
       <SessionTurnLoop
         bridge={bridge}
-        openers={pickOpeners(3)}
         isFirstSession={isFirstSession}
         orientation={FIRST_SESSION_ORIENTATION}
       />
