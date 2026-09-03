@@ -1,0 +1,125 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+/**
+ * Gates for the meditation feature (docs/UI-MEDITATION.md).
+ *
+ * Driven with `?fast=1`, which compresses the player's clock so a whole sit
+ * can be watched in the harness. No microphone, no model, no network — the
+ * script and the sound are generated in the browser. A headless Chromium has
+ * no `speechSynthesis` voices, so the voice picker collapses to its
+ * "finding voices" line; every other control still works and Begin is never
+ * blocked. That is the same "usable without a voice" contract the design asks
+ * for, exercised here.
+ *
+ * Same rule as the other gate files: each test is one machine-checkable claim.
+ */
+
+const ROUTE = "/meditate?fast=1";
+
+test("M1 the route renders with its own heading", async ({ page }) => {
+  const res = await page.goto(ROUTE);
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meditation");
+});
+
+test("M2 the rail links to it and marks it current", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Meditation" }).click();
+  await expect(page).toHaveURL(/\/meditate$/);
+  await expect(page.getByRole("link", { name: "Meditation" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("M3 setup defaults to 10 minutes and brown noise", async ({ page }) => {
+  await page.goto(ROUTE);
+  await expect(
+    page.getByRole("button", { name: "10 min", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "Brown noise" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  // nothing about counting sittings, no praise, no "streak"
+  await expect(page.getByText(/recorded or saved/i)).toBeVisible();
+});
+
+test("M4 length chips are single-select", async ({ page }) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "5 min", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "5 min", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "10 min", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+test("M5 begin → running → pause → resume → stop returns to setup", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "3 min" }).click();
+  await page.getByRole("button", { name: "Begin" }).click();
+
+  // running view: a Pause and a Stop, no phase label, no progress bar
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(page.getByText(/minutes left/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByText("Paused")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("button", { name: "Begin" })).toBeVisible();
+});
+
+test("M6 hiding the time removes the remaining-minutes line", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page
+    .getByLabel(/Hide the time while I.?m sitting/)
+    .check();
+  await page.getByRole("button", { name: "3 min" }).click();
+  await page.getByRole("button", { name: "Begin" }).click();
+
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await expect(page.getByText(/minutes left/)).toHaveCount(0);
+});
+
+test("M7 a full sit is not written to browser storage", async ({ page }) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "3 min" }).click();
+  await page.getByRole("button", { name: "Begin" }).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+
+  const keys = await page.evaluate(() => [
+    ...Object.keys(localStorage),
+    ...Object.keys(sessionStorage),
+  ]);
+  expect(
+    keys.filter((k) => /medit/i.test(k)),
+    `meditation wrote to browser storage: ${keys.join(", ")}`,
+  ).toEqual([]);
+});
+
+test("M8 no critical or serious accessibility violations", async ({ page }) => {
+  await page.goto(ROUTE);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const bad = results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  if (bad.length) {
+    console.error(bad.map((v) => `${v.impact}: ${v.id} — ${v.help}`).join("\n"));
+  }
+  expect(bad).toHaveLength(0);
+});

@@ -11,6 +11,11 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
     items: [{ href: "/", label: "Home", glyph: "⌂" }],
   },
   {
+    // Its own group, above the Library — Meditation is a standalone tool, not
+    // a session, and writes nothing.
+    items: [{ href: "/meditate", label: "Meditation", glyph: "◌" }],
+  },
+  {
     heading: "Library",
     items: [
       { href: "/sessions", label: "Sessions", glyph: "◈" },
