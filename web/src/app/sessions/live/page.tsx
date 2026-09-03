@@ -24,11 +24,11 @@ import {
 export default async function LiveSessionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ first?: string }>;
+  searchParams: Promise<{ first?: string; summary?: string }>;
 }) {
   if (!LIVE_SESSION_ENABLED) notFound();
 
-  const { first } = await searchParams;
+  const { first, summary } = await searchParams;
   const isFirstSession = first === "1" || first === "true";
 
   const ordinalOf = (id: string) =>
@@ -38,6 +38,13 @@ export default async function LiveSessionPage({
     ordinalOf,
   });
   const bridge = isFirstSession ? null : bridgeFromHistory(analysis);
+  const recurringTopics = analysis.topics
+    .filter((t) => t.sessionCount >= 2)
+    .map((t) => ({
+      label: t.label,
+      sessionOrdinals: t.sessionOrdinals,
+      sessionsTotal: analysis.sessionsTotal,
+    }));
 
   return (
     <div className="mx-auto max-w-3xl p-8">
@@ -59,6 +66,8 @@ export default async function LiveSessionPage({
         bridge={bridge}
         isFirstSession={isFirstSession}
         orientation={FIRST_SESSION_ORIENTATION}
+        recurringTopics={recurringTopics}
+        forceSummaryError={summary === "error"}
       />
     </div>
   );
