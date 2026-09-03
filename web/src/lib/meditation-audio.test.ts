@@ -4,7 +4,18 @@
  * the browser, not here.
  */
 import { describe, expect, it } from "vitest";
-import { fillNoise, bellPartials, SOUND_BEDS } from "./meditation-audio";
+import {
+  fillNoise,
+  bellPartials,
+  normalizeRms,
+  SOUND_BEDS,
+} from "./meditation-audio";
+
+const rms = (a: Float32Array) => {
+  let s = 0;
+  for (const v of a) s += v * v;
+  return Math.sqrt(s / a.length);
+};
 
 describe("fillNoise", () => {
   const colors = ["white", "pink", "brown"] as const;
@@ -25,6 +36,18 @@ describe("fillNoise", () => {
     }
   });
 
+  it("normalises every colour to roughly the same loudness", () => {
+    const rmss = (["white", "pink", "brown"] as const).map((c) => {
+      const buf = new Float32Array(8192);
+      fillNoise(buf, c);
+      return rms(buf);
+    });
+    // all near the 0.28 target, and within a hair of each other — the bug this
+    // fixes was brown/pink being an order of magnitude quieter than white.
+    for (const r of rmss) expect(r).toBeGreaterThan(0.2);
+    expect(Math.max(...rmss) - Math.min(...rmss)).toBeLessThan(0.08);
+  });
+
   it("brown noise is lower-frequency than white (fewer sign changes)", () => {
     const w = new Float32Array(4096);
     const b = new Float32Array(4096);
@@ -36,6 +59,31 @@ describe("fillNoise", () => {
       return n;
     };
     expect(crossings(b)).toBeLessThan(crossings(w) * 0.6);
+  });
+});
+
+describe("normalizeRms", () => {
+  it("scales a quiet buffer up to the target RMS", () => {
+    const buf = new Float32Array(4096);
+    for (let i = 0; i < buf.length; i++) buf[i] = (Math.random() * 2 - 1) * 0.01;
+    normalizeRms(buf, 0.3);
+    expect(rms(buf)).toBeCloseTo(0.3, 1);
+  });
+
+  it("never leaves a sample outside [-1, 1]", () => {
+    const buf = new Float32Array(4096);
+    for (let i = 0; i < buf.length; i++) buf[i] = Math.random() * 2 - 1;
+    normalizeRms(buf, 5); // absurd target — must still clamp
+    for (const v of buf) {
+      expect(v).toBeGreaterThanOrEqual(-1);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("leaves an all-zero buffer alone", () => {
+    const buf = new Float32Array(64);
+    normalizeRms(buf, 0.3);
+    expect([...buf].every((v) => v === 0)).toBe(true);
   });
 });
 

@@ -23,9 +23,12 @@ type RunPhase = "setup" | "running" | "paused" | "done";
 
 const LENGTH_CHIPS = [3, 5, 10, 15, 20];
 const DEFAULT_MIN = 10;
-const RATE_MIN = 0.6;
+// speechSynthesis time-stretches rather than re-voicing, so rates well below 1
+// sound robotic. 0.95 is a hair slower than default without the artefacts; the
+// calm comes from the script's silences, not from slurring the words.
+const RATE_MIN = 0.7;
 const RATE_MAX = 1.1;
-const DEFAULT_RATE = 0.85;
+const DEFAULT_RATE = 0.95;
 
 const SAMPLE_LINE =
   "Rest your attention on the breath, wherever you feel it most clearly.";
@@ -57,14 +60,23 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [curCue, setCurCue] = useState("");
 
+  // Resolved on the client only — reading `window` during render would make the
+  // server and first client paint disagree (a hydration error).
+  const [hasSpeech, setHasSpeech] = useState(false);
+
   const audioRef = useRef<MeditationAudio | null>(null);
   const medRef = useRef<Meditation | null>(null);
   const cueIdxRef = useRef(0);
   const phaseIdxRef = useRef(0);
+  const elapsedRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const wakeRef = useRef<WakeLockSentinel | null>(null);
 
-  const hasSpeech = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(() => {
+    setHasSpeech(
+      typeof window !== "undefined" && "speechSynthesis" in window,
+    );
+  }, []);
 
   useEffect(() => {
     if (!hasSpeech) return;
@@ -88,20 +100,38 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
   const speak = useCallback(
     (text: string) => {
       if (!hasSpeech) return;
+      const synth = window.speechSynthesis;
       const u = new SpeechSynthesisUtterance(text);
       const v = voices.find((x) => x.voiceURI === voiceURI);
       if (v) u.voice = v;
       u.rate = rate;
       u.volume = voiceVol;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
+      synth.cancel();
+      synth.resume(); // Chrome sometimes parks the queue after cancel()
+      synth.speak(u);
     },
     [hasSpeech, voices, voiceURI, rate, voiceVol],
   );
 
+  // The clock reads the current speak() through a ref, so moving the pace or
+  // volume slider takes effect on the next cue without tearing down the timer,
+  // and there is no stale-closure "it kept the old settings" bug.
+  const speakRef = useRef(speak);
+  useEffect(() => {
+    speakRef.current = speak;
+  }, [speak]);
+
   const releaseWake = useCallback(() => {
     void wakeRef.current?.release().catch(() => {});
     wakeRef.current = null;
+  }, []);
+
+  const acquireWake = useCallback(async () => {
+    try {
+      wakeRef.current = (await navigator.wakeLock?.request("screen")) ?? null;
+    } catch {
+      /* unsupported / denied — the sit still runs */
+    }
   }, []);
 
   const teardown = useCallback(() => {
@@ -126,58 +156,60 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
     };
   }, [phase, teardown]);
 
-  // the clock
+  // Side-effects of entering `paused`: silence the voice and the bed, drop the
+  // wake lock. The AudioContext itself stays alive so the autoplay unlock holds.
   useEffect(() => {
-    if (phase !== "running") {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-      timerRef.current = null;
-      if (phase === "paused") {
-        window.speechSynthesis?.cancel();
-        audioRef.current?.stopBed();
-        releaseWake();
-      }
-      return;
-    }
+    if (phase !== "paused") return;
+    window.speechSynthesis?.cancel();
+    audioRef.current?.stopBed();
+    releaseWake();
+  }, [phase, releaseWake]);
+
+  // The clock. Depends only on phase + tick length, so it is never rebuilt
+  // mid-sit by an unrelated state change.
+  useEffect(() => {
+    if (phase !== "running") return;
     const med = medRef.current;
     if (!med) return;
 
-    timerRef.current = window.setInterval(() => {
-      setElapsedSec((prev) => {
-        const t = prev + 1;
-        while (
-          cueIdxRef.current < med.cues.length &&
-          med.cues[cueIdxRef.current].atSec <= t
-        ) {
-          if (!document.hidden) speak(med.cues[cueIdxRef.current].text);
-          setCurCue(med.cues[cueIdxRef.current].text);
-          cueIdxRef.current += 1;
-        }
-        while (
-          phaseIdxRef.current < med.phaseStarts.length &&
-          med.phaseStarts[phaseIdxRef.current].atSec <= t
-        ) {
-          if (t > 0) audioRef.current?.bell(196);
-          phaseIdxRef.current += 1;
-        }
-        if (t >= med.totalSec) {
-          audioRef.current?.bell(174);
-          audioRef.current?.stopBed();
-          setPhase("done");
-        }
-        return t;
-      });
-    }, tickMs);
+    const id = window.setInterval(() => {
+      const t = elapsedRef.current + 1;
+      elapsedRef.current = t;
+      setElapsedSec(t);
 
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-    };
-  }, [phase, tickMs, speak, releaseWake]);
+      while (
+        cueIdxRef.current < med.cues.length &&
+        med.cues[cueIdxRef.current].atSec <= t
+      ) {
+        const cue = med.cues[cueIdxRef.current];
+        if (!document.hidden) speakRef.current(cue.text);
+        setCurCue(cue.text);
+        cueIdxRef.current += 1;
+      }
+      while (
+        phaseIdxRef.current < med.phaseStarts.length &&
+        med.phaseStarts[phaseIdxRef.current].atSec <= t
+      ) {
+        if (t > 0) audioRef.current?.bell(196);
+        phaseIdxRef.current += 1;
+      }
+      if (t >= med.totalSec) {
+        audioRef.current?.bell(174);
+        audioRef.current?.stopBed();
+        setPhase("done");
+      }
+    }, tickMs);
+    timerRef.current = id;
+
+    return () => window.clearInterval(id);
+  }, [phase, tickMs]);
 
   async function begin() {
     const med = buildMeditation(minutes * 60);
     medRef.current = med;
     cueIdxRef.current = 0;
     phaseIdxRef.current = 0;
+    elapsedRef.current = 0;
     setElapsedSec(0);
     setCurCue("");
     const audio = new MeditationAudio();
@@ -185,12 +217,15 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
     audioRef.current = audio;
     await audio.start(bed); // user gesture unlocks audio
     audio.bell(220);
-    try {
-      wakeRef.current =
-        (await navigator.wakeLock?.request("screen")) ?? null;
-    } catch {
-      /* unsupported / denied */
-    }
+    await acquireWake();
+    setPhase("running");
+  }
+
+  async function resumeSit() {
+    await audioRef.current?.resume();
+    await audioRef.current?.start(bed);
+    audioRef.current?.setBedVolume(bedVol);
+    await acquireWake();
     setPhase("running");
   }
 
@@ -444,11 +479,7 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
             ) : (
               <button
                 type="button"
-                onClick={async () => {
-                  await audioRef.current?.start(bed);
-                  audioRef.current?.setBedVolume(bedVol);
-                  setPhase("running");
-                }}
+                onClick={resumeSit}
                 className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
               >
                 Resume
