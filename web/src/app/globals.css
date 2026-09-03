@@ -36,3 +36,33 @@ body {
     system-ui,
     sans-serif;
 }
+
+/*
+  The meditation breath ring (components/meditation-player.tsx).
+
+  A slow, ambient scale — NOT a paced "breathe in / breathe out" instruction,
+  so nobody feels out of step with it. ~0.72 → 1.0 and back over one 10s cycle.
+
+  `breathe-fade` is the reduced-motion substitute: the same 10s cycle carried
+  by opacity instead of transform, applied via Tailwind's `motion-reduce:`
+  variant so the choice is the browser's, correct on first paint.
+*/
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.72);
+  }
+  50% {
+    transform: scale(1);
+  }
+}
+
+@keyframes breathe-fade {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}

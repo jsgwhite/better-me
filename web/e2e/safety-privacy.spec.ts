@@ -36,6 +36,7 @@ const ROUTES = [
   "/sessions/new/thought-record",
   "/sessions/voice",
   "/sessions/live",
+  "/meditate",
   "/goals",
 ];
 
