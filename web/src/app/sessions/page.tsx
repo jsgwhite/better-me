@@ -28,9 +28,15 @@ export default function SessionsPage() {
         </Link>
         <Link
           href="/sessions/new"
+          className="rounded border border-neutral-700 px-3 py-1.5 text-[13px] text-neutral-200 hover:border-neutral-500"
+        >
+          New thought record
+        </Link>
+        <Link
+          href="/sessions/live"
           className="rounded border border-amber-800 bg-amber-950/40 px-3 py-1.5 text-[13px] text-amber-200 hover:border-amber-600"
         >
-          Start a new session
+          Start a live session
         </Link>
       </div>
 

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   reflectionsFor,
   reflectionsAsSpeech,
+  oneReflectionFor,
   GROUNDING_REFLECTION,
   CRISIS_LINE,
   MAX_CUE_REFLECTIONS,
@@ -115,6 +116,45 @@ describe("reflectionsAsSpeech", () => {
     for (const r of out) expect(speech).toContain(r.text);
     expect(speech.indexOf(out[0].text)).toBeLessThan(
       speech.indexOf(out.at(-1)!.text),
+    );
+  });
+});
+
+describe("oneReflectionFor — single move per turn", () => {
+  it("returns exactly one Reflection", () => {
+    const r = oneReflectionFor("I was anxious about the meeting");
+    expect(r).toHaveProperty("id");
+    expect(r).toHaveProperty("text");
+    expect(Array.isArray(r)).toBe(false);
+  });
+
+  it("a distress cue always wins, as the crisis move", () => {
+    const r = oneReflectionFor("I feel worthless and hopeless and anxious and tired");
+    expect(r.id).toBe("crisis");
+    expect(r.text).toBe(CRISIS_LINE);
+  });
+
+  it("does not repeat a move already used this session", () => {
+    const first = oneReflectionFor("I'm so anxious and I should be coping and I'm exhausted");
+    const second = oneReflectionFor(
+      "I'm so anxious and I should be coping and I'm exhausted",
+      [first.id],
+    );
+    expect(second.id).not.toBe(first.id);
+    const third = oneReflectionFor(
+      "I'm so anxious and I should be coping and I'm exhausted",
+      [first.id, second.id],
+    );
+    expect([first.id, second.id]).not.toContain(third.id);
+  });
+
+  it("falls back to grounding when nothing new matches", () => {
+    expect(oneReflectionFor("the weather was fine today")).toEqual(
+      GROUNDING_REFLECTION,
+    );
+    const worry = oneReflectionFor("I was anxious");
+    expect(oneReflectionFor("I was anxious", [worry.id])).toEqual(
+      GROUNDING_REFLECTION,
     );
   });
 });
