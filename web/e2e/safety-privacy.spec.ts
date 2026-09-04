@@ -38,6 +38,8 @@ const ROUTES = [
   "/sessions/live",
   "/meditate",
   "/flow",
+  "/artefacts",
+  "/artefacts?view=list",
   "/goals",
 ];
 
