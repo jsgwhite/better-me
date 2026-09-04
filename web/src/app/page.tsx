@@ -1,11 +1,239 @@
+/**
+ * / — the overview (docs/UI-HOME.md §2).
+ *
+ * A report, not a coach: it states what is true about the app's data, once,
+ * without interpretation — except the one button into `/flow`. Server
+ * component, zero client JS. Every number is produced by `home-summary.ts`
+ * with its denominator or its date; an absent value renders "—", never "0".
+ *
+ * Written against `check-honesty.mjs` (G8) at the concept level: no streak by
+ * another name, no calendar with future cells, no completion percentage.
+ */
+import Link from "next/link";
+import { metrics, entries, goals, TODAY } from "@/lib/fixtures";
+import { sessions } from "@/lib/cbt-fixtures";
+import { topicExtractions } from "@/lib/transcript-fixtures";
+import { aggregateTopics } from "@/lib/topic-analysis";
+import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
+import { RecurrenceMarks } from "@/components/recurrence-marks";
+
 export default function Home() {
+  const ordinalOf = (id: string) =>
+    sessions.find((s) => s.id === id)?.ordinal ?? 0;
+  const analysis = aggregateTopics(topicExtractions, {
+    sessionsTotal: sessions.length,
+    ordinalOf,
+  });
+  const s = homeSummary({ entries, today: TODAY, sessions, goals, analysis });
+
+  const span = dateSpan(s.sessions.firstOn, s.sessions.lastOn);
+
   return (
-    <div className="mx-auto max-w-4xl p-8">
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight">Home</h1>
+    <div className="mx-auto max-w-3xl space-y-10 p-8">
+      <header>
+        <h1 className="mb-1 text-2xl font-semibold tracking-tight">Home</h1>
+        <p className="text-sm text-neutral-400">
+          What the app can honestly say it knows. Nothing here is a target.
+        </p>
+      </header>
+
+      {/* three tiles */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Tile
+          value={s.logging.daysWithAnyEntry > 0 ? s.logging.daysWithAnyEntry : "—"}
+          lines={[
+            s.logging.daysWithAnyEntry > 0
+              ? `of the last ${s.logging.windowDays} days have a log`
+              : `nothing logged in the last ${s.logging.windowDays} days`,
+            s.logging.todayHasEntry ? "logged today" : "nothing today",
+          ]}
+        />
+        <Tile
+          value={s.sessions.total > 0 ? s.sessions.total : "—"}
+          lines={
+            s.sessions.total > 0
+              ? [
+                  span ? `sessions · ${span}` : "sessions",
+                  `${s.sessions.analysed} analysed`,
+                ]
+              : ["no sessions yet"]
+          }
+        />
+        <Tile
+          value={s.goals.total > 0 ? s.goals.total : "—"}
+          lines={
+            s.goals.total > 0
+              ? ["goals", `${s.goals.withMeasure} with a measure`]
+              : ["no goals yet"]
+          }
+        />
+      </div>
+
+      {/* the full flow */}
+      <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+            The full flow
+          </h2>
+          <span className="text-xs text-neutral-400">~20 min</span>
+        </div>
+        <ol className="mb-4 space-y-1 text-sm text-neutral-200">
+          <li>1&nbsp;&nbsp;Log today, and pick something to carry</li>
+          <li>2&nbsp;&nbsp;Sit for ten minutes</li>
+          <li>3&nbsp;&nbsp;Say what came up, for about five</li>
+        </ol>
+        <Link
+          href="/flow"
+          className="inline-block rounded bg-amber-700 px-5 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+        >
+          Start the full flow
+        </Link>
+        <p className="mt-3 text-xs text-neutral-400">
+          You can skip a step or stop at any point. Nothing is saved.
+        </p>
+      </section>
+
       <p className="text-sm text-neutral-400">
-        Placeholder. The Goals &amp; tasks screen is the first real view —
-        pick it in the rail.
+        Or go straight to{" "}
+        <Link href="/goals" className="text-neutral-200 underline hover:text-neutral-100">
+          Goals &amp; tasks
+        </Link>{" "}
+        ·{" "}
+        <Link href="/meditate" className="text-neutral-200 underline hover:text-neutral-100">
+          Meditation
+        </Link>{" "}
+        ·{" "}
+        <Link
+          href="/sessions/analysis"
+          className="text-neutral-200 underline hover:text-neutral-100"
+        >
+          Analysis
+        </Link>
       </p>
+
+      {/* what keeps coming up */}
+      <section className="space-y-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          What keeps coming up
+        </h2>
+        <p className="text-xs text-neutral-400">{s.caption}</p>
+        <TopicList summary={s} sessionsTotal={s.sessions.total} />
+      </section>
+
+      {/* activity */}
+      <section className="space-y-2">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          Activity
+        </h2>
+        <p className="max-w-prose text-sm leading-relaxed text-neutral-400">
+          {s.sessions.total > 0 && span
+            ? `${s.sessions.total} session${s.sessions.total === 1 ? "" : "s"} between ${span}. `
+            : "No sessions yet. "}
+          {s.sessions.openCount > 0 &&
+            `${s.sessions.openCount === 1 ? "The last one is" : `${s.sessions.openCount} are`} still open. `}
+          {s.logging.daysWithAnyEntry > 0
+            ? `Something was logged on ${daysLoggedLine(s.logging)}; ${
+                s.logging.todayHasEntry
+                  ? "today is logged too."
+                  : "nothing yet for today."
+              } `
+            : "Nothing logged in the last 30 days. "}
+          Meditation is not counted here — it saves nothing, deliberately.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function Tile({
+  value,
+  lines,
+}: {
+  value: number | string;
+  lines: string[];
+}) {
+  return (
+    <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
+      <div className="text-2xl font-semibold tabular-nums text-neutral-100">
+        {value}
+      </div>
+      {lines.map((l, i) => (
+        <div key={i} className="text-xs text-neutral-400">
+          {l}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TopicList({
+  summary,
+  sessionsTotal,
+}: {
+  summary: ReturnType<typeof homeSummary>;
+  sessionsTotal: number;
+}) {
+  if (sessionsTotal === 0) {
+    return (
+      <p className="text-sm text-neutral-400">
+        Nothing yet — topics appear here once there are sessions to read.
+      </p>
+    );
+  }
+  if (summary.sessions.analysed === 0) {
+    return (
+      <p className="text-sm text-neutral-400">
+        {sessionsTotal} session{sessionsTotal === 1 ? "" : "s"}, none analysed
+        yet.
+      </p>
+    );
+  }
+  if (summary.recurring.length === 0) {
+    return (
+      <p className="text-sm text-neutral-400">
+        Nothing has come up more than once. One session is not a pattern.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      {summary.recurring.map((t) => {
+        const quote = t.quotes[t.quotes.length - 1];
+        return (
+          <div key={t.label} className="space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-sm text-neutral-200">“{t.label}”</span>
+              <RecurrenceMarks topic={t} sessionsTotal={summary.sessions.total} />
+              <span className="text-xs text-neutral-400">
+                session{t.sessionCount === 1 ? "" : "s"}{" "}
+                {t.sessionOrdinals.join(", ")}
+              </span>
+            </div>
+            {quote && (
+              <p className="text-xs text-neutral-400">
+                “{quote.quote}”{" "}
+                <span className="text-neutral-400">(s{quote.ordinal})</span>
+              </p>
+            )}
+          </div>
+        );
+      })}
+      {summary.singleSessionCount > 0 && (
+        <details className="text-sm text-neutral-400">
+          <summary className="cursor-pointer hover:text-neutral-200">
+            {summary.singleSessionCount} more topic
+            {summary.singleSessionCount === 1 ? "" : "s"} appeared in a single
+            session each
+          </summary>
+          <p className="mt-2 text-xs text-neutral-400">
+            One session is not a pattern — these are listed on{" "}
+            <Link href="/sessions/analysis" className="underline">
+              Analysis
+            </Link>
+            .
+          </p>
+        </details>
+      )}
     </div>
   );
 }

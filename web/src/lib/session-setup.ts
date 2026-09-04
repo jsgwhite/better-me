@@ -112,7 +112,7 @@ export function describeSetup(s: Setup): string {
   if (s.type !== "open") parts.push(sessionType(s.type).label);
   if (s.target.kind === "time") parts.push(`~${s.target.minutes} min`);
   else if (s.target.kind === "turns") parts.push(`~${s.target.count} turns`);
-  if (s.goal) parts.push(`“${s.goal}”`);
+  if (s.goal?.trim()) parts.push(`“${s.goal.trim()}”`);
   return parts.join(" · ");
 }
 

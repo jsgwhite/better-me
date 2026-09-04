@@ -18,7 +18,10 @@ test("A1 the analysis route renders with its heading", async ({ page }) => {
 
 test("A2 the rail links to it and marks it current", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Analysis" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Analysis" })
+    .click();
   await expect(page).toHaveURL(/\/sessions\/analysis$/);
   await expect(page.getByRole("link", { name: "Analysis" })).toHaveAttribute(
     "aria-current",

@@ -51,11 +51,27 @@ function aboutMinutesElapsed(sec: number): string {
   return `about ${m} minute${m === 1 ? "" : "s"}`;
 }
 
-export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
+export interface MeditationPlayerProps {
+  /** compress the clock for the e2e gate */
+  fast?: boolean;
+  /** preselect a length (the flow passes this); the chips still work */
+  initialMinutes?: number;
+  /** when false, a running sit is paused — used to hide the player in the flow */
+  active?: boolean;
+  /** fired once when the sit reaches its end (or is stopped into "done") */
+  onDone?: () => void;
+}
+
+export function MeditationPlayer({
+  fast = false,
+  initialMinutes = DEFAULT_MIN,
+  active = true,
+  onDone,
+}: MeditationPlayerProps) {
   const tickMs = fast ? 50 : 1000;
 
   const [phase, setPhase] = useState<RunPhase>("setup");
-  const [minutes, setMinutes] = useState(DEFAULT_MIN);
+  const [minutes, setMinutes] = useState(initialMinutes);
   const [bed, setBed] = useState<SoundBed>("brown");
   const [rate, setRate] = useState(DEFAULT_RATE);
   const [voiceVol, setVoiceVol] = useState(1);
@@ -175,6 +191,22 @@ export function MeditationPlayer({ fast = false }: { fast?: boolean }) {
     audioRef.current?.stopBed();
     releaseWake();
   }, [phase, releaseWake]);
+
+  // Host (the flow) hid us mid-sit — pause exactly as the Pause button would,
+  // so nothing keeps speaking from an off-screen div.
+  useEffect(() => {
+    if (!active && phase === "running") setPhase("paused");
+  }, [active, phase]);
+
+  // Tell the host the sit ended, once per sit.
+  const doneFiredRef = useRef(false);
+  useEffect(() => {
+    if (phase === "done" && !doneFiredRef.current) {
+      doneFiredRef.current = true;
+      onDone?.();
+    }
+    if (phase === "setup" || phase === "running") doneFiredRef.current = false;
+  }, [phase, onDone]);
 
   // The clock. Depends only on phase + tick length, so it is never rebuilt
   // mid-sit by an unrelated state change.

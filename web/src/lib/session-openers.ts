@@ -32,6 +32,17 @@ export function pickOpeners(count = 3): string[] {
   return OPENER_BANK.slice(0, n);
 }
 
+/**
+ * Something the person explicitly chose to carry into a session from elsewhere
+ * (the full-flow's step 1). Unlike a `Bridge` it asserts no session history —
+ * `source` names where it came from ("you wrote it", "kept coming up"), and it
+ * is rendered as a plain line, never as fabricated continuity.
+ */
+export interface CarriedNote {
+  label: string;
+  source: string;
+}
+
 export interface Bridge {
   /** the recurring topic, in the person's own words */
   topicLabel: string;

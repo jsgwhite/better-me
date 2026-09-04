@@ -38,7 +38,7 @@ import {
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import type { SessionSummary } from "@/lib/session-summary";
-import type { Bridge } from "@/lib/session-openers";
+import type { Bridge, CarriedNote } from "@/lib/session-openers";
 
 type Mode = "sample" | "microphone";
 
@@ -72,6 +72,14 @@ export interface SessionTurnLoopProps {
   recurringTopics: RecurringTopic[];
   /** dev-only: force the "notes didn't come back" path */
   forceSummaryError?: boolean;
+  /** preselect the setup — the full flow passes a shorter (5 min) target */
+  initialSetup?: Setup;
+  /** something carried in from an earlier step of the full flow */
+  carried?: CarriedNote | null;
+  /** when false the loop is hidden by its host — stop the mic and any speech */
+  active?: boolean;
+  /** fired once when the session reaches `closed` */
+  onClosed?: () => void;
 }
 
 export function SessionTurnLoop({
@@ -80,6 +88,10 @@ export function SessionTurnLoop({
   orientation,
   recurringTopics,
   forceSummaryError = false,
+  initialSetup,
+  carried = null,
+  active = true,
+  onClosed,
 }: SessionTurnLoopProps) {
   const [session, dispatch] = useReducer(advance, undefined, () =>
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
@@ -136,6 +148,24 @@ export function SessionTurnLoop({
     },
     [stopStream],
   );
+
+  // host hid us (flow moved to another step) — stop the mic and any speech,
+  // but keep the reducer state so coming back resumes the conversation.
+  useEffect(() => {
+    if (!active) {
+      stopStream();
+      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    }
+  }, [active, stopStream]);
+
+  // tell the host the session closed, once.
+  const closedFiredRef = useRef(false);
+  useEffect(() => {
+    if (session.phase === "closed" && !closedFiredRef.current) {
+      closedFiredRef.current = true;
+      onClosed?.();
+    }
+  }, [session.phase, onClosed]);
 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -412,6 +442,8 @@ export function SessionTurnLoop({
           bridge={bridge}
           isFirstSession={isFirstSession}
           orientation={orientation}
+          initialSetup={initialSetup}
+          carried={carried}
           onStart={(opener: string | null, setup: Setup) =>
             dispatch({ type: "OPEN", opener: opener ?? undefined, setup })
           }
