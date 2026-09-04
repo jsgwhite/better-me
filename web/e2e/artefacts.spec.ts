@@ -63,9 +63,51 @@ test("AR4 a logged day reveals a real sparkline, labelled with values", async ({
   expect(label!, "aria-label carries no values").toMatch(/\d/);
 });
 
+/**
+ * A speechSynthesis that actually speaks, so the button's state machine is
+ * tested rather than the runner's text-to-speech setup.
+ *
+ * This has to be stubbed: a headless Linux CI box has no voices at all, so
+ * `speak()` fails immediately and the button correctly never enters its
+ * speaking state — which is right behaviour and a useless test. macOS locally
+ * has voices and passes. Neither environment tests the swap on purpose.
+ */
+async function stubSpeech(page: import("@playwright/test").Page) {
+  await page.addInitScript(() => {
+    let current: { onstart?: () => void; onend?: () => void } | null = null;
+    const synth = {
+      speaking: false,
+      getVoices: () => [],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      resume: () => {},
+      pause: () => {},
+      cancel() {
+        if (current) {
+          const u = current;
+          current = null;
+          synth.speaking = false;
+          u.onend?.();
+        }
+      },
+      speak(u: { onstart?: () => void; onend?: () => void }) {
+        current = u;
+        synth.speaking = true;
+        // async, like the real thing
+        setTimeout(() => u.onstart?.(), 0);
+      },
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      get: () => synth,
+    });
+  });
+}
+
 test("AR5 the transcript's read-aloud control swaps to Stop and back", async ({
   page,
 }) => {
+  await stubSpeech(page);
   await page.goto("/artefacts?view=calendar&month=2026-09");
   await page.getByRole("button", { name: /Transcript captured 3 Sep/ }).focus();
 
@@ -80,6 +122,37 @@ test("AR5 the transcript's read-aloud control swaps to Stop and back", async ({
 
   await stop.click();
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Read aloud" }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+test("AR5b when speech cannot start, the control stays offering to start", async ({
+  page,
+}) => {
+  // The honest path, and the one CI actually runs: no voices, speak() does
+  // nothing. The button must NOT sit there saying "Stop" over silence.
+  await page.addInitScript(() => {
+    const synth = {
+      speaking: false,
+      getVoices: () => [],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      resume: () => {},
+      cancel: () => {},
+      speak: (u: { onerror?: () => void }) => setTimeout(() => u.onerror?.(), 0),
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      get: () => synth,
+    });
+  });
+  await page.goto("/artefacts?view=calendar&month=2026-09");
+  await page.getByRole("button", { name: /Transcript captured 3 Sep/ }).focus();
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({
+    timeout: 3000,
+  });
 });
 
 test("AR6 the calendar is not a heatmap — nothing counts days", async ({
