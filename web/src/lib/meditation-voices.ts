@@ -1,46 +1,120 @@
 /**
  * Grouping for the meditation voice picker (docs/UI-MEDITATION.md).
  *
- * The macOS "Enhanced" / "Premium" voices are downloaded separately and are far
- * clearer than the default concatenative ones, so they lead the list in their
- * own group. A "Recently used" group comes next, filled from a small list of
- * voiceURIs the player remembers per browser. Everything else falls back to the
- * on-device / network split.
+ * A real macOS browser reports ~194 voices. Almost all of them are in other
+ * languages, and a dozen are the old novelty voices ("Bad News", "Boing",
+ * "Bubbles", "Cellos"). Dropped into one flat list, the handful actually worth
+ * meditating to are invisible — which is exactly what happened.
+ *
+ * So the list is grouped, best-first, and filtered to the page's language by
+ * default:
+ *
+ *   Enhanced → Recommended → Recently used → On this device
+ *   → Other languages → Novelty
+ *
+ * On naming, honestly: we cannot reliably detect Apple's downloadable
+ * high-quality voices. Safari appends "(Enhanced)" / "(Premium)" to the name;
+ * Chrome reports the same voice as a bare "Ava". So `Enhanced` is the suffix
+ * match (right when the browser tells us), and `Recommended` is a curated list
+ * of Apple's modern natural-sounding voices matched by name — labelled
+ * "Recommended" rather than "Premium" precisely because it is our judgement,
+ * not something the browser reported.
  *
  * Pure and unit-tested. The component owns the `SpeechSynthesisVoice[]` and the
  * recency list; this just orders them.
  */
 
+export type VoiceGroupId =
+  | "enhanced"
+  | "recommended"
+  | "recent"
+  | "device"
+  | "other-lang"
+  | "novelty";
+
 export interface VoiceGroup {
-  /** stable id for keys / tests */
-  id: "enhanced" | "recent" | "device" | "network";
+  id: VoiceGroupId;
   label: string;
   voices: SpeechSynthesisVoice[];
 }
 
-/** macOS names its high-quality voices "Ava (Enhanced)", "Zoe (Premium)", etc. */
+/** Safari (and some Chromium builds) mark the downloadable high-quality set. */
 export function isEnhancedVoice(v: SpeechSynthesisVoice): boolean {
   return /\b(enhanced|premium)\b/i.test(v.name);
 }
 
-const GROUP_LABELS: Record<VoiceGroup["id"], string> = {
+/**
+ * The classic macOS joke voices. They are genuinely fun and genuinely wrong for
+ * a meditation, so they go last rather than being hidden — someone may want
+ * "Bells" and that is their business.
+ */
+const NOVELTY = new Set(
+  [
+    "Albert", "Bad News", "Bahh", "Bells", "Boing", "Bubbles", "Cellos",
+    "Deranged", "Good News", "Hysterical", "Jester", "Junior", "Kathy",
+    "Organ", "Pipe Organ", "Princess", "Ralph", "Superstar", "Trinoids",
+    "Whisper", "Wobble", "Zarvox", "Bruce", "Fred", "Agnes", "Victoria",
+  ].map((n) => n.toLowerCase()),
+);
+
+/**
+ * Apple's modern natural-sounding voices. Matched on the leading name only,
+ * because the browser may report "Ava" or "Ava (Enhanced)" or
+ * "Eddy (English (United Kingdom))" for the same voice.
+ */
+const RECOMMENDED = new Set(
+  [
+    "Ava", "Allison", "Samantha", "Susan", "Tom", "Nicky", "Aaron", "Arthur",
+    "Catherine", "Daniel", "Evan", "Flo", "Gordon", "Jamie", "Joelle", "Karen",
+    "Kate", "Matilda", "Moira", "Nathan", "Noelle", "Oliver", "Reed", "Rishi",
+    "Rocko", "Sandy", "Serena", "Shelley", "Tessa", "Tina", "Zoe", "Eddy",
+    "Grandma", "Grandpa", "Isha", "Sinead",
+  ].map((n) => n.toLowerCase()),
+);
+
+/** "Eddy (English (United Kingdom))" -> "eddy"; "Ava (Premium)" -> "ava" */
+export function baseVoiceName(name: string): string {
+  return name.replace(/\s*\(.*$/, "").trim().toLowerCase();
+}
+
+export function isNoveltyVoice(v: SpeechSynthesisVoice): boolean {
+  return NOVELTY.has(baseVoiceName(v.name));
+}
+
+export function isRecommendedVoice(v: SpeechSynthesisVoice): boolean {
+  return RECOMMENDED.has(baseVoiceName(v.name)) && !isNoveltyVoice(v);
+}
+
+/** "en-GB" and "en-US" are the same language for grouping purposes. */
+export function sameLanguage(a: string, b: string): boolean {
+  return a.slice(0, 2).toLowerCase() === b.slice(0, 2).toLowerCase();
+}
+
+const GROUP_LABELS: Record<VoiceGroupId, string> = {
   enhanced: "Enhanced",
+  recommended: "Recommended",
   recent: "Recently used",
   device: "On this device",
-  network: "Sent to a network service",
+  "other-lang": "Other languages",
+  novelty: "Novelty",
 };
 
 /**
- * Order the voices into groups: Enhanced → Recently used → On this device →
- * Sent to a network service. A voice appears in exactly one group — the first
- * it qualifies for. `recentURIs` is most-recent-first; that order is preserved
- * inside the "Recently used" group. Empty groups are dropped.
+ * Order the voices into groups. A voice appears in exactly one group — the
+ * first it qualifies for. `recentURIs` is most-recent-first and that order is
+ * preserved. Empty groups are dropped.
+ *
+ * `lang` is the page/browser language; voices in other languages are gathered
+ * at the end rather than interleaved.
  */
 export function groupVoices(
   voices: SpeechSynthesisVoice[],
   recentURIs: readonly string[],
+  lang = "en",
 ): VoiceGroup[] {
   const used = new Set<string>();
+  const here = (v: SpeechSynthesisVoice) => sameLanguage(v.lang, lang);
+
   const take = (pred: (v: SpeechSynthesisVoice) => boolean) => {
     const out: SpeechSynthesisVoice[] = [];
     for (const v of voices) {
@@ -51,8 +125,13 @@ export function groupVoices(
     return out;
   };
 
-  const enhanced = take(isEnhancedVoice);
+  // Novelty is claimed first so a joke voice can never be "Recommended",
+  // but the group itself is rendered last.
+  const novelty = take((v) => isNoveltyVoice(v) && here(v));
+  const enhanced = take((v) => isEnhancedVoice(v) && here(v));
 
+  // Recently used is claimed BEFORE Recommended: a voice the person actually
+  // chose outranks one we merely think sounds good.
   const byUri = new Map(voices.map((v) => [v.voiceURI, v]));
   const recent: SpeechSynthesisVoice[] = [];
   for (const uri of recentURIs) {
@@ -63,35 +142,43 @@ export function groupVoices(
     }
   }
 
-  const device = take((v) => v.localService);
-  const network = take((v) => !v.localService);
+  const recommended = take((v) => isRecommendedVoice(v) && here(v));
+  const device = take(here);
+  const otherLang = take(() => true);
 
   return (
     [
       { id: "enhanced", voices: enhanced },
       { id: "recent", voices: recent },
+      { id: "recommended", voices: recommended },
       { id: "device", voices: device },
-      { id: "network", voices: network },
+      { id: "other-lang", voices: otherLang },
+      { id: "novelty", voices: novelty },
     ] as const
   )
     .filter((g) => g.voices.length > 0)
     .map((g) => ({ id: g.id, label: GROUP_LABELS[g.id], voices: g.voices }));
 }
 
-/** The voiceURI to select by default: first Enhanced, else the OS default, else first. */
+/**
+ * The voiceURI to select by default: the last one used if it is still here,
+ * else the best-sounding one we can identify, else the OS default.
+ */
 export function preferredVoiceURI(
   voices: SpeechSynthesisVoice[],
   recentURIs: readonly string[],
+  lang = "en",
 ): string {
   if (recentURIs.length > 0) {
     const stillHere = voices.find((v) => v.voiceURI === recentURIs[0]);
     if (stillHere) return stillHere.voiceURI;
   }
-  const enhanced = voices.find(isEnhancedVoice);
-  if (enhanced) return enhanced.voiceURI;
-  return (
-    voices.find((v) => v.default)?.voiceURI ?? voices[0]?.voiceURI ?? ""
+  const groups = groupVoices(voices, [], lang);
+  const best = groups.find(
+    (g) => g.id === "enhanced" || g.id === "recommended",
   );
+  if (best) return best.voices[0].voiceURI;
+  return voices.find((v) => v.default)?.voiceURI ?? voices[0]?.voiceURI ?? "";
 }
 
 const RECENT_KEY = "better-me:meditation:voices";

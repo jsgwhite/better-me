@@ -40,6 +40,11 @@ const DEFAULT_RATE = 0.95;
 const SAMPLE_LINE =
   "Rest your attention on the breath, wherever you feel it most clearly.";
 
+/** The language to prefer voices in. Client-only; "en" on the server. */
+function uiLang(): string {
+  return typeof navigator === "undefined" ? "en" : navigator.language || "en";
+}
+
 /** "about 7 minutes left" — whole minutes, rounded up. */
 function aboutMinutesLeft(sec: number): string {
   const m = Math.max(0, Math.ceil(sec / 60));
@@ -109,7 +114,9 @@ export function MeditationPlayer({
     const load = () => {
       const list = window.speechSynthesis.getVoices();
       setVoices(list);
-      setVoiceURI((cur) => cur || preferredVoiceURI(list, readRecentVoices()));
+      setVoiceURI(
+        (cur) => cur || preferredVoiceURI(list, readRecentVoices(), uiLang()),
+      );
     };
     load();
     window.speechSynthesis.addEventListener("voiceschanged", load);
@@ -123,7 +130,7 @@ export function MeditationPlayer({
     setRecentVoices((r) => rememberVoice(uri, r));
   }, []);
 
-  const voiceGroups = groupVoices(voices, recentVoices);
+  const voiceGroups = groupVoices(voices, recentVoices, uiLang());
 
   const speak = useCallback(
     (text: string) => {
@@ -171,6 +178,9 @@ export function MeditationPlayer({
     releaseWake();
   }, [releaseWake]);
 
+  // Pause when the tab is hidden. This listener depends on `phase`, so it
+  // re-subscribes on every phase change — which is exactly why teardown must
+  // NOT live here (see below).
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === "hidden" && phase === "running") {
@@ -178,11 +188,29 @@ export function MeditationPlayer({
       }
     };
     document.addEventListener("visibilitychange", onHide);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      teardown();
-    };
-  }, [phase, teardown]);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [phase]);
+
+  /*
+   * Teardown runs on UNMOUNT ONLY, and this separation is load-bearing.
+   *
+   * It used to share the effect above, whose deps include `phase`. React runs a
+   * cleanup before every re-run, so each phase change closed the AudioContext —
+   * and `begin()` ends by setting phase to "running". The sound bed was
+   * therefore destroyed a few milliseconds after Begin, mid fade-in, along with
+   * the opening bell and every later bell (`audioRef.current` was null by
+   * then). Speech kept working because it goes through `window.speechSynthesis`
+   * rather than the context, which is why the symptom read as "the voice works
+   * but there is no background noise".
+   *
+   * The ref keeps this effect's dep array empty while still calling the current
+   * implementation.
+   */
+  const teardownRef = useRef(teardown);
+  useEffect(() => {
+    teardownRef.current = teardown;
+  }, [teardown]);
+  useEffect(() => () => teardownRef.current(), []);
 
   // Side-effects of entering `paused`: silence the voice and the bed, drop the
   // wake lock. The AudioContext itself stays alive so the autoplay unlock holds.
@@ -390,6 +418,55 @@ export function MeditationPlayer({
                   />
                 </div>
                 <p className="text-xs italic text-neutral-400">“{SAMPLE_LINE}”</p>
+
+                {/*
+                  The bench needs to show its own working. Browsers disagree
+                  wildly here: Safari appends "(Enhanced)" to the downloadable
+                  high-quality voices, Chrome reports the same voice as a bare
+                  name, and a Mac can expose ~190 voices of which a handful are
+                  in your language. Without this panel "I can't find the good
+                  voices" is unanswerable.
+                */}
+                <details className="text-xs text-neutral-400">
+                  <summary className="cursor-pointer hover:text-neutral-200">
+                    What this browser reports · {voices.length} voice
+                    {voices.length === 1 ? "" : "s"}
+                    {voiceGroups.length > 0 &&
+                      ` in ${voiceGroups.length} group${voiceGroups.length === 1 ? "" : "s"}`}
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    {!voiceGroups.some((g) => g.id === "enhanced") && (
+                      <p className="leading-relaxed">
+                        No voice here is labelled “Enhanced” or “Premium”. That
+                        usually means the browser reports plain names rather
+                        than that the good voices are missing — Safari adds the
+                        label, Chrome does not. Download them under System
+                        Settings → Accessibility → Spoken Content → System
+                        Voice → Manage Voices, then quit and reopen the browser
+                        (a reload is not enough — the voice list is cached for
+                        the life of the process). Meanwhile the{" "}
+                        <span className="text-neutral-300">Recommended</span>{" "}
+                        group is our own pick of the natural-sounding ones.
+                      </p>
+                    )}
+                    <ul className="max-h-40 space-y-0.5 overflow-y-auto">
+                      {voiceGroups.map((g) => (
+                        <li key={g.id}>
+                          <span className="text-neutral-300">{g.label}</span> ·{" "}
+                          {g.voices.length}
+                          <span className="text-neutral-400">
+                            {" "}
+                            — {g.voices
+                              .slice(0, 6)
+                              .map((v) => v.name)
+                              .join(", ")}
+                            {g.voices.length > 6 && ", …"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </details>
                 <label className="flex items-center gap-3 text-sm text-neutral-400">
                   Pace
                   <input
