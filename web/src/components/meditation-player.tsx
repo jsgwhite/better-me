@@ -24,6 +24,7 @@ import {
   readRecentVoices,
   rememberVoice,
 } from "@/lib/meditation-voices";
+import { SpeakButton } from "@/components/speak-button";
 
 type RunPhase = "setup" | "running" | "paused" | "done";
 
@@ -378,16 +379,15 @@ export function MeditationPlayer({
                       </optgroup>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pickVoice(voiceURI);
-                      speak(SAMPLE_LINE);
-                    }}
+                  <SpeakButton
+                    text={SAMPLE_LINE}
+                    label="Hear a sample"
+                    voiceURI={voiceURI}
+                    rate={rate}
+                    volume={voiceVol}
+                    onStart={() => pickVoice(voiceURI)}
                     className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
-                  >
-                    Hear a sample
-                  </button>
+                  />
                 </div>
                 <p className="text-xs italic text-neutral-400">“{SAMPLE_LINE}”</p>
                 <label className="flex items-center gap-3 text-sm text-neutral-400">

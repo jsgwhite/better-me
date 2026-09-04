@@ -32,6 +32,7 @@ import { journalSegmentsFromTranscript } from "@/lib/voice-journal";
 import { getAutoSpeak, setAutoSpeak } from "@/lib/settings";
 import { SessionOpening } from "@/components/session-opening";
 import { SessionStrip } from "@/components/session-strip";
+import { SpeakButton } from "@/components/speak-button";
 import {
   SummaryReadyMarker,
   type SummaryJobStatus,
@@ -422,14 +423,14 @@ export function SessionTurnLoop({
               <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
                 {t.text}
               </p>
-              {t.speaker === "tool" && typeof window !== "undefined" && (
-                <button
-                  type="button"
-                  onClick={() => speak(t.text)}
-                  className="mt-2 text-xs text-amber-500 hover:text-amber-400"
-                >
-                  Speak this
-                </button>
+              {t.speaker === "tool" && (
+                <div className="mt-2">
+                  <SpeakButton
+                    text={t.text}
+                    label="Speak this"
+                    className="text-xs text-amber-500 hover:text-amber-400"
+                  />
+                </div>
               )}
             </li>
           ))}

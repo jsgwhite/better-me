@@ -9,7 +9,8 @@
  */
 import { QuickLog } from "@/components/quick-log";
 import { entries, goals, metrics, tasks, TODAY } from "@/lib/fixtures";
-import { coverage, type Goal, type Metric } from "@/lib/measurements";
+import { coverage, type Goal } from "@/lib/measurements";
+import { Sparkline } from "@/components/sparkline";
 
 export default function GoalsPage() {
   return (
@@ -69,7 +70,7 @@ function GoalCard({ goal }: { goal: Goal }) {
           )}
         </div>
 
-        {metric && <Sparkline metric={metric} />}
+        {metric && <Sparkline metric={metric} entries={entries} />}
       </div>
 
       {mine.length > 0 && (
@@ -104,70 +105,5 @@ function GoalCard({ goal }: { goal: Goal }) {
         </>
       )}
     </li>
-  );
-}
-
-/** Inline SVG, rendered on the server — no charting library, no client JS. */
-function Sparkline({ metric }: { metric: Metric }) {
-  const pts = entries
-    .filter((e) => e.metricId === metric.id && e.state === "logged" && e.value !== undefined)
-    .sort((a, b) => a.observedOn.localeCompare(b.observedOn))
-    .slice(-30);
-
-  if (pts.length < 2) return null;
-
-  const w = 132;
-  const h = 34;
-  const vals = pts.map((p) => p.value!);
-  const refs = [metric.target, metric.bandLow, metric.bandHigh].filter(
-    (n): n is number => n !== undefined,
-  );
-  const lo = Math.min(...vals, ...refs);
-  const hi = Math.max(...vals, ...refs);
-  const span = hi - lo || 1;
-  const x = (i: number) => (i / (pts.length - 1)) * w;
-  const y = (v: number) => h - ((v - lo) / span) * h;
-
-  const d = pts
-    .map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value!).toFixed(1)}`)
-    .join(" ");
-
-  return (
-    <svg
-      width={w}
-      height={h}
-      className="shrink-0 overflow-visible"
-      role="img"
-      aria-label={`${metric.name}, last ${pts.length} logged days`}
-    >
-      {/* shaded band for band goals — the target region, not a pass/fail line */}
-      {metric.bandLow !== undefined && metric.bandHigh !== undefined && (
-        <rect
-          x={0}
-          width={w}
-          y={y(metric.bandHigh)}
-          height={Math.max(1, y(metric.bandLow) - y(metric.bandHigh))}
-          className="fill-emerald-900/25"
-        />
-      )}
-      {metric.target !== undefined && (
-        <line
-          x1={0}
-          x2={w}
-          y1={y(metric.target)}
-          y2={y(metric.target)}
-          stroke="currentColor"
-          className="text-neutral-700"
-          strokeDasharray="2 3"
-        />
-      )}
-      <path
-        d={d}
-        fill="none"
-        stroke="currentColor"
-        className="text-amber-600"
-        strokeWidth={1.5}
-      />
-    </svg>
   );
 }
