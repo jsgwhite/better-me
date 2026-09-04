@@ -45,8 +45,12 @@ export function SessionOpening({
   const showBridge = !isFirstSession && bridge && !bridgeDismissed;
   const openers = openersForType(setup.type, 3);
 
+  // Merge raw form values verbatim while editing — running every keystroke
+  // through `makeSetup` trims the goal, which silently eats a space the moment
+  // you type one (you can never get a word gap in). Normalisation happens once,
+  // at `onStart`, which is the commit boundary.
   const change = (patch: Partial<Setup>) =>
-    setSetup((s) => makeSetup({ ...s, ...patch }));
+    setSetup((s) => ({ ...s, ...patch }));
 
   return (
     <div className="space-y-6">
@@ -111,7 +115,7 @@ export function SessionOpening({
             <li key={opener}>
               <button
                 type="button"
-                onClick={() => onStart(opener, setup)}
+                onClick={() => onStart(opener, makeSetup(setup))}
                 className="w-full rounded border border-neutral-700 px-3 py-2 text-left text-sm text-neutral-200 hover:border-amber-600 hover:bg-neutral-900/60"
               >
                 {opener}
@@ -123,7 +127,7 @@ export function SessionOpening({
 
       <button
         type="button"
-        onClick={() => onStart(null, setup)}
+        onClick={() => onStart(null, makeSetup(setup))}
         className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
       >
         Just start talking

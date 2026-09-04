@@ -119,6 +119,16 @@ describe("advance", () => {
     expect(s.nudgeDismissed).toBe(true); // still dismissed — not re-armed
   });
 
+  it("UPDATE_SETUP keeps the goal verbatim — no trim-on-keystroke (space bug)", () => {
+    let s = advance(newLiveSession("s2"), { type: "OPEN" });
+    // simulate the strip's goal field: each keystroke sends the whole value
+    s = advance(s, { type: "UPDATE_SETUP", patch: { goal: "leave work" } });
+    s = advance(s, { type: "UPDATE_SETUP", patch: { goal: "leave work " } });
+    expect(s.setup.goal).toBe("leave work "); // trailing space survives
+    s = advance(s, { type: "UPDATE_SETUP", patch: { goal: "leave work on time" } });
+    expect(s.setup.goal).toBe("leave work on time");
+  });
+
   it("ADD_CLOSING_NOTE stores the trimmed answer, empty → null", () => {
     let s = advance(start(), { type: "REQUEST_WRAP" });
     s = advance(s, { type: "ADD_CLOSING_NOTE", text: "  a bit better  " });

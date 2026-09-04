@@ -74,7 +74,21 @@ test("FL5 skipping every step reaches a recap that scores nothing", async ({
   );
 });
 
-test("FL6 nothing from the flow is written to browser storage", async ({
+test("FL6 the talk-step goal field accepts spaces while typing", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: /Skip to the talk/i }).click();
+
+  const goal = page.locator("#session-goal");
+  await expect(goal).toBeVisible();
+  // pressSequentially fires real keydown/input per character — `fill` would
+  // set the value wholesale and miss a trim-on-keystroke bug.
+  await goal.pressSequentially("leave work on time");
+  await expect(goal).toHaveValue("leave work on time");
+});
+
+test("FL7 nothing from the flow is written to browser storage", async ({
   page,
 }) => {
   await page.goto(ROUTE);
@@ -92,7 +106,7 @@ test("FL6 nothing from the flow is written to browser storage", async ({
   }
 });
 
-test("FL7 no critical or serious accessibility violations", async ({ page }) => {
+test("FL8 no critical or serious accessibility violations", async ({ page }) => {
   await page.goto(ROUTE);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])

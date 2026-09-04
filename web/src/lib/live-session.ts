@@ -150,7 +150,12 @@ export function advance(state: LiveSession, event: LiveEvent): LiveSession {
     case "UPDATE_SETUP": {
       // Allowed any time before close; never re-arms a dismissed offer.
       if (state.phase === "closed") return state;
-      return { ...state, setup: makeSetup({ ...state.setup, ...event.patch }) };
+      // Merge verbatim. `makeSetup` here would trim the goal on every
+      // keystroke, which eats a space the instant it's typed (the strip's
+      // goal field then can't hold a word gap). `goal` is "verbatim, never
+      // rewritten" by its own contract; it's normalised at OPEN and read
+      // with `?? null` everywhere.
+      return { ...state, setup: { ...state.setup, ...event.patch } };
     }
 
     case "ADD_CLOSING_NOTE": {
