@@ -83,3 +83,6 @@ loops/state/
 
 # Pause flag (runtime state)
 .pause
+
+# local SQLite store (created on first run, seeded from fixtures)
+.data/

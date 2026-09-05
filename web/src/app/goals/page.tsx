@@ -8,11 +8,20 @@
  * src/lib/nav.ts; there is no router table to update.
  */
 import { QuickLog } from "@/components/quick-log";
-import { entries, goals, metrics, tasks, TODAY } from "@/lib/fixtures";
-import { coverage, type Goal } from "@/lib/measurements";
+import { TODAY } from "@/lib/fixtures";
+import { getStore } from "@/lib/store";
+import {
+  coverage,
+  type Entry,
+  type Goal,
+  type Metric,
+  type Task,
+} from "@/lib/measurements";
 import { Sparkline } from "@/components/sparkline";
 
-export default function GoalsPage() {
+export default async function GoalsPage() {
+  const { entries, goals, metrics, tasks } = await getStore().read();
+
   return (
     <div className="mx-auto max-w-4xl p-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
@@ -32,14 +41,30 @@ export default function GoalsPage() {
       </h2>
       <ul className="space-y-3">
         {goals.map((g) => (
-          <GoalCard key={g.id} goal={g} />
+          <GoalCard
+            key={g.id}
+            goal={g}
+            metrics={metrics}
+            entries={entries}
+            tasks={tasks}
+          />
         ))}
       </ul>
     </div>
   );
 }
 
-function GoalCard({ goal }: { goal: Goal }) {
+function GoalCard({
+  goal,
+  metrics,
+  entries,
+  tasks,
+}: {
+  goal: Goal;
+  metrics: Metric[];
+  entries: Entry[];
+  tasks: Task[];
+}) {
   const metric = metrics.find((m) => m.id === goal.metricId);
   const mine = tasks.filter((t) => t.goalId === goal.id);
   const done = mine.filter((t) => t.doneOn).length;

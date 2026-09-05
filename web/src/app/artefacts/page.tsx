@@ -12,9 +12,8 @@
  * The page says so rather than showing a disabled "New" button.
  */
 import Link from "next/link";
-import { sessions, artefacts } from "@/lib/cbt-fixtures";
-import { transcripts } from "@/lib/transcript-fixtures";
-import { entries, metrics, TODAY } from "@/lib/fixtures";
+import { getStore } from "@/lib/store";
+import { TODAY } from "@/lib/fixtures";
 import {
   buildTimeline,
   defaultMonth,
@@ -32,6 +31,8 @@ import {
 import { ChalkCalendar } from "@/components/chalk-calendar";
 import { ArtefactCard } from "@/components/artefact-card";
 import type { CbtArtefact } from "@/lib/cbt";
+import type { Entry, Metric } from "@/lib/measurements";
+import type { SessionLike } from "@/lib/timeline";
 
 export default async function ArtefactsPage({
   searchParams,
@@ -40,6 +41,12 @@ export default async function ArtefactsPage({
 }) {
   const sp = await searchParams;
   const view = sp.view === "list" ? "list" : "calendar";
+
+  // Read through the repository rather than importing fixtures directly. On a
+  // machine with a writable disk this is the SQLite file; on a read-only host
+  // it falls back to the fixtures with the same shape (lib/store).
+  const { sessions, artefacts, transcripts, entries, metrics } =
+    await getStore().read();
 
   const timeline = buildTimeline({ sessions, artefacts, transcripts, entries });
   const month =
@@ -70,9 +77,14 @@ export default async function ArtefactsPage({
           Nothing captured yet. Artefacts appear here as sessions produce them.
         </p>
       ) : view === "calendar" ? (
-        <CalendarView timeline={timeline} month={month} />
+        <CalendarView
+          timeline={timeline}
+          month={month}
+          metrics={metrics}
+          entries={entries}
+        />
       ) : (
-        <ListView kind={sp.kind} />
+        <ListView kind={sp.kind} artefacts={artefacts} sessions={sessions} />
       )}
     </div>
   );
@@ -105,9 +117,13 @@ function ViewLink({
 function CalendarView({
   timeline,
   month,
+  metrics,
+  entries,
 }: {
   timeline: ReturnType<typeof buildTimeline>;
   month: string;
+  metrics: Metric[];
+  entries: Entry[];
 }) {
   const weeks = monthGrid(month);
   const byDay = eventsByDay(timeline);
@@ -197,7 +213,15 @@ function describeEvent(e: TimelineEvent): string {
   }
 }
 
-function ListView({ kind }: { kind?: string }) {
+function ListView({
+  kind,
+  artefacts,
+  sessions,
+}: {
+  kind?: string;
+  artefacts: CbtArtefact[];
+  sessions: SessionLike[];
+}) {
   const valid = ARTEFACT_KINDS.includes(kind as CbtArtefact["kind"])
     ? (kind as CbtArtefact["kind"])
     : null;

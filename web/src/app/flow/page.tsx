@@ -10,8 +10,8 @@
  * happened.
  */
 import { FlowRunner } from "@/components/flow-runner";
-import { metrics, entries, goals, TODAY } from "@/lib/fixtures";
-import { sessions } from "@/lib/cbt-fixtures";
+import { TODAY } from "@/lib/fixtures";
+import { getStore } from "@/lib/store";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
 import { bridgeFromHistory } from "@/lib/session-openers";
@@ -23,6 +23,7 @@ export default async function FlowPage({
   searchParams: Promise<{ fast?: string }>;
 }) {
   const { fast } = await searchParams;
+  const { metrics, entries, goals, sessions } = await getStore().read();
 
   const ordinalOf = (id: string) =>
     sessions.find((s) => s.id === id)?.ordinal ?? 0;
