@@ -38,7 +38,12 @@ test("FL3 the meditation step can be skipped straight to the talk", async ({
 }) => {
   await page.goto(ROUTE);
   await page.getByRole("button", { name: /Next: sit/i }).click();
-  await page.getByRole("button", { name: /Skip the meditation/i }).click();
+  // Step 2 is code-split (next/dynamic, ssr:false), so its controls appear
+  // only once that chunk lands. Wait for it explicitly rather than leaning on
+  // click()'s auto-wait, which flaked under a full-suite run.
+  const skip = page.getByRole("button", { name: /Skip the meditation/i });
+  await expect(skip).toBeVisible({ timeout: 15000 });
+  await skip.click();
   // step 3 reuses the live-session opening
   await expect(
     page.getByRole("button", { name: "Just start talking" }),

@@ -110,7 +110,7 @@ export default async function Home() {
       <p className="text-sm text-neutral-400">
         Or go straight to{" "}
         <Link href="/goals" className="text-neutral-200 underline hover:text-neutral-100">
-          Goals &amp; tasks
+          Goals &amp; habits
         </Link>{" "}
         ·{" "}
         <Link href="/meditate" className="text-neutral-200 underline hover:text-neutral-100">

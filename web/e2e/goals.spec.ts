@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { writeFileSync, mkdirSync } from "node:fs";
 
 /**
- * The gate harness for the Goals & tasks screen.
+ * The gate harness for the Goals & habits screen.
  *
  * Every test here is a GATE from docs/LOOP-GOALS-UI.md — a machine-checkable
  * claim, not a vibe. The numeric ones write their measured value to
@@ -26,7 +26,7 @@ test("G1 route renders", async ({ page }) => {
   const res = await page.goto("/goals");
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Goals & tasks",
+    "Goals & habits",
   );
   measured.G1 = true;
 });
@@ -43,13 +43,13 @@ test("G2 nav wiring and active state", async ({ page }) => {
 
   await page
     .getByRole("navigation")
-    .getByRole("link", { name: "Goals & tasks" })
+    .getByRole("link", { name: "Goals & habits" })
     .click();
   await expect(page).toHaveURL(/\/goals$/);
 
   // The clicked item became current, and Home gave it up. Both halves matter:
   // an always-on highlight would pass a weaker assertion.
-  await expect(page.getByRole("link", { name: "Goals & tasks" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Goals & habits" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -284,4 +284,83 @@ test("G10 a logged value is written to the store and survives a reload", async (
   // and nothing claimed it failed to save
   await expect(page.getByText(/it is not being kept/)).toHaveCount(0);
   measured.G10_persists = true;
+});
+
+// ── PIEM areas (design/goals — Main) ────────────────────────────────────────
+
+test("P1 the four areas render, and an empty one shows no face", async ({
+  page,
+}) => {
+  await page.goto("/goals");
+  for (const name of ["Physical", "Intellectual", "Emotional", "Meaning"]) {
+    await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  }
+
+  // Meaning has a goal but nothing measuring it. A neutral face would claim we
+  // looked and found nothing much; the truth is we cannot look.
+  const meaning = page.getByRole("link", { name: /Meaning/ });
+  await expect(meaning).toContainText("nothing measured");
+  await expect(meaning).toContainText("No face here");
+  await expect(meaning.getByRole("img", { name: /going the way you wanted|mixed/ }))
+    .toHaveCount(0);
+
+  // an area that CAN be read does show one
+  await expect(
+    page.getByRole("link", { name: /Physical/ }).getByRole("img"),
+  ).not.toHaveCount(0);
+  measured.P1 = true;
+});
+
+test("P2 selecting an area is a shareable URL and opens its detail", async ({
+  page,
+}) => {
+  await page.goto("/goals");
+  await page.getByRole("link", { name: /Physical/ }).click();
+  await expect(page).toHaveURL(/areas=physical/);
+
+  await expect(
+    page.getByRole("link", { name: /Physical/ }).first(),
+  ).toHaveAttribute("aria-current", "true");
+
+  // the detail lists its measures with a reading beside each
+  await expect(page.getByText(/of \d+ logged days met it/).first()).toBeVisible();
+
+  // selecting a second area adds to the selection rather than replacing it
+  await page.getByRole("link", { name: /Emotional/ }).first().click();
+  await expect(page).toHaveURL(/areas=physical,emotional|areas=emotional,physical/);
+  await expect(page.getByText("2 of 4 areas selected")).toBeVisible();
+  measured.P2 = true;
+});
+
+test("P3 a measure with no target is read by direction and says so", async ({
+  page,
+}) => {
+  // Mood has evaluation "none" — there is no target to meet, so the screen
+  // must not imply one was.
+  await page.goto("/goals?areas=emotional");
+  const detail = page.locator("section", { hasText: "Emotional" }).first();
+  await expect(detail.getByText("no target").first()).toBeVisible();
+  await expect(detail.getByText(/there is no target/).first()).toBeVisible();
+  measured.P3 = true;
+});
+
+test("P4 nothing on the screen blends the areas into one number", async ({
+  page,
+}) => {
+  await page.goto("/goals?areas=physical,intellectual,emotional,meaning");
+  const body = (await page.locator("main").innerText()).toLowerCase();
+  for (const banned of ["piem score", "overall score", "total score", "out of 100", "%"]) {
+    expect(body, `goals screen shows "${banned}"`).not.toContain(banned);
+  }
+  measured.P4 = true;
+});
+
+test("P5 a goal in two areas shows both", async ({ page }) => {
+  await page.goto("/goals");
+  // "Less doomscrolling" is Intellectual AND Emotional
+  const card = page.locator("li", { hasText: "Less doomscrolling" }).first();
+  const icons = card.getByRole("img");
+  expect(await icons.count(), "a two-area goal should carry two icons")
+    .toBeGreaterThanOrEqual(2);
+  measured.P5 = true;
 });
