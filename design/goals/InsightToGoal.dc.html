@@ -1,0 +1,81 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    .tag { border: 1px solid oklch(37.1% 0 0); border-radius: 3px; padding: 1px 6px; font-size: 10px; color: oklch(70.8% 0 0); }
+    .mark { border-radius: 4px; border: 1px solid oklch(37.1% 0 0); width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: oklch(70.8% 0 0); font-size: 12px; }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 820px;">
+  <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span class="eyebrow">After the session</span></div>
+  <h1 style="margin: 0 0 6px; font-size: 23px; font-weight: 600; letter-spacing: -0.02em;">Anything worth keeping an eye on?</h1>
+  <p style="margin: 0 0 22px; max-width: 70ch; font-size: 13px; color: oklch(70.8% 0 0);">This is the question that fills the Meaning column. Nothing here is required — skipping it is a normal way to end a session.</p>
+
+  <div class="card" style="padding: 16px; margin-bottom: 14px; border-color: oklch(45% 0 0);">
+    <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px;">
+      <span class="tag" style="display: inline-flex; align-items: center; gap: 4px; border-color: oklch(50% 0.1 95); color: oklch(85% 0.16 95);"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="oklch(85% 0.16 95)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l1.9 5.4 5.4 1.9-5.4 1.9L12 17.8l-1.9-5.4L4.7 10.5l5.4-1.9z"/></svg> FROM THIS SESSION</span>
+      <span class="num" style="font-size: 10px; color: oklch(70.8% 0 0);">said twice</span>
+    </div>
+    <p style="margin: 0 0 4px; font-size: 15px; color: oklch(97% 0 0);">“The evenings are the bit I keep losing.”</p>
+    <p style="margin: 0 0 14px; font-size: 12px; color: oklch(70.8% 0 0);">You came back to this in session 3 as well. Worth turning into something you can watch, or worth leaving alone?</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      <span class="btnp" style="padding: 6px 14px;">Track something for this</span>
+      <span class="chip">Keep it as a note</span>
+      <span class="chip">Not important</span>
+    </div>
+  </div>
+
+  <div class="card" style="padding: 16px; margin-bottom: 22px;">
+    <div style="font-size: 13px; color: oklch(92.2% 0 0); margin-bottom: 10px;">Turning it into something trackable</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; margin-bottom: 12px;">
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Call it</div><div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 7px 12px; font-size: 13px; width: 230px; color: oklch(97% 0 0);">Evening felt like my own</div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Record it as</div><div style="display: flex; gap: 6px;"><span class="chip chipOn">Yes / no</span><span class="chip">0–10</span><span class="chip">A number</span></div></div>
+    </div>
+    <div style="margin-bottom: 6px;"><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 6px;">Which areas</div>
+      <div style="display: flex; gap: 8px;">
+        <span class="chip" style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg> Physical</span>
+        <span class="chip chipOn" style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg> Emotional</span>
+        <span class="chip chipOn" style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg> Meaning</span>
+      </div>
+    </div>
+    <p style="margin: 12px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">Added to your evening check-in as one more yes/no. In a few weeks the analysis can say whether it moves with anything else — or whether it does not.</p>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Also from this session</div>
+  <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px;">
+    <div class="card" style="padding: 12px 14px; display: flex; align-items: center; gap: 12px;">
+      <span style="font-size: 13px; color: oklch(92.2% 0 0); flex: 1;">“I only notice the clock when I already feel behind.”</span>
+      <span class="chip" style="padding: 3px 9px; font-size: 12px;">Track</span>
+      <span class="chip" style="padding: 3px 9px; font-size: 12px;">Note</span>
+    </div>
+    <div class="card" style="padding: 12px 14px; display: flex; align-items: center; gap: 12px; opacity: .5;">
+      <span style="font-size: 13px; color: oklch(92.2% 0 0); flex: 1;">“Sundays are heavier than the rest of the week.”</span>
+      <span class="tag">kept as a note</span>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 10px; align-items: center;">
+    <span class="btnp">Done</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0);">The same question appears after a sit, if anything came up while you were sitting.</span>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

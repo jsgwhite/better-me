@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 5px 11px; font-size: 13px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Goals &amp; habits</h1>
+  <p style="margin: 0 0 22px; font-size: 14px; color: oklch(70.8% 0 0);">Nothing tracked yet.</p>
+
+  <div class="card" style="padding: 20px; margin-bottom: 14px;">
+    <div class="eyebrow" style="margin-bottom: 10px;">One way to think about it</div>
+    <p style="margin: 0 0 12px; font-size: 14px; color: oklch(92.2% 0 0);">Most habits and goals people track fall into one of four areas. It is not a rule, just a pattern that shows up often enough to be useful:</p>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin-bottom: 16px;">
+      <div style="display: flex; gap: 12px; align-items: flex-start;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg><div><div style="font-size: 13px; font-weight: 500; color: oklch(97% 0 0);">Physical</div><div style="font-size: 12px; color: oklch(70.8% 0 0);">Strong, rested, comfortable in your skin.</div></div></div>
+      <div style="display: flex; gap: 12px; align-items: flex-start;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><div><div style="font-size: 13px; font-weight: 500; color: oklch(97% 0 0);">Intellectual</div><div style="font-size: 12px; color: oklch(70.8% 0 0);">Days your mind felt sharp.</div></div></div>
+      <div style="display: flex; gap: 12px; align-items: flex-start;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg><div><div style="font-size: 13px; font-weight: 500; color: oklch(97% 0 0);">Emotional</div><div style="font-size: 12px; color: oklch(70.8% 0 0);">Mood, and how settled the day felt.</div></div></div>
+      <div style="display: flex; gap: 12px; align-items: flex-start;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><div><div style="font-size: 13px; font-weight: 500; color: oklch(97% 0 0);">Meaning</div><div style="font-size: 12px; color: oklch(70.8% 0 0);">Days that mattered to you.</div></div></div>
+    </div>
+    <p style="margin: 0 0 14px; font-size: 13px; color: oklch(70.8% 0 0);">You do not have to use these. Many people find it easier to start with whatever they actually want to change, and then notice how those things group themselves — which is often more honest than picking categories first.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+      <span class="chip chipOn">Use these four</span>
+      <span class="chip">Name my own</span>
+      <span class="chip">No categories</span>
+      <span style="font-size: 12px; color: oklch(70.8% 0 0); margin-left: 4px;">Changeable later; nothing is lost either way.</span>
+    </div>
+  </div>
+
+  <div class="card" style="padding: 20px; margin-bottom: 26px; border-color: oklch(37.1% 0 0);">
+    <div class="eyebrow" style="margin-bottom: 8px;">Start with something real</div>
+    <p style="margin: 0 0 6px; font-size: 15px; color: oklch(97% 0 0);">Is there an issue, goal or habit that comes to mind straight away — something you really want to improve?</p>
+    <p style="margin: 0 0 16px; font-size: 13px; color: oklch(70.8% 0 0);">Write it in your own words. It does not need a measure, a category or a plan yet.</p>
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <span class="btnp">+ Add the first one</span>
+      <span style="font-size: 12px; color: oklch(70.8% 0 0);">or skip — the four areas stay here either way</span>
+    </div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Two habits worth considering</div>
+  <p style="margin: 0 0 12px; max-width: 70ch; font-size: 13px; color: oklch(70.8% 0 0);">Both are built into this app, and both are the kind of thing whose effect you could actually watch in your own numbers.</p>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+    <div class="card" style="padding: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span style="font-size: 14px; font-weight: 500;">A regular talking session</span></div>
+      <p style="margin: 0 0 12px; font-size: 12px; color: oklch(70.8% 0 0);">You talk, it asks one thing back. This is where the Meaning column tends to fill up — most of what lands there comes out of saying things aloud rather than from a number you logged.</p>
+      <span class="btn">Set up sessions</span>
+    </div>
+    <div class="card" style="padding: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg><span style="font-size: 14px; font-weight: 500;">Sitting for ten minutes</span></div>
+      <p style="margin: 0 0 12px; font-size: 12px; color: oklch(70.8% 0 0);">Already built. Logged as a yes/no, so if it makes a difference to sleep or mood you will see it in the analysis rather than having to take anyone's word for it.</p>
+      <span class="btn">Set up meditation</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

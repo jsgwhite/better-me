@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    .tag { border: 1px solid oklch(37.1% 0 0); border-radius: 3px; padding: 1px 6px; font-size: 10px; color: oklch(70.8% 0 0); }
+    .mark { border-radius: 4px; border: 1px solid oklch(37.1% 0 0); width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: oklch(70.8% 0 0); font-size: 12px; }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 4px;">
+    <h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Analysis</h1>
+    <div style="display: flex; gap: 8px;">
+      <span class="chip">Calendar</span><span class="chip">List</span><span class="chip chipOn">By area</span>
+    </div>
+  </div>
+  <p style="margin: 0 0 24px; max-width: 70ch; font-size: 14px; line-height: 1.5; color: oklch(92.2% 0 0);">Sleep is holding and most things are flat. Deep work has not moved at all: 3.5 hours in both halves. Mood is slightly down. Computed over 29 logged days.</p>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Each area over 29 days</div>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 28px;">
+    <div class="card" style="padding: 13px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 150)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 150)" stroke="none"/><path d="M8 14.5q4 3.5 8 0"/></svg></div>
+      <div style="font-size: 12px; color: oklch(92.2% 0 0);">Physical</div>
+      <svg viewBox="0 0 180 34" style="width: 100%; height: 34px; margin: 4px 0 2px;" role="img" aria-label="Physical, 29 days, gently rising"><polyline fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.8" points="4,22 20,16 36,26 52,10 68,18 84,28 100,14 116,8 132,22 148,12 164,20 176,15"/></svg>
+      <div class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">n = 29</div>
+    </div>
+    <div class="card" style="padding: 13px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 240)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 240)" stroke="none"/><path d="M8 15.8q4-3.5 8 0"/></svg></div>
+      <div style="font-size: 12px; color: oklch(92.2% 0 0);">Intellectual</div>
+      <svg viewBox="0 0 180 34" style="width: 100%; height: 34px; margin: 4px 0 2px;" role="img" aria-label="Intellectual, 24 days, flat"><polyline fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.8" points="4,18 20,17 36,19 52,16 68,18 84,20 100,17 116,18 132,19 148,16 164,18 176,18"/></svg>
+      <div class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">n = 24</div>
+    </div>
+    <div class="card" style="padding: 13px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 30)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 30)" stroke="none"/><path d="M8.5 14.8h7"/></svg></div>
+      <div style="font-size: 12px; color: oklch(92.2% 0 0);">Emotional</div>
+      <svg viewBox="0 0 180 34" style="width: 100%; height: 34px; margin: 4px 0 2px;" role="img" aria-label="Emotional, 29 days, slipping slightly"><polyline fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.8" points="4,12 20,18 36,10 52,20 68,15 84,24 100,17 116,22 132,14 148,23 164,19 176,21"/></svg>
+      <div class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">n = 29</div>
+    </div>
+    <div class="card" style="padding: 13px; border-style: dashed;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;"><span style="opacity: .55;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span><span class="mark" style="border-style: dashed; width: 21px; height: 19px;">—</span></div>
+      <div style="font-size: 12px; color: oklch(92.2% 0 0);">Meaning</div>
+      <div style="height: 34px; display: flex; align-items: center; font-size: 11px; color: oklch(70.8% 0 0);">nothing measured</div>
+      <div class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">n = 0</div>
+    </div>
+  </div>
+
+  <!-- the insight stack -->
+  <div style="display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px;">
+    <span class="eyebrow">What moves together</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0);">newest first</span>
+    <span class="chip" style="margin-left: auto; padding: 2px 8px;">Hide the ones I marked</span>
+  </div>
+  <p style="margin: 0 0 12px; font-size: 12px; color: oklch(70.8% 0 0);">Mark one and it settles back, so what is left bright is what is new since you last looked. Marking is only for you — nothing is retrained and nothing is hidden without you asking.</p>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px;">
+
+    <!-- NEW, unmarked -->
+    <div class="card" style="padding: 15px 16px; border-color: oklch(45% 0 0);">
+      <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px;">
+        <span class="tag" style="border-color: oklch(66.6% 0.179 58.318); color: oklch(92.4% 0.12 95.746);">NEW</span>
+        <span class="tag">TOGETHER</span><span class="num" style="font-size: 10px; color: oklch(70.8% 0 0);">n = 24</span>
+      </div>
+      <p style="margin: 0 0 4px; font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Deep work is higher on days sleep landed inside the band.</p>
+      <p style="margin: 0 0 12px; font-size: 12px; color: oklch(70.8% 0 0);">4.0 h across 17 in-band days, against 2.9 h across 7 others. A difference, not a cause. <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg> and <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg> — the only cross-area pair with enough days on both sides.</p>
+      <div style="display: flex; gap: 8px;">
+        <span class="chip" style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V10l5-7 1 1v5h6l-2 12z"/></svg> Useful</span>
+        <span class="chip" style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3v11l-5 7-1-1v-5H5l2-12z"/></svg> Not useful</span>
+      </div>
+    </div>
+
+    <!-- NEW, unmarked -->
+    <div class="card" style="padding: 15px 16px; border-color: oklch(45% 0 0);">
+      <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px;">
+        <span class="tag" style="border-color: oklch(66.6% 0.179 58.318); color: oklch(92.4% 0.12 95.746);">NEW</span>
+        <span class="tag">GAP IN THE DATA</span>
+      </div>
+      <p style="margin: 0 0 4px; font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">No pair involving Meaning can be computed.</p>
+      <p style="margin: 0 0 12px; font-size: 12px; color: oklch(70.8% 0 0);">Three of six possible area pairs are missing entirely. Anything said about how the four areas relate is really about three of them.</p>
+      <div style="display: flex; gap: 8px;">
+        <span class="chip" style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V10l5-7 1 1v5h6l-2 12z"/></svg> Useful</span>
+        <span class="chip" style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3v11l-5 7-1-1v-5H5l2-12z"/></svg> Not useful</span>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 0;">
+      <span style="height: 1px; flex: 1; background: oklch(26.9% 0 0);"></span>
+      <span style="font-size: 11px; color: oklch(55.6% 0 0);">seen before</span>
+      <span style="height: 1px; flex: 1; background: oklch(26.9% 0 0);"></span>
+    </div>
+
+    <!-- marked useful: settles back -->
+    <div class="card" style="padding: 15px 16px; opacity: .55;">
+      <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px;">
+        <span class="tag" style="display: inline-flex; align-items: center; gap: 4px; color: oklch(70% 0.15 150); border-color: oklch(45% 0.08 150);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V10l5-7 1 1v5h6l-2 12z"/></svg> MARKED USEFUL</span>
+        <span class="tag">TOGETHER</span><span class="num" style="font-size: 10px; color: oklch(70.8% 0 0);">n = 29</span>
+      </div>
+      <p style="margin: 0 0 4px; font-size: 14px; font-weight: 500; color: oklch(92.2% 0 0);">Sleep runs about ten minutes longer on days you logged the gym.</p>
+      <p style="margin: 0; font-size: 12px; color: oklch(70.8% 0 0);">7.61 h across 18 such days, against 7.45 h across 11 others. A coincidence until it survives another month.</p>
+    </div>
+
+    <!-- marked not useful: settles further -->
+    <div class="card" style="padding: 15px 16px; opacity: .32;">
+      <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px;">
+        <span class="tag" style="display: inline-flex; align-items: center; gap: 4px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3v11l-5 7-1-1v-5H5l2-12z"/></svg> RUBBISHED</span>
+        <span class="tag">TOGETHER</span><span class="num" style="font-size: 10px; color: oklch(70.8% 0 0);">n = 29</span>
+      </div>
+      <p style="margin: 0 0 4px; font-size: 14px; font-weight: 500; color: oklch(92.2% 0 0);">Coffee is higher on days you logged Meditated.</p>
+      <p style="margin: 0; font-size: 12px; color: oklch(70.8% 0 0);">You marked this as not worth knowing. It stays visible but out of the way, and stops being counted as new.</p>
+    </div>
+
+    <div style="padding: 6px 2px;">
+      <span style="font-size: 12px; color: oklch(55.6% 0 0);">4 older insights, faded out ·</span>
+      <span style="font-size: 12px; color: oklch(76.9% 0.188 70.08); margin-left: 4px;">show them</span>
+    </div>
+  </div>
+
+  <div class="card" style="padding: 16px; margin-top: 16px;">
+    <div class="eyebrow" style="margin-bottom: 8px;">What this cannot tell you</div>
+    <p style="margin: 0; max-width: 78ch; font-size: 12px; line-height: 1.6; color: oklch(70.8% 0 0);">Everything above describes 29 logged days; it does not explain them. None of these are causes — two things moving together is the only claim being made. Coffee has too few logged days to say anything about. A month is not long enough to be sure of any of it.</p>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

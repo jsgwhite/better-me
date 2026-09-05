@@ -3,6 +3,11 @@
 **Status:** reference. No deploy config exists in the repo yet (no Dockerfile,
 `vercel.json`, or `fly.toml`); CI (`.github/workflows/gates.yml`) is test-only.
 
+> **Update (2026-09-05).** A local SQLite store now exists
+> (`web/src/lib/store/`) and QuickLog writes through it, so "no database" below
+> is no longer quite true for a host with a writable filesystem. See §2's Tier
+> A/B notes for what that changes. Details: `docs/STATUS.md`.
+
 ---
 
 ## 1. Local — everything for manual testing
@@ -84,10 +89,19 @@ BETTER_ME_OPENCODE           opencode
 
 ## 2. Deploy — cheap testing host, current stack
 
-**The app itself is trivial** — one Next.js app, no DB, no auth, no required
-external service. The catch is two API routes that shell out to local binaries
-(`whisper-cli` + `ffmpeg`; the `opencode` CLI) and carry a **loopback-only
-guard** (they 403 any non-localhost Host). So there are two tiers.
+**The app itself is trivial** — one Next.js app, no required external
+service, no auth. The catch is two things:
+
+- Two API routes shell out to local binaries (`whisper-cli` + `ffmpeg`; the
+  `opencode` CLI) and carry a **loopback-only guard** (they 403 any
+  non-localhost Host).
+- Since `f2b8516`, there is a local SQLite store
+  (`web/src/lib/store/`, database at `web/.data/better-me.db`). Whether that
+  actually persists depends entirely on whether the host gives the app a
+  writable, *durable* disk — most serverless/edge hosts don't, and the store
+  is built to fall back cleanly when they can't (see below).
+
+So there are two tiers.
 
 ### Tier A — demo only (recommended), ~$0
 
@@ -95,9 +109,19 @@ Mic disables itself, summary uses the stub, everything else works: setup step,
 turn loop, scripted / ELIZA reflections, stub summary, all fixture screens,
 `/meditate`.
 
+**Persistence on Tier A hosts:** Vercel/Netlify/Railway serverless functions
+have a read-only filesystem, so `SqliteStore` can't open its file there. The
+store catches that and falls back to `FixtureStore` automatically — the app
+still renders, `/settings` shows the storage badge as read-only, and every
+save (QuickLog, the model API key, toggles) becomes a no-op that says so
+rather than silently failing. No config needed to get this behaviour; there
+is currently no config to get *real* persistence on Tier A.
+
 1. Repo is on GitHub.
 2. Vercel → Import Project → **root directory = `web/`**. Framework auto-detected.
-3. Env vars: **none required** (optionally `BETTER_ME_LIVE_SESSION=off`).
+3. Env vars: **none required** (optionally `BETTER_ME_LIVE_SESSION=off`, or
+   `BETTER_ME_STORE=fixtures` to make the read-only fallback explicit rather
+   than incidental).
 4. Deploy. ~5 minutes.
 
 Render / Netlify / Railway free tiers: root `web`, build `npm ci && npm run
@@ -107,6 +131,12 @@ build`, start `npm run start`.
 
 Needs a real container on a small VM (serverless can't hold a 600 MB binary +
 model or run ffmpeg). **This does not exist yet — roughly half a day:**
+
+A VM/container host with a persistent volume is also the first tier where
+SQLite actually persists between deploys — a container filesystem alone is
+usually wiped on redeploy, so `BETTER_ME_DB_PATH` should point at a mounted
+volume (a Fly.io volume, a Render disk) if real persistence matters here,
+otherwise every deploy re-seeds from the fixtures.
 
 1. `web/Dockerfile`: `node:22-slim` + `apt-get install -y ffmpeg` + build/install
    whisper.cpp + bake the ggml model + `npm ci && npm run build` +
@@ -120,14 +150,19 @@ model or run ffmpeg). **This does not exist yet — roughly half a day:**
 5. Env: `BETTER_ME_SUMMARY_MODE=live`, the LLM key, `BETTER_ME_WHISPER`,
    `BETTER_ME_WHISPER_MODEL`, the token. ~6 vars.
 
-One Dockerfile, ~6 env vars, one small code change. Still a single service — no
-DB, no orchestration.
+One Dockerfile, ~6 env vars, one small code change. Still a single service —
+SQLite is a file next to the app, not a separate DB service, so there is
+still no second process to run or orchestrate.
 
 ---
 
 ## 3. Deploy — once Supabase is integrated (P0-real)
 
-Spec: `docs/P0-SUPABASE.md`. The real step up.
+Spec: `docs/P0-SUPABASE.md`. The real step up — from a single-user local
+SQLite file (no auth, no RLS, one person's data) to a managed, multi-user,
+row-secured Postgres. The SQLite store's `Store` interface
+(`web/src/lib/store/types.ts`) exists so a Supabase adapter can satisfy the
+same shape later rather than requiring a rewrite of every page.
 
 | Adds | Detail |
 |---|---|
@@ -179,7 +214,7 @@ and pooling.
 | Services | 1 (Next) | 1 (Next in a container) | 1 (Next) + 1 managed (Supabase) |
 | Docker needed | no | to build the image | only for *local* Supabase |
 | Env vars | 0-1 | ~6 | ~4 |
-| Persistent storage | none | none | managed Postgres |
+| Persistent storage | SQLite if the disk is writable, else fixtures (read-only) | SQLite, durable only with a mounted volume | managed Postgres |
 | Auth | none | none | Supabase Auth |
 | Cheapest host | Vercel free | Fly / Render ~$5 | Vercel free + Supabase free |
 | Build-first | — | Dockerfile, opencode->HTTP swap, guard relax | migrations + RLS (a failing-test-first gate in the plan) |

@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); text-decoration: none; }
+    a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 7px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 5px 11px; font-size: 13px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border: 1px solid oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+  </style>
+</helmet>
+<div style="padding: 32px;">
+  <div style="font-size: 12px; color: oklch(70.8% 0 0); margin-bottom: 14px;">‹ Goals &amp; habits</div>
+
+  <div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;">
+    <span style="font-size: 13px; font-weight: 600; color: oklch(70% 0.15 150);">P · PHYSICAL</span>
+  </div>
+  <h1 style="margin: 0 0 6px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Sleep between 7 and 9 hours</h1>
+  <p style="margin: 0 0 26px; font-size: 13px; color: oklch(70.8% 0 0);">Measured by <span style="color: oklch(92.2% 0 0);">Sleep</span> · a band goal · target date 1 Dec 2026</p>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 26px;">
+    <div class="card" style="padding: 16px;">
+      <div class="num" style="font-size: 26px; font-weight: 600;">22</div>
+      <div style="font-size: 12px; color: oklch(70.8% 0 0);">of 29 logged days in band</div>
+    </div>
+    <div class="card" style="padding: 16px;">
+      <div class="num" style="font-size: 26px; font-weight: 600;">7.6 h</div>
+      <div style="font-size: 12px; color: oklch(70.8% 0 0);">average · was 7.5</div>
+    </div>
+    <div class="card" style="padding: 16px;">
+      <div class="num" style="font-size: 26px; font-weight: 600;">29</div>
+      <div style="font-size: 12px; color: oklch(70.8% 0 0);">of the last 30 days logged</div>
+    </div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">The last 29 days</div>
+  <div class="card" style="padding: 18px 16px 12px; margin-bottom: 26px;">
+    <svg viewBox="0 0 860 150" style="width: 100%; height: 150px;" role="img" aria-label="Sleep, 29 logged days, between 6 and 10 hours; the 7 to 9 band is shaded">
+      <rect x="0" y="40" width="860" height="55" fill="oklch(45% 0.06 150 / 0.25)"></rect>
+      <text x="4" y="34" font-size="11" fill="oklch(70.8% 0 0)">9 h</text>
+      <text x="4" y="112" font-size="11" fill="oklch(70.8% 0 0)">7 h</text>
+      <polyline fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2"
+        points="30,88 60,62 90,105 120,50 150,74 180,120 210,66 240,44 270,92 300,58 330,110 360,70 390,48 420,84 450,64 480,124 510,56 540,80 570,46 600,96 630,68 660,52 690,102 720,60 750,78 780,42 810,86 840,64"></polyline>
+    </svg>
+    <p style="margin: 8px 0 0; font-size: 11px; color: oklch(70.8% 0 0);">n = 29 of 30 days. The shaded band is 7–9 hours. Seven days fell outside it; none of them are marked as failures.</p>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Steps</div>
+  <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 26px;">
+    <div class="card" style="padding: 11px 14px; display: flex; align-items: center; gap: 10px;"><span style="color: oklch(70% 0.15 150);">✓</span><span style="font-size: 13px; color: oklch(70.8% 0 0); text-decoration: line-through; flex: 1;">Move phone charger out of the bedroom</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">est 15m · took 5m</span></div>
+    <div class="card" style="padding: 11px 14px; display: flex; align-items: center; gap: 10px;"><span style="color: oklch(70% 0.15 150);">✓</span><span style="font-size: 13px; color: oklch(70.8% 0 0); text-decoration: line-through; flex: 1;">Set a wind-down alarm for 22:15</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">est 5m · took 15m</span></div>
+    <div class="card" style="padding: 11px 14px; display: flex; align-items: center; gap: 10px;"><span style="color: oklch(43.9% 0 0);">○</span><span style="font-size: 13px; color: oklch(92.2% 0 0); flex: 1;">Try two weeks without late coffee</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">due 14 Sep</span></div>
+    <div style="padding: 4px 2px;"><span class="btn" style="border-style: dashed; color: oklch(70.8% 0 0);">+ Add a step</span></div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Raised in sessions</div>
+  <div class="card" style="padding: 14px 16px; margin-bottom: 26px;">
+    <p style="margin: 0 0 6px; font-size: 13px; color: oklch(92.2% 0 0);">“checking the clock” came up in sessions 4 and 5.</p>
+    <p style="margin: 0; font-size: 12px; color: oklch(70.8% 0 0);">Two sessions is not a pattern yet — shown because it is the only thing linking this goal to what you said out loud.</p>
+  </div>
+
+  <div style="display: flex; gap: 10px;">
+    <span class="btnp">Log today</span>
+    <span class="btn">Edit goal</span>
+    <span class="btn" style="color: oklch(70.8% 0 0);">Close this goal</span>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

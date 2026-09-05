@@ -1,0 +1,94 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    .tag { border: 1px solid oklch(37.1% 0 0); border-radius: 3px; padding: 1px 6px; font-size: 10px; color: oklch(70.8% 0 0); }
+    .mark { border-radius: 4px; border: 1px solid oklch(37.1% 0 0); width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: oklch(70.8% 0 0); font-size: 12px; }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <div style="font-size: 12px; color: oklch(70.8% 0 0); margin-bottom: 14px;">‹ Goals &amp; habits</div>
+
+  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg>
+    <h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Physical</h1>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 150)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 150)" stroke="none"/><path d="M8 14.5q4 3.5 8 0"/></svg>
+  </div>
+  <p style="margin: 0 0 6px; max-width: 70ch; font-size: 14px; color: oklch(92.2% 0 0);">Two goals, two measures, 29 logged days. Sleep is holding; the gym is not.</p>
+  <p style="margin: 0 0 26px; max-width: 70ch; font-size: 12px; color: oklch(70.8% 0 0);">The face above is the impression from those two measures together — one going the way you wanted, one not, and sleep is the one with more days behind it.</p>
+
+  <div class="eyebrow" style="margin-bottom: 12px;">Each measure over 29 days</div>
+
+  <div class="card" style="padding: 18px; margin-bottom: 12px;">
+    <div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;">
+      <span style="font-size: 15px; font-weight: 500; color: oklch(97% 0 0);">Sleep</span>
+      <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">n = 29 · band 7–9 h</span>
+      <span style="margin-left: auto;"><svg width="110" height="16" viewBox="0 0 110 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="80.5" y1="2" x2="80.5" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="80.5" y1="2.5" x2="80.5" y2="13.5" stroke="oklch(70% 0.15 150)" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+    </div>
+    <p style="margin: 0 0 10px; font-size: 12px; color: oklch(70.8% 0 0);">7.50 → 7.60 h across the two halves. 22 of 29 logged days landed in band.</p>
+    <svg viewBox="0 0 840 130" style="width: 100%; height: 130px;" role="img" aria-label="Sleep across 29 logged days, band 7 to 9 hours shaded; 22 days in band">
+      <rect x="0" y="32" width="840" height="48" fill="oklch(45% 0.06 150 / 0.22)"></rect>
+      <text x="2" y="26" font-size="10" fill="oklch(70.8% 0 0)">9 h</text>
+      <text x="2" y="94" font-size="10" fill="oklch(70.8% 0 0)">7 h</text>
+      <polyline fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" points="30,72 58,50 86,88 114,40 142,62 170,102 198,54 226,36 254,76 282,48 310,92 338,58 366,38 394,70 422,52 450,106 478,46 506,66 534,36 562,80 590,56 618,42 646,86 674,50 702,64 730,34 758,72 786,52 814,58"></polyline>
+    </svg>
+  </div>
+
+  <div class="card" style="padding: 18px; margin-bottom: 12px;">
+    <div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;">
+      <span style="font-size: 15px; font-weight: 500; color: oklch(97% 0 0);">Gym</span>
+      <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">n = 27 · at least 45 min</span>
+      <span style="margin-left: auto;"><svg width="110" height="16" viewBox="0 0 110 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="43.2" y1="2" x2="43.2" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="43.2" y1="2.5" x2="43.2" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+    </div>
+    <p style="margin: 0 0 10px; font-size: 12px; color: oklch(70.8% 0 0);">34.7 → 31.3 min. 11 of 27 logged days met the target; the second half is the weaker one.</p>
+    <svg viewBox="0 0 840 130" style="width: 100%; height: 130px;" role="img" aria-label="Gym minutes across 27 logged days, target 45 minutes, drifting down">
+      <line x1="0" y1="46" x2="840" y2="46" stroke="oklch(37.1% 0 0)" stroke-width="1" stroke-dasharray="3 4"></line>
+      <text x="2" y="40" font-size="10" fill="oklch(70.8% 0 0)">45 min target</text>
+      <polyline fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" points="30,40 58,66 86,34 114,90 142,52 170,110 198,44 226,74 254,58 282,96 310,50 338,82 366,62 394,104 422,70 450,88 478,60 506,112 534,76 562,94 590,68 618,116 646,84 674,100 702,78 730,120 758,92"></polyline>
+    </svg>
+  </div>
+
+  <div class="card" style="padding: 16px; margin-bottom: 26px;">
+    <div class="eyebrow" style="margin-bottom: 8px;">The two together</div>
+    <p style="margin: 0; max-width: 74ch; font-size: 13px; color: oklch(87% 0 0);">Sleep runs about ten minutes longer on days the gym was logged — 7.61 h across 18 such days against 7.45 h across 11 others. <span style="color: oklch(70.8% 0 0);">That is a difference, not a cause, and at this sample size it is a coincidence until it survives another month.</span></p>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Goals in this area</div>
+  <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 26px;">
+    <div class="card" style="padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+      <span style="font-size: 14px; color: oklch(92.2% 0 0); flex: 1;">Sleep between 7 and 9 hours</span>
+      <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">22 of 29</span>
+      <svg width="80" height="16" viewBox="0 0 80 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="57.7" y1="2" x2="57.7" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="57.7" y1="2.5" x2="57.7" y2="13.5" stroke="oklch(70% 0.15 150)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+    <div class="card" style="padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+      <span style="font-size: 14px; color: oklch(92.2% 0 0); flex: 1;">Move most days</span>
+      <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">11 of 27</span>
+      <svg width="80" height="16" viewBox="0 0 80 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="31.8" y1="2" x2="31.8" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="31.8" y1="2.5" x2="31.8" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 10px;">
+    <span class="btn">Add a measure to Physical</span>
+    <span class="btn">Compare with another area</span>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    .tag { border: 1px solid oklch(37.1% 0 0); border-radius: 3px; padding: 1px 6px; font-size: 10px; color: oklch(70.8% 0 0); }
+    .mark { border-radius: 4px; border: 1px solid oklch(37.1% 0 0); width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: oklch(70.8% 0 0); font-size: 12px; }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Check-ins</h1>
+  <p style="margin: 0 0 8px; max-width: 72ch; font-size: 14px; color: oklch(92.2% 0 0);">You are building the regular set of steps you will actually work through in this app — what it asks you, and when.</p>
+  <p style="margin: 0 0 26px; max-width: 72ch; font-size: 13px; color: oklch(70.8% 0 0);">Most people end up with two: something short in the morning that points the day somewhere, and something longer in the evening to record how it went. Neither is required, and you can add, remove or reorder any step.</p>
+
+  <!-- MORNING -->
+  <div class="card" style="padding: 18px; margin-bottom: 12px;">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 4px;">
+      <span style="font-size: 16px; font-weight: 500; color: oklch(97% 0 0);">Morning check-in</span>
+      <span class="chip chipOn">Every day</span>
+      <div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px;">07:15</div>
+      <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0); margin-left: auto;">about 3 minutes</span>
+    </div>
+    <p style="margin: 0 0 14px; font-size: 12px; color: oklch(70.8% 0 0);">Short, and mostly questions. Nothing here needs a number.</p>
+
+    <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px solid oklch(26.9% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 11px; color: oklch(55.6% 0 0);">⠿</span>
+        <span style="font-size: 13px; color: oklch(97% 0 0); flex: 1;">Set an intention for the day</span>
+        <span class="tag">one line, free text</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px solid oklch(26.9% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 11px; color: oklch(55.6% 0 0);">⠿</span>
+        <span style="font-size: 13px; color: oklch(97% 0 0); flex: 1;">How did you sleep?</span>
+        <span style="display: inline-flex; gap: 4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg></span>
+        <span class="tag">hours</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px solid oklch(26.9% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 11px; color: oklch(55.6% 0 0);">⠿</span>
+        <span style="font-size: 13px; color: oklch(97% 0 0); flex: 1;">Sit for ten minutes</span>
+        <span style="display: inline-flex; gap: 4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg></span>
+        <span class="tag">meditation</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px dashed oklch(37.1% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 13px; color: oklch(70.8% 0 0);">+ Add a question, a measure, or a sit</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- EVENING -->
+  <div class="card" style="padding: 18px; margin-bottom: 12px;">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 4px;">
+      <span style="font-size: 16px; font-weight: 500; color: oklch(97% 0 0);">Evening check-in</span>
+      <span class="chip chipOn">Every day</span>
+      <div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px;">21:30</div>
+      <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0); margin-left: auto;">about 5 minutes, longer on Sundays</span>
+    </div>
+    <p style="margin: 0 0 14px; font-size: 12px; color: oklch(70.8% 0 0);">Where the day gets recorded, and once a week where you talk it through.</p>
+
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px solid oklch(26.9% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 11px; color: oklch(55.6% 0 0);">⠿</span>
+        <span style="font-size: 13px; color: oklch(97% 0 0); flex: 1;">Log the rest of the day</span>
+        <span style="display: inline-flex; gap: 4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg></span>
+        <span class="tag">5 measures</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px solid oklch(26.9% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 11px; color: oklch(55.6% 0 0);">⠿</span>
+        <span style="font-size: 13px; color: oklch(97% 0 0); flex: 1;">Did the day go where you pointed it?</span>
+        <span class="tag">looks back at your intention</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px solid oklch(26.9% 0 0); border-radius: 6px; padding: 10px 12px; background: oklch(17% 0 0);">
+        <span style="font-size: 11px; color: oklch(55.6% 0 0);">⠿</span>
+        <span style="font-size: 13px; color: oklch(97% 0 0); flex: 1;">Talk it through</span>
+        <span style="display: inline-flex; gap: 4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span>
+        <span class="chip chipOn" style="padding: 2px 8px; font-size: 11px;">Sundays only</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; border: 1px dashed oklch(37.1% 0 0); border-radius: 6px; padding: 10px 12px;">
+        <span style="font-size: 13px; color: oklch(70.8% 0 0);">+ Add a step</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 22px;">
+    <span class="chip" style="border-style: dashed; color: oklch(70.8% 0 0);">+ Add a third check-in</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0);">— some people want one at the end of the working day.</span>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 24px;">
+    <span style="width: 34px; height: 19px; border-radius: 10px; background: oklch(26.9% 0 0); border: 1px solid oklch(37.1% 0 0); position: relative; display: inline-block;"><span style="position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: oklch(55.6% 0 0);"></span></span>
+    <span style="font-size: 13px; color: oklch(87% 0 0);">Remind me</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0);">— off. A time here is a plan, not an alarm, until you turn this on.</span>
+  </div>
+
+  <div class="card" style="padding: 16px; border-color: oklch(37.1% 0 0);">
+    <div class="eyebrow" style="margin-bottom: 8px;">What this changes</div>
+    <p style="margin: 0; max-width: 74ch; font-size: 12px; line-height: 1.6; color: oklch(70.8% 0 0);">Only what the app offers you and in what order. Nothing is scored against this schedule, no count is kept of how closely you followed it, and skipping a week does not reset anything — there is nothing to reset. Your intention from the morning is kept for the day so the evening can ask about it, and is then just another note.</p>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

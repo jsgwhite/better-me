@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); text-decoration: none; }
+    a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 7px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 5px 11px; font-size: 13px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border: 1px solid oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+  </style>
+</helmet>
+<div style="padding: 32px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">New goal</h1>
+  <p style="margin: 0 0 26px; max-width: 62ch; font-size: 14px; color: oklch(70.8% 0 0);">A goal can have a measure or not. One without a measure is tracked with steps and notes — that is a real option, not a lesser one.</p>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">What is the goal?</div>
+  <div class="card" style="padding: 10px 14px; margin-bottom: 24px;">
+    <span style="font-size: 14px; color: oklch(97% 0 0);">Read something that isn’t work, most evenings</span>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Which areas?</div>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px;">
+    <div class="card" style="padding: 14px; text-align: center;"><div style="font-size: 26px; font-weight: 600; color: oklch(70% 0.15 150);">P</div><div style="font-size: 12px; color: oklch(87% 0 0);">Physical</div></div>
+    <div class="card" style="padding: 14px; text-align: center; border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635);"><div style="font-size: 26px; font-weight: 600; color: oklch(70% 0.15 240);">I</div><div style="font-size: 12px; color: oklch(92.4% 0.12 95.746);">Intellectual</div></div>
+    <div class="card" style="padding: 14px; text-align: center; border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635);"><div style="font-size: 26px; font-weight: 600; color: oklch(70% 0.15 30);">E</div><div style="font-size: 12px; color: oklch(92.4% 0.12 95.746);">Emotional</div></div>
+    <div class="card" style="padding: 14px; text-align: center;"><div style="font-size: 26px; font-weight: 600; color: oklch(70% 0.15 305);">M</div><div style="font-size: 12px; color: oklch(87% 0 0);">Meaning</div></div>
+  </div>
+  <p style="margin: 0 0 24px; font-size: 12px; color: oklch(70.8% 0 0);">Pick as many as genuinely apply, or none. Plenty of things sit in two — reading in the evening is both sharper thinking and a calmer wind-down, and forcing a choice would just record something untrue.</p>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">How will you know?</div>
+  <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+    <span class="chip chipOn">Track a number</span>
+    <span class="chip">Yes / no each day</span>
+    <span class="chip">Steps and notes only</span>
+  </div>
+
+  <div class="card" style="padding: 16px; margin-bottom: 10px;">
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-end;">
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Measure</div><div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 7px 12px; font-size: 13px; width: 190px; color: oklch(97% 0 0);">Reading &nbsp;<span style="color: oklch(70.8% 0 0); font-size: 11px;">new</span></div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Unit</div><div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 7px 12px; font-size: 13px; width: 110px;">minutes</div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Aim for</div><div style="display: flex; gap: 6px;"><span class="chip chipOn">at least</span><span class="chip">at most</span><span class="chip">a band</span></div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Target</div><div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 7px 12px; font-size: 13px; width: 70px;" class="num">20</div></div>
+    </div>
+  </div>
+  <p style="margin: 0 0 26px; font-size: 12px; color: oklch(70.8% 0 0);">This adds <span style="color: oklch(92.2% 0 0);">Reading</span> to your daily log under <span style="color: oklch(70% 0.15 240);">Intellectual</span> and <span style="color: oklch(70% 0.15 30);">Emotional</span>. You can log it or skip it; a skipped day is recorded as skipped, not as zero.</p>
+
+  <div style="display: flex; gap: 10px; align-items: center;">
+    <span class="btnp">Create goal</span>
+    <span class="btn" style="color: oklch(70.8% 0 0);">Cancel</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0); margin-left: 6px;">Saved to this machine.</span>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>
