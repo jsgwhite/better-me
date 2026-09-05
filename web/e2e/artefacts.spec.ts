@@ -237,8 +237,14 @@ test("AN2 a metric that did not move is reported, not omitted", async ({
   page,
 }) => {
   await page.goto(ANALYSIS);
-  // Deep work is 3.50 -> 3.50 in the data. Silence would read as "no data".
-  await expect(page.getByText("Deep work has not moved.")).toBeVisible();
+  // Sleep is 7.50 -> 7.60 in the seed, inside the flat threshold. Silence
+  // would read as "no data".
+  //
+  // Deliberately NOT Deep work, even though it is the flatter example: the
+  // goals gates now WRITE through the store, and G4/G10 both set Deep work.
+  // A gate that reads a value another gate mutates is testing the run order.
+  // Sleep and Screen time are the two nothing writes to.
+  await expect(page.getByText("Sleep has not moved.")).toBeVisible();
 });
 
 test("AN3 the gap in the data is always shown", async ({ page }) => {

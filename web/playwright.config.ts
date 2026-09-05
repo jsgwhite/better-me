@@ -18,7 +18,18 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run build && npx next start -p 3100",
+    /*
+     * The gates now WRITE (QuickLog persists through the store), so they get a
+     * throwaway database. Without this, running `npm run gates` would quietly
+     * mutate .data/better-me.db -- the real one -- and a test that logs
+     * "Deep work = 6" would leave that sitting in your own data.
+     *
+     * Removed first so every run starts from a clean seed and the gates stay
+     * deterministic.
+     */
+    env: { BETTER_ME_DB_PATH: ".data/e2e.db" },
+    command:
+      "rm -f .data/e2e.db .data/e2e.db-shm .data/e2e.db-wal && npm run build && npx next start -p 3100",
     url: "http://127.0.0.1:3100/goals",
     reuseExistingServer: false,
     timeout: 180_000,

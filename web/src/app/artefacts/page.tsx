@@ -42,6 +42,16 @@ import type { CbtArtefact } from "@/lib/cbt";
 import type { Entry, Goal, Metric } from "@/lib/measurements";
 import type { SessionLike } from "@/lib/timeline";
 
+/**
+ * Reads mutable data, so it must never be statically prerendered.
+ *
+ * Without this, `next build` renders the page once against the database as it
+ * was AT BUILD TIME and serves that forever -- which made the store look
+ * broken: a value saved through QuickLog was really in SQLite, but the page
+ * kept showing the build-time snapshot. Caught by the persistence gate.
+ */
+export const dynamic = "force-dynamic";
+
 export default async function ArtefactsPage({
   searchParams,
 }: {
