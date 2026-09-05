@@ -1,0 +1,286 @@
+/**
+ * The SQLite adapter, on Node's built-in `node:sqlite`.
+ *
+ * SERVER ONLY. Never import this from a client component — the `node:sqlite`
+ * import alone would break the browser bundle. Pages reach it through
+ * `getStore()` in `./index.ts`, which is itself only called from server
+ * components and route handlers.
+ *
+ * Why `node:sqlite` and not better-sqlite3: it ships with Node (unflagged from
+ * 22.13, and CI is on 22), so there is no native module to build, nothing to
+ * install, and no Docker. One file on disk, real SQL, real migrations — the
+ * same mental model as the Postgres this becomes later, without any of the
+ * hosting.
+ *
+ * First run seeds from the fixtures so the app looks exactly as it did before
+ * the store existed. After that the file is the truth and the fixtures are
+ * only a seed.
+ */
+
+import { DatabaseSync } from "node:sqlite";
+import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
+import type { SettingSummary, Snapshot, Store } from "./types";
+import type { Entry, Goal, Metric, Task } from "../measurements";
+import type { CbtArtefact } from "../cbt";
+import type { SessionLike, TranscriptLike } from "../timeline";
+
+type Row = Record<string, unknown>;
+const str = (v: unknown): string => (v == null ? "" : String(v));
+const numOrUndef = (v: unknown): number | undefined =>
+  v == null ? undefined : Number(v);
+const numOrNull = (v: unknown): number | null =>
+  v == null ? null : Number(v);
+
+export class SqliteStore implements Store {
+  readonly kind = "sqlite" as const;
+  readonly writable = true;
+  private db: DatabaseSync;
+
+  constructor(readonly location: string) {
+    this.db = new DatabaseSync(location);
+    this.db.exec(SCHEMA_SQL);
+  }
+
+  /** Has this database ever been seeded? */
+  isEmpty(): boolean {
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM metrics").get() as Row;
+    return Number(row.n) === 0;
+  }
+
+  seed(data: Snapshot): void {
+    const put = <T,>(sql: string, rows: T[], bind: (r: T) => unknown[]) => {
+      const stmt = this.db.prepare(sql);
+      for (const r of rows) stmt.run(...(bind(r) as never[]));
+    };
+
+    this.db.exec("BEGIN");
+    try {
+      put(
+        `INSERT OR REPLACE INTO metrics
+         (id,name,value_kind,evaluation,unit,target,band_low,band_high,sort)
+         VALUES (?,?,?,?,?,?,?,?,?)`,
+        data.metrics,
+        (m) => [
+          m.id, m.name, m.valueKind, m.evaluation,
+          m.unit ?? null, m.target ?? null, m.bandLow ?? null, m.bandHigh ?? null,
+          data.metrics.indexOf(m),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO entries
+         (metric_id,observed_on,state,value,note) VALUES (?,?,?,?,?)`,
+        data.entries,
+        (e) => [e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null],
+      );
+      put(
+        `INSERT OR REPLACE INTO goals
+         (id,statement,metric_id,target_date,note,sort) VALUES (?,?,?,?,?,?)`,
+        data.goals,
+        (g) => [
+          g.id, g.statement, g.metricId ?? null, g.targetDate ?? null,
+          g.note ?? null, data.goals.indexOf(g),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO tasks
+         (id,goal_id,title,estimate_minutes,actual_minutes,due_on,done_on,sort)
+         VALUES (?,?,?,?,?,?,?,?)`,
+        data.tasks,
+        (t) => [
+          t.id, t.goalId ?? null, t.title, t.estimateMinutes ?? null,
+          t.actualMinutes ?? null, t.dueOn ?? null, t.doneOn ?? null,
+          data.tasks.indexOf(t),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO sessions
+         (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
+          summary,transcript_status,agenda_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+        data.sessions as (SessionLike & {
+          interventionId?: string; phase?: string; agenda?: string[];
+        })[],
+        (s) => [
+          s.id, s.interventionId ?? "", s.ordinal, s.date, s.phase ?? "",
+          s.status, s.moodBefore, s.moodAfter, s.summary,
+          s.transcriptStatus, JSON.stringify(s.agenda ?? []),
+        ],
+      );
+
+      // artefact -> session is derived from the session's artefactIds
+      const owner = new Map<string, string>();
+      for (const s of data.sessions) {
+        for (const id of s.artefactIds) owner.set(id, s.id);
+      }
+      put(
+        `INSERT OR REPLACE INTO artefacts
+         (id,kind,session_id,created_at,body_json) VALUES (?,?,?,?,?)`,
+        data.artefacts,
+        (a) => [a.id, a.kind, owner.get(a.id) ?? null, a.createdAt, JSON.stringify(a)],
+      );
+      put(
+        `INSERT OR REPLACE INTO transcripts
+         (id,session_id,origin,engine_id,captured_at,segments_json)
+         VALUES (?,?,?,?,?,?)`,
+        data.transcripts as (TranscriptLike & { origin?: string })[],
+        (t) => [
+          t.id, t.sessionId, t.origin ?? "sample", t.engineId, t.capturedAt,
+          JSON.stringify(t.segments),
+        ],
+      );
+      this.db
+        .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
+        .run("schema_version", SCHEMA_VERSION);
+      this.db
+        .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
+        .run("seeded_at", new Date().toISOString());
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async read(): Promise<Snapshot> {
+    const q = (sql: string) => this.db.prepare(sql).all() as Row[];
+
+    const metrics: Metric[] = q("SELECT * FROM metrics ORDER BY sort").map((r) => ({
+      id: str(r.id),
+      name: str(r.name),
+      valueKind: str(r.value_kind) as Metric["valueKind"],
+      evaluation: str(r.evaluation) as Metric["evaluation"],
+      unit: r.unit == null ? undefined : str(r.unit),
+      target: numOrUndef(r.target),
+      bandLow: numOrUndef(r.band_low),
+      bandHigh: numOrUndef(r.band_high),
+    }));
+
+    const entries: Entry[] = q(
+      "SELECT * FROM entries ORDER BY observed_on, metric_id",
+    ).map((r) => ({
+      metricId: str(r.metric_id),
+      observedOn: str(r.observed_on),
+      state: str(r.state) as Entry["state"],
+      value: numOrUndef(r.value),
+      note: r.note == null ? undefined : str(r.note),
+    }));
+
+    const goals: Goal[] = q("SELECT * FROM goals ORDER BY sort").map((r) => ({
+      id: str(r.id),
+      statement: str(r.statement),
+      metricId: r.metric_id == null ? null : str(r.metric_id),
+      targetDate: r.target_date == null ? undefined : str(r.target_date),
+      note: r.note == null ? undefined : str(r.note),
+    }));
+
+    const tasks: Task[] = q("SELECT * FROM tasks ORDER BY sort").map((r) => ({
+      id: str(r.id),
+      goalId: r.goal_id == null ? null : str(r.goal_id),
+      title: str(r.title),
+      estimateMinutes: numOrUndef(r.estimate_minutes),
+      actualMinutes: numOrUndef(r.actual_minutes),
+      dueOn: r.due_on == null ? undefined : str(r.due_on),
+      doneOn: r.done_on == null ? undefined : str(r.done_on),
+    })) as Task[];
+
+    const artefactRows = q("SELECT * FROM artefacts ORDER BY created_at");
+    const bySession = new Map<string, string[]>();
+    for (const r of artefactRows) {
+      if (r.session_id == null) continue;
+      const k = str(r.session_id);
+      bySession.set(k, [...(bySession.get(k) ?? []), str(r.id)]);
+    }
+
+    const sessions: SessionLike[] = q(
+      "SELECT * FROM sessions ORDER BY ordinal",
+    ).map((r) => ({
+      id: str(r.id),
+      ordinal: Number(r.ordinal),
+      date: str(r.date),
+      status: str(r.status) as SessionLike["status"],
+      moodBefore: numOrNull(r.mood_before),
+      moodAfter: numOrNull(r.mood_after),
+      summary: str(r.summary),
+      artefactIds: bySession.get(str(r.id)) ?? [],
+      transcriptStatus: str(r.transcript_status) as SessionLike["transcriptStatus"],
+    }));
+
+    const artefacts = artefactRows.map(
+      (r) => JSON.parse(str(r.body_json)) as CbtArtefact,
+    );
+
+    const transcripts: TranscriptLike[] = q(
+      "SELECT * FROM transcripts ORDER BY captured_at",
+    ).map((r) => ({
+      id: str(r.id),
+      sessionId: str(r.session_id),
+      engineId: str(r.engine_id),
+      capturedAt: str(r.captured_at),
+      segments: JSON.parse(str(r.segments_json)),
+    }));
+
+    return { metrics, entries, goals, tasks, sessions, artefacts, transcripts };
+  }
+
+  async putEntry(
+    e: Entry | { metricId: string; observedOn: string; clear: true },
+  ): Promise<void> {
+    if ("clear" in e) {
+      this.db
+        .prepare("DELETE FROM entries WHERE metric_id = ? AND observed_on = ?")
+        .run(e.metricId, e.observedOn);
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO entries (metric_id,observed_on,state,value,note)
+         VALUES (?,?,?,?,?)
+         ON CONFLICT(metric_id, observed_on) DO UPDATE SET
+           state = excluded.state, value = excluded.value, note = excluded.note`,
+      )
+      .run(e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null);
+  }
+
+  async listSettings(): Promise<SettingSummary[]> {
+    return (this.db.prepare("SELECT * FROM settings ORDER BY key").all() as Row[]).map(
+      (r) => {
+        const secret = Number(r.secret) === 1;
+        return {
+          key: str(r.key),
+          // A secret's value never leaves this method.
+          value: secret ? null : str(r.value),
+          secret,
+          isSet: str(r.value).length > 0,
+        };
+      },
+    );
+  }
+
+  async putSetting(
+    key: string,
+    value: string,
+    opts?: { secret?: boolean },
+  ): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO settings (key,value,secret) VALUES (?,?,?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, secret = excluded.secret`,
+      )
+      .run(key, value, opts?.secret ? 1 : 0);
+  }
+
+  async clearSetting(key: string): Promise<void> {
+    this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  }
+
+  async readSecret(key: string): Promise<string | null> {
+    const r = this.db
+      .prepare("SELECT value FROM settings WHERE key = ?")
+      .get(key) as Row | undefined;
+    return r ? str(r.value) : null;
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

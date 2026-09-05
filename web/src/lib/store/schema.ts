@@ -1,0 +1,112 @@
+/**
+ * The database schema, as one idempotent migration string.
+ *
+ * Deliberately close to `docs/PLAN.md`'s Postgres sketch so that swapping the
+ * SQLite adapter for Supabase later is a port, not a redesign: same tables,
+ * same column names, same shape of key. What is NOT here yet is anything
+ * multi-user — no `user_id`, no RLS — because there is no auth, and inventing
+ * a column the app cannot enforce would be worse than leaving it out.
+ *
+ * Artefact and transcript bodies are stored as JSON rather than shredded into
+ * columns. Their shapes are the typed `CbtArtefact` union, they are read whole,
+ * and P2 in the plan is about validating them at the edge rather than in SQL.
+ */
+export const SCHEMA_SQL = `
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- User-facing settings: feature toggles and the model API key.
+-- SERVER SIDE ONLY. A row with secret=1 must never be returned to a client
+-- component or rendered; the page shows "set" or "not set" and nothing else.
+-- Gate G-P1 walks the client bundle for exactly this.
+CREATE TABLE IF NOT EXISTS settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL,
+  secret INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS metrics (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  value_kind  TEXT NOT NULL,
+  evaluation  TEXT NOT NULL,
+  unit        TEXT,
+  target      REAL,
+  band_low    REAL,
+  band_high   REAL,
+  sort        INTEGER NOT NULL DEFAULT 0
+);
+
+-- One row per metric per day. The PK is the "one entry per day" rule, in the
+-- schema rather than in application code.
+CREATE TABLE IF NOT EXISTS entries (
+  metric_id   TEXT NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+  observed_on TEXT NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('logged', 'skipped')),
+  value       REAL,
+  note        TEXT,
+  PRIMARY KEY (metric_id, observed_on)
+);
+CREATE INDEX IF NOT EXISTS entries_by_day ON entries(observed_on);
+
+CREATE TABLE IF NOT EXISTS goals (
+  id          TEXT PRIMARY KEY,
+  statement   TEXT NOT NULL,
+  metric_id   TEXT REFERENCES metrics(id) ON DELETE SET NULL,
+  target_date TEXT,
+  note        TEXT,
+  sort        INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id               TEXT PRIMARY KEY,
+  goal_id          TEXT REFERENCES goals(id) ON DELETE CASCADE,
+  title            TEXT NOT NULL,
+  estimate_minutes INTEGER,
+  actual_minutes   INTEGER,
+  due_on           TEXT,
+  done_on          TEXT,
+  sort             INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id                TEXT PRIMARY KEY,
+  intervention_id   TEXT NOT NULL,
+  ordinal           INTEGER NOT NULL,
+  date              TEXT NOT NULL,
+  phase             TEXT NOT NULL,
+  status            TEXT NOT NULL,
+  mood_before       INTEGER,
+  mood_after        INTEGER,
+  summary           TEXT NOT NULL DEFAULT '',
+  transcript_status TEXT NOT NULL DEFAULT 'none',
+  agenda_json       TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS sessions_by_date ON sessions(date);
+
+CREATE TABLE IF NOT EXISTS artefacts (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  body_json  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artefacts_by_created ON artefacts(created_at);
+
+CREATE TABLE IF NOT EXISTS transcripts (
+  id            TEXT PRIMARY KEY,
+  session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  origin        TEXT NOT NULL,
+  engine_id     TEXT NOT NULL,
+  captured_at   TEXT NOT NULL,
+  segments_json TEXT NOT NULL
+);
+`;
+
+/** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
+export const SCHEMA_VERSION = "1";

@@ -16,6 +16,7 @@
 "use client";
 
 import { useState } from "react";
+import { saveEntry } from "@/app/log-actions";
 import {
   KIND_LABEL,
   isPrefillable,
@@ -46,21 +47,37 @@ export function QuickLog({
   const [date, setDate] = useState(today);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [pendingCopy, setPendingCopy] = useState<Metric[] | null>(null);
+  // null = nothing to say. Set when a save fails, so a read-only copy is
+  // visible rather than silently dropping what was typed.
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
 
   const entryFor = (metricId: string, on: string) =>
     entries.find((e) => e.metricId === metricId && e.observedOn === on);
 
-  /** Upsert, never append — one row per metric per day. */
+  /**
+   * Upsert, never append — one row per metric per day.
+   *
+   * The local state updates first and the save follows: typing a number must
+   * not wait on a disk. If the save comes back refused we say so rather than
+   * rolling the number back, because silently undoing what someone typed is
+   * worse than showing them it did not stick.
+   */
   function write(metricId: string, patch: Partial<Entry>) {
-    setEntries((prev) => {
-      const rest = prev.filter(
+    const next = {
+      metricId,
+      observedOn: date,
+      state: "logged",
+      ...patch,
+    } as Entry;
+    setEntries((prev) => [
+      ...prev.filter(
         (e) => !(e.metricId === metricId && e.observedOn === date),
-      );
-      return [
-        ...rest,
-        { metricId, observedOn: date, state: "logged", ...patch } as Entry,
-      ];
-    });
+      ),
+      next,
+    ]);
+    void saveEntry(next).then((r) =>
+      setSaveProblem(r.saved ? null : (r.reason ?? "it did not save")),
+    );
   }
 
   const setValue = (id: string, value: number) =>
@@ -92,6 +109,14 @@ export function QuickLog({
 
   return (
     <section className="rounded-lg border border-neutral-800 bg-neutral-950">
+      {saveProblem && (
+        <p
+          role="status"
+          className="border-b border-amber-800 bg-amber-950/40 px-4 py-2 text-xs text-amber-200"
+        >
+          Showing what you typed, but it is not being kept — {saveProblem}.
+        </p>
+      )}
       <header className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
         <button
           onClick={() => setDate(shiftDate(date, -1))}

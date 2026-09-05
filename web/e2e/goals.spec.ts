@@ -150,8 +150,13 @@ test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
 // ── skip is data, not absence ───────────────────────────────────────────────
 test("skip records a state distinct from unanswered", async ({ page }) => {
   await page.goto("/goals");
+  // Screen time, not Gym: the gates now persist through the store, and G4
+  // writes Gym. Skipping an already-answered metric changes its state but not
+  // the answered COUNT, so the delta assertion below would be testing the run
+  // order rather than the app. Screen time and Sleep are the two nothing else
+  // writes to.
   const before = await page.getByText(/\d+ of 7 answered/).textContent();
-  await page.getByRole("button", { name: "Skip Gym" }).click();
+  await page.getByRole("button", { name: "Skip Screen time" }).click();
   await expect(page.getByText("skipped").first()).toBeVisible();
   const after = await page.getByText(/\d+ of 7 answered/).textContent();
   expect(after).not.toBe(before); // a skip counts as answered
@@ -251,4 +256,32 @@ test("G9 client JS for /goals stays under budget", async ({ page }) => {
   // above it so the gate catches REGRESSION — the day someone adds a chart
   // library, this fails. That is the job it can actually do.
   expect(kb).toBeLessThanOrEqual(500);
+});
+
+test("G10 a logged value is written to the store and survives a reload", async ({
+  page,
+}) => {
+  await page.goto("/goals");
+
+  const field = page.getByRole("spinbutton", { name: "Deep work value" });
+
+  // The write is optimistic: local state updates first and the server action
+  // follows, so reloading immediately would race the save. Wait for the action
+  // to come back rather than sleeping.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.status() < 400,
+  );
+  await field.fill("6");
+  await field.blur();
+  await saved;
+
+  // The whole point of the store: it is still there after a full round trip.
+  await page.reload();
+  await expect(
+    page.getByRole("spinbutton", { name: "Deep work value" }),
+  ).toHaveValue("6");
+
+  // and nothing claimed it failed to save
+  await expect(page.getByText(/it is not being kept/)).toHaveCount(0);
+  measured.G10_persists = true;
 });

@@ -34,18 +34,17 @@ test("AR3 a session mark reveals its detail and a link into the session", async 
   page,
 }) => {
   await page.goto(CAL);
-  const mark = page.getByRole("button", { name: /Session 4 on 11 Aug/ });
-  await expect(mark).toBeVisible();
+  // the whole day is the target, not a mark inside it
+  const cell = page.getByRole("gridcell", { name: /11 Aug — session 4/i });
+  await expect(cell).toBeVisible();
+  await cell.click();
 
-  // keyboard, not just hover — focus must reveal the same content
-  await mark.focus();
-  const card = page.getByRole("group", { name: /Session 4 on 11 Aug/ });
-  await expect(card).toBeVisible();
-  await expect(card.getByText(/mood 6 → 7/)).toBeVisible();
-  await expect(card.getByRole("link", { name: "↗ Open" })).toHaveAttribute(
-    "href",
-    "/sessions/sleep-session-4",
-  );
+  const panel = page.getByRole("region", { name: /What happened on 11 Aug/ });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText(/mood 6 → 7/)).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "↗ Open session" }),
+  ).toHaveAttribute("href", "/sessions/sleep-session-4");
 });
 
 test("AR4 a logged day reveals a real sparkline, labelled with values", async ({
@@ -53,8 +52,8 @@ test("AR4 a logged day reveals a real sparkline, labelled with values", async ({
 }) => {
   await page.goto(CAL);
   // 5 Aug is a log-only day in the fixtures
-  await page.getByRole("button", { name: /Logged metrics on 5 Aug/ }).focus();
-  const card = page.getByRole("group", { name: /Logged metrics on 5 Aug/ });
+  await page.getByRole("gridcell", { name: /^5 Aug/ }).click();
+  const card = page.getByRole("region", { name: /What happened on 5 Aug/ });
   await expect(card).toBeVisible();
   const chart = card.getByRole("img").first();
   await expect(chart).toBeVisible();
@@ -109,7 +108,7 @@ test("AR5 the transcript's read-aloud control swaps to Stop and back", async ({
 }) => {
   await stubSpeech(page);
   await page.goto("/artefacts?view=calendar&month=2026-09");
-  await page.getByRole("button", { name: /Transcript captured 3 Sep/ }).focus();
+  await page.getByRole("gridcell", { name: /3 Sept? — a transcript/i }).click();
 
   const play = page.getByRole("button", { name: "Read aloud" });
   await expect(play).toBeVisible();
@@ -148,7 +147,7 @@ test("AR5b when speech cannot start, the control stays offering to start", async
     });
   });
   await page.goto("/artefacts?view=calendar&month=2026-09");
-  await page.getByRole("button", { name: /Transcript captured 3 Sep/ }).focus();
+  await page.getByRole("gridcell", { name: /3 Sept? — a transcript/i }).click();
   await page.getByRole("button", { name: "Read aloud" }).click();
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({
     timeout: 3000,
@@ -170,7 +169,7 @@ test("AR7 every log mark is styled identically — binary, not an intensity ramp
   page,
 }) => {
   await page.goto(CAL);
-  const dots = page.locator("button[aria-label^='Logged metrics on'] > span");
+  const dots = page.locator('[role="gridcell"] span.rounded-full');
   const n = await dots.count();
   expect(n, "no log marks rendered").toBeGreaterThan(5);
   const classes = new Set<string>();
@@ -215,4 +214,87 @@ test("AR9 no critical or serious accessibility violations, both views", async ({
     }
     expect(bad, `${route} has a11y violations`).toHaveLength(0);
   }
+});
+
+// ── Analysis view (docs/PROPOSAL-ANALYSIS.md) ───────────────────────────────
+
+const ANALYSIS = "/artefacts?view=analysis";
+
+test("AN1 every finding states its sample size", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  const cards = page.locator("main article");
+  const n = await cards.count();
+  expect(n, "no findings rendered").toBeGreaterThan(3);
+  for (let i = 0; i < n; i++) {
+    await expect(
+      cards.nth(i).getByText(/^n = \d+$/),
+      `finding ${i} renders without an n`,
+    ).toBeVisible();
+  }
+});
+
+test("AN2 a metric that did not move is reported, not omitted", async ({
+  page,
+}) => {
+  await page.goto(ANALYSIS);
+  // Sleep is 7.50 -> 7.60 in the seed, inside the flat threshold. Silence
+  // would read as "no data".
+  //
+  // Deliberately NOT Deep work, even though it is the flatter example: the
+  // goals gates now WRITE through the store, and G4/G10 both set Deep work.
+  // A gate that reads a value another gate mutates is testing the run order.
+  // Sleep and Screen time are the two nothing writes to.
+  await expect(page.getByText("Sleep has not moved.")).toBeVisible();
+});
+
+test("AN3 the gap in the data is always shown", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  await expect(
+    page.getByText(/\d+ of \d+ sessions have not been analysed/),
+  ).toBeVisible();
+  await expect(page.getByText("What this cannot tell you")).toBeVisible();
+  await expect(page.getByText(/None of these are causes/)).toBeVisible();
+});
+
+test("AN4 no advice and no praise anywhere on the screen", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  const body = (await page.locator("main").innerText()).toLowerCase();
+  for (const banned of [
+    "you should", "well " + "done", "keep " + "it up", "great work",
+    "congratulations", "on track", "proud",
+  ]) {
+    expect(body, `analysis says "${banned}"`).not.toContain(banned);
+  }
+});
+
+test("AN5 a co-occurrence is never phrased as a cause", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  const co = page.locator("main article", { hasText: "Together" });
+  if ((await co.count()) > 0) {
+    await expect(co.first().getByText(/not a cause/)).toBeVisible();
+  }
+});
+
+test("AN6 the view is reachable from the toggle and axe-clean", async ({
+  page,
+}) => {
+  await page.goto(CAL);
+  // scoped to the view toggle: the rail also has an "Analysis" link, to the
+  // separate topic-analysis screen
+  await page
+    .getByRole("navigation", { name: "View" })
+    .getByRole("link", { name: "Analysis" })
+    .click();
+  await expect(page).toHaveURL(/view=analysis/);
+
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const bad = results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  if (bad.length) {
+    console.error(bad.map((v) => `${v.impact}: ${v.id} — ${v.help}`).join("\n"));
+  }
+  expect(bad).toHaveLength(0);
 });

@@ -12,9 +12,8 @@
  * The page says so rather than showing a disabled "New" button.
  */
 import Link from "next/link";
-import { sessions, artefacts } from "@/lib/cbt-fixtures";
-import { transcripts } from "@/lib/transcript-fixtures";
-import { entries, metrics, TODAY } from "@/lib/fixtures";
+import { getStore } from "@/lib/store";
+import { TODAY } from "@/lib/fixtures";
 import {
   buildTimeline,
   defaultMonth,
@@ -31,7 +30,27 @@ import {
 } from "@/lib/timeline";
 import { ChalkCalendar } from "@/components/chalk-calendar";
 import { ArtefactCard } from "@/components/artefact-card";
+import { topicExtractions } from "@/lib/transcript-fixtures";
+import { aggregateTopics } from "@/lib/topic-analysis";
+import {
+  analyse,
+  headlineParagraph,
+  limitsParagraph,
+  type Finding,
+} from "@/lib/analysis";
 import type { CbtArtefact } from "@/lib/cbt";
+import type { Entry, Goal, Metric } from "@/lib/measurements";
+import type { SessionLike } from "@/lib/timeline";
+
+/**
+ * Reads mutable data, so it must never be statically prerendered.
+ *
+ * Without this, `next build` renders the page once against the database as it
+ * was AT BUILD TIME and serves that forever -- which made the store look
+ * broken: a value saved through QuickLog was really in SQLite, but the page
+ * kept showing the build-time snapshot. Caught by the persistence gate.
+ */
+export const dynamic = "force-dynamic";
 
 export default async function ArtefactsPage({
   searchParams,
@@ -39,7 +58,14 @@ export default async function ArtefactsPage({
   searchParams: Promise<{ view?: string; month?: string; kind?: string }>;
 }) {
   const sp = await searchParams;
-  const view = sp.view === "list" ? "list" : "calendar";
+  const view =
+    sp.view === "list" ? "list" : sp.view === "analysis" ? "analysis" : "calendar";
+
+  // Read through the repository rather than importing fixtures directly. On a
+  // machine with a writable disk this is the SQLite file; on a read-only host
+  // it falls back to the fixtures with the same shape (lib/store).
+  const { sessions, artefacts, transcripts, entries, metrics, goals } =
+    await getStore().read();
 
   const timeline = buildTimeline({ sessions, artefacts, transcripts, entries });
   const month =
@@ -58,6 +84,9 @@ export default async function ArtefactsPage({
           <ViewLink href="/artefacts?view=list" on={view === "list"}>
             List
           </ViewLink>
+          <ViewLink href="/artefacts?view=analysis" on={view === "analysis"}>
+            Analysis
+          </ViewLink>
         </nav>
       </div>
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
@@ -69,10 +98,22 @@ export default async function ArtefactsPage({
         <p className="text-sm text-neutral-400">
           Nothing captured yet. Artefacts appear here as sessions produce them.
         </p>
+      ) : view === "analysis" ? (
+        <AnalysisView
+          metrics={metrics}
+          entries={entries}
+          goals={goals}
+          sessions={sessions}
+        />
       ) : view === "calendar" ? (
-        <CalendarView timeline={timeline} month={month} />
+        <CalendarView
+          timeline={timeline}
+          month={month}
+          metrics={metrics}
+          entries={entries}
+        />
       ) : (
-        <ListView kind={sp.kind} />
+        <ListView kind={sp.kind} artefacts={artefacts} sessions={sessions} />
       )}
     </div>
   );
@@ -105,9 +146,13 @@ function ViewLink({
 function CalendarView({
   timeline,
   month,
+  metrics,
+  entries,
 }: {
   timeline: ReturnType<typeof buildTimeline>;
   month: string;
+  metrics: Metric[];
+  entries: Entry[];
 }) {
   const weeks = monthGrid(month);
   const byDay = eventsByDay(timeline);
@@ -197,7 +242,15 @@ function describeEvent(e: TimelineEvent): string {
   }
 }
 
-function ListView({ kind }: { kind?: string }) {
+function ListView({
+  kind,
+  artefacts,
+  sessions,
+}: {
+  kind?: string;
+  artefacts: CbtArtefact[];
+  sessions: SessionLike[];
+}) {
   const valid = ARTEFACT_KINDS.includes(kind as CbtArtefact["kind"])
     ? (kind as CbtArtefact["kind"])
     : null;
@@ -296,5 +349,105 @@ function FilterChip({
     >
       {children}
     </Link>
+  );
+}
+
+
+/**
+ * The Analysis view (docs/PROPOSAL-ANALYSIS.md).
+ *
+ * Replaces the calendar in the same slot rather than drawing over it: the
+ * calendar is not context for the analysis, and a panel over a grid is
+ * unreadable at these sizes.
+ *
+ * Every number here comes from `lib/analysis.ts`. This component chooses no
+ * thresholds and computes no averages — if it did, the honesty rules would be
+ * in JSX where they cannot be tested.
+ */
+function AnalysisView({
+  metrics,
+  entries,
+  goals,
+  sessions,
+}: {
+  metrics: Metric[];
+  entries: Entry[];
+  goals: Goal[];
+  sessions: SessionLike[];
+}) {
+  const topics = aggregateTopics(topicExtractions, {
+    sessionsTotal: sessions.length,
+    ordinalOf: (id) => sessions.find((s) => s.id === id)?.ordinal ?? 0,
+  });
+  const a = analyse({ metrics, entries, goals, sessions, topics });
+
+  return (
+    <section className="space-y-6">
+      <p className="max-w-prose text-[15px] leading-relaxed text-neutral-200">
+        {headlineParagraph(a)}
+      </p>
+
+      {a.findings.length > 0 && (
+        <ul className="space-y-3">
+          {a.findings.map((f) => (
+            <li key={f.id}>
+              <FindingCard finding={f} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
+        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          What this cannot tell you
+        </h3>
+        <p className="max-w-prose text-xs leading-relaxed text-neutral-400">
+          {limitsParagraph(a)}
+        </p>
+      </section>
+    </section>
+  );
+}
+
+const FINDING_LABEL: Record<Finding["kind"], string> = {
+  trend: "Trend",
+  flat: "No change",
+  goal: "Against a goal",
+  cooccurrence: "Together",
+  topic: "Recurring",
+  "session-mood": "Sessions",
+  coverage: "Gap in the data",
+};
+
+function FindingCard({ finding: f }: { finding: Finding }) {
+  return (
+    <article
+      className={`rounded-lg border bg-neutral-950 p-4 ${
+        f.kind === "coverage"
+          ? "border-neutral-700"
+          : "border-neutral-800"
+      }`}
+    >
+      <div className="mb-1.5 flex flex-wrap items-baseline gap-x-3">
+        <span className="text-[10px] uppercase tracking-widest text-neutral-400">
+          {FINDING_LABEL[f.kind]}
+        </span>
+        {/* n is never optional and never a footnote */}
+        <span className="text-[10px] tabular-nums text-neutral-400">
+          n = {f.n}
+        </span>
+        {f.confidence === "weak" && (
+          <span className="rounded border border-neutral-700 px-1.5 text-[10px] text-neutral-400">
+            weak
+          </span>
+        )}
+      </div>
+      <p className="text-sm font-medium text-neutral-100">{f.headline}</p>
+      {f.detail && (
+        <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
+          {f.detail}
+        </p>
+      )}
+    </article>
   );
 }
