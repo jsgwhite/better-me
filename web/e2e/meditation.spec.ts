@@ -129,6 +129,68 @@ test("M7 a sit writes nothing but the voice-preference list", async ({
   }
 });
 
+/**
+ * M9 — the sound bed survives starting the sit.
+ *
+ * The bug this pins: the visibilitychange effect had `phase` in its deps and
+ * called teardown() in its cleanup, so React closed the AudioContext on every
+ * phase change — and begin() ends by setting phase to "running". The bed was
+ * destroyed milliseconds after Begin, mid fade-in, along with every bell.
+ * Speech kept working (it does not use the context), so the symptom was
+ * "the voice works but there is no background noise".
+ *
+ * Asserted through the real audio graph: tap every GainNode the app creates,
+ * then check the context is alive and the bed gain actually reached its target.
+ */
+test("M9 the sound bed is still alive after Begin", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      __gains: { gain: GainNode; ctx: BaseAudioContext }[];
+    };
+    w.__gains = [];
+    const orig = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function (this: AudioContext) {
+      const g = orig.call(this);
+      w.__gains.push({ gain: g, ctx: this });
+      return g;
+    };
+  });
+
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "Brown noise" }).click();
+  await page.getByRole("button", { name: "Begin" }).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+  // past the 0.8s fade-in
+  await page.waitForTimeout(1500);
+
+  const audio = await page.evaluate(() => {
+    const w = window as unknown as {
+      __gains: { gain: GainNode; ctx: BaseAudioContext }[];
+    };
+    const states = w.__gains.map((g) => g.ctx.state);
+    return {
+      gainCount: w.__gains.length,
+      anyClosed: states.includes("closed"),
+      // the bed gain is the first one created, and it ramps to the bed volume
+      bedGain: w.__gains[0]
+        ? Number(w.__gains[0].gain.gain.value.toFixed(3))
+        : null,
+    };
+  });
+
+  expect(audio.gainCount, "no gain nodes created — the bed never started")
+    .toBeGreaterThan(0);
+  expect(
+    audio.anyClosed,
+    "the AudioContext was closed after Begin — teardown is firing on a phase change",
+  ).toBe(false);
+  expect(
+    audio.bedGain,
+    "the bed gain never reached its target — it was torn down mid fade-in",
+  ).toBeGreaterThan(0.2);
+});
+
 test("M8 no critical or serious accessibility violations", async ({ page }) => {
   await page.goto(ROUTE);
   const results = await new AxeBuilder({ page })
