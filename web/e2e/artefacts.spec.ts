@@ -34,18 +34,17 @@ test("AR3 a session mark reveals its detail and a link into the session", async 
   page,
 }) => {
   await page.goto(CAL);
-  const mark = page.getByRole("button", { name: /Session 4 on 11 Aug/ });
-  await expect(mark).toBeVisible();
+  // the whole day is the target, not a mark inside it
+  const cell = page.getByRole("gridcell", { name: /11 Aug — session 4/i });
+  await expect(cell).toBeVisible();
+  await cell.click();
 
-  // keyboard, not just hover — focus must reveal the same content
-  await mark.focus();
-  const card = page.getByRole("group", { name: /Session 4 on 11 Aug/ });
-  await expect(card).toBeVisible();
-  await expect(card.getByText(/mood 6 → 7/)).toBeVisible();
-  await expect(card.getByRole("link", { name: "↗ Open" })).toHaveAttribute(
-    "href",
-    "/sessions/sleep-session-4",
-  );
+  const panel = page.getByRole("region", { name: /What happened on 11 Aug/ });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText(/mood 6 → 7/)).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "↗ Open session" }),
+  ).toHaveAttribute("href", "/sessions/sleep-session-4");
 });
 
 test("AR4 a logged day reveals a real sparkline, labelled with values", async ({
@@ -53,8 +52,8 @@ test("AR4 a logged day reveals a real sparkline, labelled with values", async ({
 }) => {
   await page.goto(CAL);
   // 5 Aug is a log-only day in the fixtures
-  await page.getByRole("button", { name: /Logged metrics on 5 Aug/ }).focus();
-  const card = page.getByRole("group", { name: /Logged metrics on 5 Aug/ });
+  await page.getByRole("gridcell", { name: /^5 Aug/ }).click();
+  const card = page.getByRole("region", { name: /What happened on 5 Aug/ });
   await expect(card).toBeVisible();
   const chart = card.getByRole("img").first();
   await expect(chart).toBeVisible();
@@ -109,7 +108,7 @@ test("AR5 the transcript's read-aloud control swaps to Stop and back", async ({
 }) => {
   await stubSpeech(page);
   await page.goto("/artefacts?view=calendar&month=2026-09");
-  await page.getByRole("button", { name: /Transcript captured 3 Sep/ }).focus();
+  await page.getByRole("gridcell", { name: /3 Sept? — a transcript/i }).click();
 
   const play = page.getByRole("button", { name: "Read aloud" });
   await expect(play).toBeVisible();
@@ -148,7 +147,7 @@ test("AR5b when speech cannot start, the control stays offering to start", async
     });
   });
   await page.goto("/artefacts?view=calendar&month=2026-09");
-  await page.getByRole("button", { name: /Transcript captured 3 Sep/ }).focus();
+  await page.getByRole("gridcell", { name: /3 Sept? — a transcript/i }).click();
   await page.getByRole("button", { name: "Read aloud" }).click();
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({
     timeout: 3000,
@@ -170,7 +169,7 @@ test("AR7 every log mark is styled identically — binary, not an intensity ramp
   page,
 }) => {
   await page.goto(CAL);
-  const dots = page.locator("button[aria-label^='Logged metrics on'] > span");
+  const dots = page.locator('[role="gridcell"] span.rounded-full');
   const n = await dots.count();
   expect(n, "no log marks rendered").toBeGreaterThan(5);
   const classes = new Set<string>();

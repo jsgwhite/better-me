@@ -5,9 +5,20 @@
  *
  * Same split as `chalk-topic-map.tsx`: rough.js draws the FRAME so it looks
  * hand-ruled, and the content on top stays crisp, selectable, focusable text.
- * The chalk is decoration over real DOM — every mark is a focusable element
- * with a revealed card, and the same events are listed in plain markup beneath
- * the grid.
+ *
+ * INTERACTION MODEL — the day is the unit, not the mark.
+ *
+ * The first pass hung a hover-card off every individual mark. Three things
+ * were wrong with that: the marks were not really clickable (the trigger was a
+ * no-op focus target), a card opened over the neighbouring days and hid them,
+ * and a cell with four marks meant four overlapping popovers fighting for the
+ * same few pixels.
+ *
+ * Now the whole cell is one button, and the detail for the selected day opens
+ * in a panel BENEATH the grid. Nothing ever covers the calendar, there is one
+ * target per day instead of four, it works on touch, and arrow keys walk the
+ * month. The marks are decoration; the cell's accessible name says what is
+ * there.
  *
  * What this is deliberately NOT (docs/UI-ARTEFACTS.md §4): a heatmap. Nothing
  * is counted across days, the log mark is one size and one grey whether you
@@ -15,10 +26,9 @@
  * function anywhere that looks at whether two days are adjacent.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import rough from "roughjs";
-import { HoverCard } from "@/components/hover-card";
 import { SpeakButton } from "@/components/speak-button";
 import { Sparkline } from "@/components/sparkline";
 import {
@@ -30,9 +40,9 @@ import {
 import type { Entry, Metric } from "@/lib/measurements";
 import { formatTimestamp } from "@/lib/transcription";
 
-const CELL_W = 118;
-const CELL_H = 86;
-const HEAD_H = 26;
+const CELL_W = 122;
+const CELL_H = 92;
+const HEAD_H = 28;
 const COLS = 7;
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MAX_MARKS = 4;
@@ -40,6 +50,27 @@ const MAX_MARKS = 4;
 export interface DayEvents {
   on: string;
   events: TimelineEvent[];
+}
+
+/** A short human summary of a day, used as the cell's accessible name. */
+function describeDay(on: string, events: TimelineEvent[]): string {
+  if (events.length === 0) return `${dayLabel(on)} — nothing captured`;
+  const bits: string[] = [];
+  const sessions = events.filter((e) => e.kind === "session");
+  const artefacts = events.filter((e) => e.kind === "artefact");
+  const transcripts = events.filter((e) => e.kind === "transcript");
+  const logs = events.filter((e) => e.kind === "log");
+  for (const s of sessions) {
+    if (s.kind === "session") bits.push(`session ${s.ordinal}`);
+  }
+  if (artefacts.length)
+    bits.push(`${artefacts.length} artefact${artefacts.length === 1 ? "" : "s"}`);
+  if (transcripts.length) bits.push("a transcript");
+  for (const l of logs) {
+    if (l.kind === "log")
+      bits.push(`${l.metricIds.length} metrics logged`);
+  }
+  return `${dayLabel(on)} — ${bits.join(", ")}`;
 }
 
 export function ChalkCalendar({
@@ -58,9 +89,25 @@ export function ChalkCalendar({
   entries: Entry[];
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const byDay = new Map(days.map((d) => [d.on, d.events]));
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const byDay = useMemo(
+    () => new Map(days.map((d) => [d.on, d.events])),
+    [days],
+  );
   const width = COLS * CELL_W;
   const height = HEAD_H + weeks.length * CELL_H;
+
+  // Open on the last day of this month that actually has something on it, so
+  // the panel is never empty on arrival. Falls back to no selection.
+  const initial = useMemo(() => {
+    const inMonth = weeks
+      .flat()
+      .filter((c) => c.inMonth && (byDay.get(c.on)?.length ?? 0) > 0);
+    return inMonth.length > 0 ? inMonth[inMonth.length - 1].on : null;
+  }, [weeks, byDay]);
+
+  const [selected, setSelected] = useState<string | null>(initial);
+  useEffect(() => setSelected(initial), [initial]);
 
   // Chalk frame. Redrawn whenever the month changes; every generated node is
   // tagged so a StrictMode double-invoke cannot leave two frames stacked.
@@ -78,7 +125,6 @@ export function ChalkCalendar({
     };
     const drawn: SVGGElement[] = [];
 
-    // the rule under the weekday header
     const rule = rc.line(0, HEAD_H - 2, width, HEAD_H - 2, {
       ...faint,
       strokeWidth: 1.2,
@@ -131,46 +177,96 @@ export function ChalkCalendar({
     return () => drawn.forEach((g) => g.remove());
   }, [month, weeks, width]);
 
+  /** Arrow keys walk the grid, the way a calendar should. */
+  function onGridKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    const step =
+      e.key === "ArrowRight" ? 1
+      : e.key === "ArrowLeft" ? -1
+      : e.key === "ArrowDown" ? COLS
+      : e.key === "ArrowUp" ? -COLS
+      : 0;
+    if (step === 0) return;
+    const flat = weeks.flat();
+    const i = flat.findIndex((c) => c.on === selected);
+    if (i === -1) return;
+    const next = flat[i + step];
+    if (!next) return;
+    e.preventDefault();
+    setSelected(next.on);
+    gridRef.current
+      ?.querySelector<HTMLButtonElement>(`button[data-day="${next.on}"]`)
+      ?.focus();
+  }
+
   return (
-    <div className="overflow-x-auto">
-      <div className="relative" style={{ width, height }}>
-        <svg
-          ref={svgRef}
-          width={width}
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-        />
+    <div className="space-y-4">
+      <div className="overflow-x-auto">
+        <div className="relative" style={{ width, height }}>
+          <svg
+            ref={svgRef}
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+          />
 
-        <div
-          className="absolute inset-0 grid"
-          style={{
-            gridTemplateColumns: `repeat(${COLS}, ${CELL_W}px)`,
-            gridTemplateRows: `${HEAD_H}px repeat(${weeks.length}, ${CELL_H}px)`,
-          }}
-        >
-          {DOW.map((d) => (
-            <div
-              key={d}
-              className="px-2 text-[10px] uppercase tracking-widest text-neutral-400"
-            >
-              {d}
+          <div
+            ref={gridRef}
+            role="grid"
+            aria-label="Days this month"
+            onKeyDown={onGridKeyDown}
+            className="absolute inset-0 grid"
+            style={{
+              gridTemplateColumns: `repeat(${COLS}, ${CELL_W}px)`,
+              gridTemplateRows: `${HEAD_H}px repeat(${weeks.length}, ${CELL_H}px)`,
+            }}
+          >
+            {/*
+              `display: contents` on each row keeps the ARIA structure honest
+              (grid > row > gridcell, which axe requires) while letting the
+              cells lay themselves out in the parent CSS grid.
+            */}
+            <div role="row" style={{ display: "contents" }}>
+              {DOW.map((d) => (
+                <div
+                  key={d}
+                  role="columnheader"
+                  className="px-2 text-[10px] uppercase tracking-widest text-neutral-400"
+                >
+                  {d}
+                </div>
+              ))}
             </div>
-          ))}
 
-          {weeks.flat().map((cell) => (
-            <DayCell
-              key={cell.on}
-              cell={cell}
-              events={byDay.get(cell.on) ?? []}
-              isToday={cell.on === today}
-              metrics={metrics}
-              entries={entries}
-            />
-          ))}
+            {weeks.map((week) => (
+              <div
+                key={week[0].on}
+                role="row"
+                style={{ display: "contents" }}
+              >
+                {week.map((cell) => (
+                  <DayCell
+                    key={cell.on}
+                    cell={cell}
+                    events={byDay.get(cell.on) ?? []}
+                    isToday={cell.on === today}
+                    isSelected={cell.on === selected}
+                    onSelect={() => setSelected(cell.on)}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
+
+      <DayPanel
+        on={selected}
+        events={selected ? (byDay.get(selected) ?? []) : []}
+        metrics={metrics}
+        entries={entries}
+      />
     </div>
   );
 }
@@ -179,50 +275,138 @@ function DayCell({
   cell,
   events,
   isToday,
-  metrics,
-  entries,
+  isSelected,
+  onSelect,
 }: {
   cell: CalendarCell;
   events: TimelineEvent[];
   isToday: boolean;
-  metrics: Metric[];
-  entries: Entry[];
+  isSelected: boolean;
+  onSelect: () => void;
 }) {
   const shown = events.slice(0, MAX_MARKS);
   const extra = events.length - shown.length;
   const dayNum = Number(cell.on.slice(8, 10));
 
   return (
-    <div className="overflow-hidden p-1.5">
-      <div
-        className={`text-[11px] tabular-nums ${
+    <button
+      type="button"
+      role="gridcell"
+      data-day={cell.on}
+      aria-label={describeDay(cell.on, events)}
+      aria-selected={isSelected}
+      // Only the selected cell is in the tab order; arrow keys move within the
+      // grid. Standard roving-tabindex, so a month is one Tab stop, not 42.
+      tabIndex={isSelected ? 0 : -1}
+      onClick={onSelect}
+      className={[
+        "flex flex-col items-start gap-1 overflow-hidden rounded-md p-1.5 text-left transition-colors",
+        "outline-none focus-visible:ring-1 focus-visible:ring-amber-600",
+        isSelected ? "bg-amber-950/30" : "hover:bg-neutral-800/40",
+      ].join(" ")}
+    >
+      <span
+        className={[
+          "text-[11px] tabular-nums",
           !cell.inMonth
             ? "text-neutral-600"
-            : isToday
-              ? "text-neutral-100"
-              : "text-neutral-300"
-        }`}
+            : isSelected
+              ? "text-amber-200"
+              : isToday
+                ? "text-neutral-100"
+                : "text-neutral-300",
+        ].join(" ")}
       >
         {dayNum}
-      </div>
-      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      </span>
+
+      <span
+        aria-hidden="true"
+        className="flex flex-wrap items-center gap-1 leading-none"
+      >
         {shown.map((e) => (
-          <Mark
-            key={e.id}
-            event={e}
-            metrics={metrics}
-            entries={entries}
-          />
+          <CellMark key={e.id} event={e} />
         ))}
         {extra > 0 && (
           <span className="text-[10px] text-neutral-400">+{extra}</span>
         )}
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }
 
-function Mark({
+/** Purely visual — the cell's aria-label carries the meaning. */
+function CellMark({ event }: { event: TimelineEvent }) {
+  switch (event.kind) {
+    case "session":
+      return (
+        <span className="rounded bg-amber-900/50 px-1 py-px text-[10px] font-medium text-amber-200">
+          S{event.ordinal}
+        </span>
+      );
+    case "artefact":
+      return (
+        <span className="text-[11px] text-neutral-300">
+          {ARTEFACT_GLYPH[event.artefactKind].glyph}
+        </span>
+      );
+    case "transcript":
+      return <span className="text-[11px] text-neutral-300">◉</span>;
+    case "log":
+      return (
+        <span className="inline-block h-1 w-1 rounded-full bg-neutral-500" />
+      );
+  }
+}
+
+/**
+ * Everything on the selected day, with room to breathe and real controls.
+ * Below the grid, never over it.
+ */
+function DayPanel({
+  on,
+  events,
+  metrics,
+  entries,
+}: {
+  on: string | null;
+  events: TimelineEvent[];
+  metrics: Metric[];
+  entries: Entry[];
+}) {
+  if (!on) {
+    return (
+      <p className="rounded-lg border border-neutral-800 bg-neutral-950 p-4 text-sm text-neutral-400">
+        Pick a day to see what was captured.
+      </p>
+    );
+  }
+
+  return (
+    <section
+      aria-live="polite"
+      aria-label={`What happened on ${dayLabel(on)}`}
+      className="rounded-lg border border-neutral-800 bg-neutral-950 p-4"
+    >
+      <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+        {dayLabel(on)}
+      </h3>
+      {events.length === 0 ? (
+        <p className="text-sm text-neutral-400">Nothing captured on this day.</p>
+      ) : (
+        <ul className="space-y-3">
+          {events.map((e) => (
+            <li key={e.id}>
+              <DayEntry event={e} metrics={metrics} entries={entries} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DayEntry({
   event,
   metrics,
   entries,
@@ -234,32 +418,27 @@ function Mark({
   switch (event.kind) {
     case "session":
       return (
-        <HoverCard
-          label={`Session ${event.ordinal} on ${dayLabel(event.on)}`}
-          trigger={
-            <span className="text-[11px] font-medium text-amber-500">
-              ◈ S{event.ordinal}
+        <div className="border-l-2 border-amber-800 pl-3">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-sm font-medium text-amber-200">
+              Session {event.ordinal}
             </span>
-          }
-        >
-          <p className="text-[11px] uppercase tracking-widest text-neutral-400">
-            Session {event.ordinal} · {dayLabel(event.on)}
-          </p>
-          <p className="mt-1 text-xs text-neutral-300">
-            mood {event.moodBefore ?? "—"} → {event.moodAfter ?? "—"} ·{" "}
-            {event.artefactCount} artefact
-            {event.artefactCount === 1 ? "" : "s"}
-            {event.transcriptStatus !== "none" && " · transcript"}
-          </p>
-          <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-neutral-400">
+            <span className="text-xs text-neutral-400">
+              mood {event.moodBefore ?? "—"} → {event.moodAfter ?? "—"} ·{" "}
+              {event.artefactCount} artefact
+              {event.artefactCount === 1 ? "" : "s"}
+              {event.transcriptStatus !== "none" && " · transcript"}
+            </span>
+          </div>
+          <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
             {event.summary}
           </p>
-          <div className="mt-2 flex gap-1.5">
+          <div className="mt-2 flex flex-wrap gap-2">
             <Link
               href={`/sessions/${event.id}`}
               className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:border-neutral-500"
             >
-              ↗ Open
+              ↗ Open session
             </Link>
             {event.status === "in_progress" && (
               <Link
@@ -270,59 +449,51 @@ function Mark({
               </Link>
             )}
           </div>
-        </HoverCard>
+        </div>
       );
 
     case "artefact": {
       const g = ARTEFACT_GLYPH[event.artefactKind];
       return (
-        <HoverCard
-          label={`${g.label} on ${dayLabel(event.on)}`}
-          trigger={
-            <span className="text-[11px] text-neutral-300" title={g.label}>
-              {g.glyph}
+        <div className="border-l-2 border-neutral-700 pl-3">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-sm text-neutral-200">
+              {g.glyph} {g.label}
             </span>
-          }
-        >
-          <p className="text-[11px] uppercase tracking-widest text-neutral-400">
-            {g.label}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-neutral-300">
+            <span className="text-xs text-neutral-400">
+              {event.sessionOrdinal !== null
+                ? `from session ${event.sessionOrdinal}`
+                : "not tied to a session"}
+            </span>
+          </div>
+          <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
             {event.headline}
           </p>
-          <p className="mt-1 text-[11px] text-neutral-400">
-            {event.sessionOrdinal !== null
-              ? `from session ${event.sessionOrdinal}`
-              : "not tied to a session"}
-          </p>
-          <div className="mt-2">
-            <Link
-              href={`/artefacts?view=list#a-${event.id}`}
-              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:border-neutral-500"
-            >
-              ↗ Open
-            </Link>
-          </div>
-        </HoverCard>
+          <Link
+            href={`/artefacts?view=list#a-${event.id}`}
+            className="mt-2 inline-block rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:border-neutral-500"
+          >
+            ↗ Open artefact
+          </Link>
+        </div>
       );
     }
 
     case "transcript":
       return (
-        <HoverCard
-          label={`Transcript captured ${dayLabel(event.on)}`}
-          trigger={<span className="text-[11px] text-neutral-300">◉</span>}
-        >
-          <p className="text-[11px] uppercase tracking-widest text-neutral-400">
-            Transcript · {formatTimestamp(event.durationMs)}
-          </p>
-          <p className="mt-1 text-[11px] text-neutral-400">
-            {event.sessionOrdinal !== null
-              ? `from session ${event.sessionOrdinal}`
-              : "no session"}{" "}
-            · {event.engineId}
-          </p>
-          <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-neutral-300">
+        <div className="border-l-2 border-neutral-700 pl-3">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-sm text-neutral-200">
+              ◉ Transcript · {formatTimestamp(event.durationMs)}
+            </span>
+            <span className="text-xs text-neutral-400">
+              {event.sessionOrdinal !== null
+                ? `from session ${event.sessionOrdinal}`
+                : "no session"}{" "}
+              · {event.engineId}
+            </span>
+          </div>
+          <p className="mt-1 line-clamp-3 max-w-prose text-xs leading-relaxed text-neutral-400">
             {event.text}
           </p>
           <p className="mt-1 text-[11px] text-neutral-400">
@@ -331,25 +502,20 @@ function Mark({
           <div className="mt-2">
             <SpeakButton text={event.text} label="Read aloud" />
           </div>
-        </HoverCard>
+        </div>
       );
 
     case "log": {
       const logged = metrics.filter((m) => event.metricIds.includes(m.id));
       return (
-        <HoverCard
-          label={`Logged metrics on ${dayLabel(event.on)}`}
-          trigger={
-            <span className="text-[11px] leading-none text-neutral-400">·</span>
-          }
-        >
-          <p className="text-[11px] uppercase tracking-widest text-neutral-400">
-            {dayLabel(event.on)} · logged {logged.length} of {metrics.length}
-          </p>
+        <div className="border-l-2 border-neutral-800 pl-3">
+          <span className="text-sm text-neutral-200">
+            Logged {logged.length} of {metrics.length} metrics
+          </span>
           <ul className="mt-1.5 space-y-1">
             {logged.map((m) => (
-              <li key={m.id} className="flex items-center gap-2">
-                <span className="w-20 shrink-0 truncate text-[11px] text-neutral-300">
+              <li key={m.id} className="flex items-center gap-3">
+                <span className="w-24 shrink-0 truncate text-xs text-neutral-300">
                   {m.name}
                 </span>
                 <Sparkline
@@ -357,8 +523,8 @@ function Mark({
                   entries={entries}
                   days={14}
                   endOn={event.on}
-                  width={96}
-                  height={20}
+                  width={120}
+                  height={22}
                 />
               </li>
             ))}
@@ -366,7 +532,7 @@ function Mark({
           <p className="mt-1.5 text-[11px] text-neutral-400">
             The last 14 days up to this one. Nothing here is a target.
           </p>
-        </HoverCard>
+        </div>
       );
     }
   }
