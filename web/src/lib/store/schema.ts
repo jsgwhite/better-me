@@ -20,6 +20,16 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 
+-- User-facing settings: feature toggles and the model API key.
+-- SERVER SIDE ONLY. A row with secret=1 must never be returned to a client
+-- component or rendered; the page shows "set" or "not set" and nothing else.
+-- Gate G-P1 walks the client bundle for exactly this.
+CREATE TABLE IF NOT EXISTS settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL,
+  secret INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS metrics (
   id          TEXT PRIMARY KEY,
   name        TEXT NOT NULL,

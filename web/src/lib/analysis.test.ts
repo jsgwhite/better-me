@@ -173,3 +173,23 @@ describe("the paragraphs", () => {
     expect(l).toContain("not long enough");
   });
 });
+
+describe("co-occurrence is ranked and capped", () => {
+  const a = analyse(real());
+
+  it("shows at most two, and never above the things that actually happened", () => {
+    const co = a.findings.filter((f) => f.kind === "cooccurrence");
+    expect(co.length).toBeLessThanOrEqual(2);
+    const others = a.findings.filter(
+      (f) => f.kind === "trend" || f.kind === "goal" || f.kind === "topic",
+    );
+    for (const c of co) {
+      for (const o of others) {
+        expect(
+          o.salience,
+          `${c.id} outranks ${o.id} — a coincidence is leading the screen`,
+        ).toBeGreaterThan(c.salience);
+      }
+    }
+  });
+});

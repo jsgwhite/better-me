@@ -19,7 +19,7 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
-import type { Snapshot, Store } from "./types";
+import type { SettingSummary, Snapshot, Store } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -239,6 +239,45 @@ export class SqliteStore implements Store {
            state = excluded.state, value = excluded.value, note = excluded.note`,
       )
       .run(e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null);
+  }
+
+  async listSettings(): Promise<SettingSummary[]> {
+    return (this.db.prepare("SELECT * FROM settings ORDER BY key").all() as Row[]).map(
+      (r) => {
+        const secret = Number(r.secret) === 1;
+        return {
+          key: str(r.key),
+          // A secret's value never leaves this method.
+          value: secret ? null : str(r.value),
+          secret,
+          isSet: str(r.value).length > 0,
+        };
+      },
+    );
+  }
+
+  async putSetting(
+    key: string,
+    value: string,
+    opts?: { secret?: boolean },
+  ): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO settings (key,value,secret) VALUES (?,?,?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, secret = excluded.secret`,
+      )
+      .run(key, value, opts?.secret ? 1 : 0);
+  }
+
+  async clearSetting(key: string): Promise<void> {
+    this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  }
+
+  async readSecret(key: string): Promise<string | null> {
+    const r = this.db
+      .prepare("SELECT value FROM settings WHERE key = ?")
+      .get(key) as Row | undefined;
+    return r ? str(r.value) : null;
   }
 
   close(): void {

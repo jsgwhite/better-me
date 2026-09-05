@@ -25,6 +25,15 @@ export interface Snapshot {
   transcripts: TranscriptLike[];
 }
 
+/** What the Settings screen may know about a stored value. */
+export interface SettingSummary {
+  key: string;
+  /** the value, or null when it is a secret */
+  value: string | null;
+  secret: boolean;
+  isSet: boolean;
+}
+
 export interface Store {
   /** Which implementation answered — rendered in Settings, never guessed. */
   readonly kind: "sqlite" | "fixtures";
@@ -41,4 +50,15 @@ export interface Store {
    * logged-with-a-zero.
    */
   putEntry(e: Entry | { metricId: string; observedOn: string; clear: true }): Promise<void>;
+
+  /**
+   * Settings, with secrets redacted. A secret's value is NEVER returned —
+   * callers get `isSet` and nothing more, so a settings page cannot leak a key
+   * into the client bundle even by accident.
+   */
+  listSettings(): Promise<SettingSummary[]>;
+  putSetting(key: string, value: string, opts?: { secret?: boolean }): Promise<void>;
+  clearSetting(key: string): Promise<void>;
+  /** Server-side only: the real value. Never call this from a component. */
+  readSecret(key: string): Promise<string | null>;
 }

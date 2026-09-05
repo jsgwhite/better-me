@@ -66,6 +66,8 @@ export const SPLIT_MIN_N = 5;
 export const FLAT_THRESHOLD = 0.05;
 /** Sessions rated at both ends, below which mood says nothing. */
 export const MOOD_MIN_N = 3;
+/** At most this many co-occurrence findings, strongest first. */
+export const MAX_COOCCURRENCE = 2;
 
 const round = (n: number, dp = 1) => Number(n.toFixed(dp));
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
@@ -136,7 +138,7 @@ export function analyse(input: AnalyseInput): Analysis {
         detail,
         n: pts.length,
         confidence: "clear",
-        salience: 0.4,
+        salience: 0.45,
       });
     } else {
       findings.push({
@@ -151,7 +153,7 @@ export function analyse(input: AnalyseInput): Analysis {
             : ""),
         n: pts.length,
         confidence: rel < 0.12 ? "weak" : "clear",
-        salience: Math.min(1, 0.5 + rel),
+        salience: Math.min(1, 0.55 + rel),
       });
     }
   }
@@ -177,11 +179,16 @@ export function analyse(input: AnalyseInput): Analysis {
             : "",
       n: pts.length,
       confidence: "clear",
-      salience: 0.7,
+      salience: 0.8,
     });
   }
 
   // ---- co-occurrence: a yes/no metric against each numeric one ------------
+  // Co-occurrence is the weakest kind of finding here and the easiest to
+  // over-read, so it ranks below everything else and only the strongest couple
+  // are shown. Two metrics that both happen to be logged on the same days will
+  // "correlate" perfectly and mean nothing.
+  const cooccurrences: Finding[] = [];
   const flags = metrics.filter((m) => m.valueKind === "bool");
   const numerics = metrics.filter(
     (m) => m.valueKind !== "bool" && m.valueKind !== "rating",
@@ -201,7 +208,7 @@ export function analyse(input: AnalyseInput): Analysis {
       const da = mean(on) - mean(off);
       const rel = mean(off) === 0 ? 0 : Math.abs(da) / Math.abs(mean(off));
       if (rel < FLAT_THRESHOLD) continue; // no difference worth a sentence
-      findings.push({
+      cooccurrences.push({
         id: `co-${f.id}-${m.id}`,
         kind: "cooccurrence",
         metricId: m.id,
@@ -212,10 +219,12 @@ export function analyse(input: AnalyseInput): Analysis {
           `That is a difference, not a cause${rel < 0.12 ? ", and at this sample size it is a coincidence until it survives another month" : ""}.`,
         n: on.length + off.length,
         confidence: rel < 0.12 ? "weak" : "clear",
-        salience: Math.min(0.9, 0.35 + rel),
+        salience: Math.min(0.4, 0.2 + rel * 0.5),
       });
     }
   }
+  cooccurrences.sort((a, b) => b.salience - a.salience);
+  findings.push(...cooccurrences.slice(0, MAX_COOCCURRENCE));
 
   // ---- mood across sessions ----------------------------------------------
   const rated = sessions.filter(
@@ -246,7 +255,7 @@ export function analyse(input: AnalyseInput): Analysis {
       detail: `Sessions ${t.sessionOrdinals.join(", ")}, ${t.totalMentions} mentions in total, out of ${topics.sessionsAnalysed} sessions analysed.`,
       n: t.sessionCount,
       confidence: t.sessionCount >= 3 ? "clear" : "weak",
-      salience: 0.75,
+      salience: 0.7,
     });
   }
 
@@ -262,7 +271,7 @@ export function analyse(input: AnalyseInput): Analysis {
       detail: `Everything above about topics covers ${topics.sessionsAnalysed} sessions, not all ${sessions.length}.`,
       n: sessions.length,
       confidence: "clear",
-      salience: 0.85,
+      salience: 0.65,
     });
   }
 

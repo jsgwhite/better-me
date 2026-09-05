@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { Snapshot, Store } from "./types";
+import type { SettingSummary, Snapshot, Store } from "./types";
 import { metrics, entries, goals, tasks } from "../fixtures";
 import { sessions, artefacts } from "../cbt-fixtures";
 import { transcripts } from "../transcript-fixtures";
@@ -33,6 +33,15 @@ export class FixtureStore implements Store {
 
   async read(): Promise<Snapshot> {
     return fixtureSnapshot();
+  }
+
+  async listSettings(): Promise<SettingSummary[]> {
+    return [];
+  }
+  async putSetting(): Promise<void> {}
+  async clearSetting(): Promise<void> {}
+  async readSecret(): Promise<string | null> {
+    return null;
   }
 
   async putEntry(_e: unknown): Promise<void> {

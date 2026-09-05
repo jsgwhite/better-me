@@ -41,6 +41,7 @@ const ROUTES = [
   "/artefacts",
   "/artefacts?view=list",
   "/goals",
+  "/settings",
 ];
 
 test.describe("safety net reachability", () => {

@@ -32,4 +32,7 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
       { href: "/sources", label: "Sources", glyph: "▤" },
     ],
   },
+  {
+    items: [{ href: "/settings", label: "Settings", glyph: "⚙" }],
+  },
 ];
