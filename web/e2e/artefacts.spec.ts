@@ -215,3 +215,80 @@ test("AR9 no critical or serious accessibility violations, both views", async ({
     expect(bad, `${route} has a11y violations`).toHaveLength(0);
   }
 });
+
+// ── Analysis view (docs/PROPOSAL-ANALYSIS.md) ───────────────────────────────
+
+const ANALYSIS = "/artefacts?view=analysis";
+
+test("AN1 every finding states its sample size", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  const cards = page.locator("main article");
+  const n = await cards.count();
+  expect(n, "no findings rendered").toBeGreaterThan(3);
+  for (let i = 0; i < n; i++) {
+    await expect(
+      cards.nth(i).getByText(/^n = \d+$/),
+      `finding ${i} renders without an n`,
+    ).toBeVisible();
+  }
+});
+
+test("AN2 a metric that did not move is reported, not omitted", async ({
+  page,
+}) => {
+  await page.goto(ANALYSIS);
+  // Deep work is 3.50 -> 3.50 in the data. Silence would read as "no data".
+  await expect(page.getByText("Deep work has not moved.")).toBeVisible();
+});
+
+test("AN3 the gap in the data is always shown", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  await expect(
+    page.getByText(/\d+ of \d+ sessions have not been analysed/),
+  ).toBeVisible();
+  await expect(page.getByText("What this cannot tell you")).toBeVisible();
+  await expect(page.getByText(/None of these are causes/)).toBeVisible();
+});
+
+test("AN4 no advice and no praise anywhere on the screen", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  const body = (await page.locator("main").innerText()).toLowerCase();
+  for (const banned of [
+    "you should", "well " + "done", "keep " + "it up", "great work",
+    "congratulations", "on track", "proud",
+  ]) {
+    expect(body, `analysis says "${banned}"`).not.toContain(banned);
+  }
+});
+
+test("AN5 a co-occurrence is never phrased as a cause", async ({ page }) => {
+  await page.goto(ANALYSIS);
+  const co = page.locator("main article", { hasText: "Together" });
+  if ((await co.count()) > 0) {
+    await expect(co.first().getByText(/not a cause/)).toBeVisible();
+  }
+});
+
+test("AN6 the view is reachable from the toggle and axe-clean", async ({
+  page,
+}) => {
+  await page.goto(CAL);
+  // scoped to the view toggle: the rail also has an "Analysis" link, to the
+  // separate topic-analysis screen
+  await page
+    .getByRole("navigation", { name: "View" })
+    .getByRole("link", { name: "Analysis" })
+    .click();
+  await expect(page).toHaveURL(/view=analysis/);
+
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const bad = results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  if (bad.length) {
+    console.error(bad.map((v) => `${v.impact}: ${v.id} — ${v.help}`).join("\n"));
+  }
+  expect(bad).toHaveLength(0);
+});
