@@ -12,7 +12,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV_GROUPS } from "@/lib/nav";
+import { NAV_GROUPS, isCurrent, type NavItem } from "@/lib/nav";
 
 export function Rail() {
   const pathname = usePathname();
@@ -33,36 +33,24 @@ export function Rail() {
                 {group.heading}
               </div>
             )}
-            {group.items.map((item) => {
-              // Exact match for "/", prefix match for everything else, so
-              // /artefacts/123 still highlights "Artefacts".
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded px-2 py-1.5 text-sm transition-colors ${
-                    active
-                      ? "bg-neutral-800 font-medium text-neutral-100"
-                      : "text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200"
-                  }`}
-                >
-                  <span
-                    className={`w-4 text-center text-xs ${
-                      active ? "text-amber-500" : "text-neutral-400"
-                    }`}
-                  >
-                    {item.glyph}
-                  </span>
-                  {item.label}
-                </Link>
-              );
-            })}
+            {group.items.map((item) => (
+              <div key={item.href} className={item.children ? "mb-3" : undefined}>
+                <RailLink item={item} pathname={pathname} />
+                {item.note && (
+                  <p className="px-2 pb-1 pl-8 text-[10px] leading-snug text-neutral-400">
+                    {item.note}
+                  </p>
+                )}
+                {item.children?.map((child) => (
+                  <RailLink
+                    key={child.href + child.label}
+                    item={child}
+                    pathname={pathname}
+                    nested
+                  />
+                ))}
+              </div>
+            ))}
           </div>
         ))}
       </div>
@@ -94,5 +82,44 @@ export function Rail() {
         </a>
       </div>
     </nav>
+  );
+}
+
+/**
+ * One rail entry. A nested child sits indented and a size smaller; both use
+ * `isCurrent`, so a section head does not light up merely because you are on
+ * one of its children.
+ */
+function RailLink({
+  item,
+  pathname,
+  nested = false,
+}: {
+  item: NavItem;
+  pathname: string;
+  nested?: boolean;
+}) {
+  const active = isCurrent(item, pathname);
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={`flex items-center gap-2.5 rounded px-2 transition-colors ${
+        nested ? "py-1 pl-6 text-[13px]" : "py-1.5 text-sm"
+      } ${
+        active
+          ? "bg-neutral-800 font-medium text-neutral-100"
+          : "text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200"
+      }`}
+    >
+      <span
+        className={`w-4 text-center text-xs ${
+          active ? "text-amber-500" : "text-neutral-400"
+        }`}
+      >
+        {item.glyph}
+      </span>
+      {item.label}
+    </Link>
   );
 }
