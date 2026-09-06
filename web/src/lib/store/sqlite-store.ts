@@ -23,6 +23,7 @@ import type { SettingSummary, Snapshot, Store } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
+import type { Area } from "../piem";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -128,6 +129,22 @@ export class SqliteStore implements Store {
           JSON.stringify(t.segments),
         ],
       );
+      put(
+        `INSERT OR REPLACE INTO areas (id,name,blurb,colour,icon,sort)
+         VALUES (?,?,?,?,?,?)`,
+        data.areas,
+        (a) => [a.id, a.name, a.blurb, a.colour, a.icon, a.sort],
+      );
+      put(
+        `INSERT OR REPLACE INTO goal_areas (goal_id,area_id) VALUES (?,?)`,
+        data.goalAreas,
+        (x) => [x.goalId, x.areaId],
+      );
+      put(
+        `INSERT OR REPLACE INTO metric_areas (metric_id,area_id) VALUES (?,?)`,
+        data.metricAreas,
+        (x) => [x.metricId, x.areaId],
+      );
       this.db
         .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
         .run("schema_version", SCHEMA_VERSION);
@@ -219,7 +236,27 @@ export class SqliteStore implements Store {
       segments: JSON.parse(str(r.segments_json)),
     }));
 
-    return { metrics, entries, goals, tasks, sessions, artefacts, transcripts };
+    const areas: Area[] = q("SELECT * FROM areas ORDER BY sort").map((r) => ({
+      id: str(r.id),
+      name: str(r.name),
+      blurb: str(r.blurb),
+      colour: str(r.colour),
+      icon: str(r.icon),
+      sort: Number(r.sort),
+    }));
+    const goalAreas = q("SELECT * FROM goal_areas").map((r) => ({
+      goalId: str(r.goal_id),
+      areaId: str(r.area_id),
+    }));
+    const metricAreas = q("SELECT * FROM metric_areas").map((r) => ({
+      metricId: str(r.metric_id),
+      areaId: str(r.area_id),
+    }));
+
+    return {
+      metrics, entries, goals, tasks, sessions, artefacts, transcripts,
+      areas, goalAreas, metricAreas,
+    };
   }
 
   async putEntry(

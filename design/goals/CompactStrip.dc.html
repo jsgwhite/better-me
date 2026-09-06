@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); text-decoration: none; }
+    a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+</helmet>
+
+<div style="padding: 32px;">
+  <div class="eyebrow" style="margin-bottom: 6px;">Home screen</div>
+  <h2 style="margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em;">The four areas, on Home</h2>
+  <p style="margin: 0 0 20px; max-width: 62ch; font-size: 13px; color: oklch(70.8% 0 0);">One row near the top of Home. Enough to notice something has moved, and to see that Meaning is still empty — the detail lives on Goals &amp; habits.</p>
+
+  <div class="card" style="padding: 14px 16px; margin-bottom: 18px;">
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px; padding-right: 10px; border-right: 1px solid oklch(26.9% 0 0);">
+        <span style="font-size: 22px; font-weight: 600; color: oklch(70% 0.15 150); line-height: 1;">P</span>
+        <div><div class="num" style="font-size: 15px; color: oklch(97% 0 0);">7.6 h</div><div style="font-size: 11px; color: oklch(70.8% 0 0);">sleep · n = 29</div></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; padding-right: 10px; border-right: 1px solid oklch(26.9% 0 0);">
+        <span style="font-size: 22px; font-weight: 600; color: oklch(70% 0.15 240); line-height: 1;">I</span>
+        <div><div class="num" style="font-size: 15px; color: oklch(97% 0 0);">3.5 h</div><div style="font-size: 11px; color: oklch(70.8% 0 0);">deep work · n = 24</div></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; padding-right: 10px; border-right: 1px solid oklch(26.9% 0 0);">
+        <span style="font-size: 22px; font-weight: 600; color: oklch(70% 0.15 30); line-height: 1;">E</span>
+        <div><div class="num" style="font-size: 15px; color: oklch(97% 0 0);">6.0 / 10</div><div style="font-size: 11px; color: oklch(70.8% 0 0);">mood · n = 29</div></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; opacity: .6;">
+        <span style="font-size: 22px; font-weight: 600; color: oklch(70% 0.15 305); line-height: 1;">M</span>
+        <div><div class="num" style="font-size: 15px; color: oklch(70.8% 0 0);">—</div><div style="font-size: 11px; color: oklch(70.8% 0 0);">nothing tracked</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="opacity: .45; pointer-events: none;">
+    <div class="eyebrow" style="margin-bottom: 10px;">What keeps coming up &nbsp;·&nbsp; unchanged below</div>
+    <div class="card" style="padding: 0; margin-bottom: 14px;">
+      <div style="display: flex; align-items: center; gap: 12px; border-bottom: 1px solid oklch(26.9% 0 0); padding: 10px 14px;">
+        <span style="color: oklch(70.8% 0 0);">‹</span><span style="font-size: 13px;">Today</span><span style="color: oklch(43.9% 0 0);">›</span>
+        <span class="num" style="margin-left: auto; font-size: 11px; color: oklch(70.8% 0 0);">0 of 7 answered</span>
+      </div>
+      <div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 12px;"><span style="font-size: 13px; width: 90px; color: oklch(87% 0 0);">Gym</span><span style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; height: 26px; width: 84px;"></span><span style="font-size: 12px; color: oklch(70.8% 0 0);">skip</span></div>
+        <div style="display: flex; align-items: center; gap: 12px;"><span style="font-size: 13px; width: 90px; color: oklch(87% 0 0);">Coffee</span><span style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; height: 26px; width: 84px;"></span><span style="font-size: 12px; color: oklch(70.8% 0 0);">skip</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="padding: 16px; border-color: oklch(37.1% 0 0); margin-top: 14px;">
+    <div class="eyebrow" style="margin-bottom: 8px;">Why it works here</div>
+    <p style="margin: 0; font-size: 13px; line-height: 1.5; color: oklch(87% 0 0);">Home is a report, not a workspace — a glance is the right amount. The reading it gives is honest (four separate values, each with its n) and the empty M is visible without being laboured. Selecting an area here just takes you to Goals &amp; habits with that area open.</p>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

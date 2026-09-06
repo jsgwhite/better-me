@@ -1,8 +1,18 @@
 # Proposal — the Analysis view on `/artefacts`
 
-**Status:** proposal, not a design doc. Nothing here is built. Researched and
-written by `claude-opus-5`. Decide the open questions and this becomes
-`docs/UI-ANALYSIS.md`.
+**Status:** proposal, not a design doc. Researched and written by
+`claude-opus-5`.
+
+> **Update (2026-09-05) — partly built.** `?view=analysis` on `/artefacts`
+> shipped in commit `3282af0`. Built: all seven finding kinds (trend, flat,
+> goal, co-occurrence, topic, session-mood, coverage) computed in
+> `web/src/lib/analysis.ts`, the "what this cannot tell you" block, the
+> copy rules in §5, and the suppression floors in §3/§6. **Not built:** the
+> optional model prose/follow-up layer (§2's "model owns only the prose"
+> split) — the two toggles for it exist on `/settings`
+> (`analysis.prose`, `analysis.followups`) and both ship **off**. The screen
+> is fully useful with the model off, which is the default. See
+> `docs/STATUS.md` for the current picture.
 
 The brief: an **Analysis** button at the top of `/artefacts` that gives *"a
 detailed breakdown on trends and genuine progress made"* — and that is **not

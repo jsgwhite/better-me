@@ -157,3 +157,44 @@ describe("FixtureStore", () => {
     expect(Object.keys(f).sort()).toEqual(Object.keys(s).sort());
   });
 });
+
+describe("areas and their links", () => {
+  it("seeds the four areas and both link tables", async () => {
+    store.seed(fixtureSnapshot());
+    const { areas, goalAreas, metricAreas } = await store.read();
+
+    expect(areas.map((a) => a.id)).toEqual([
+      "physical", "intellectual", "emotional", "meaning",
+    ]);
+    expect(areas[0].icon.length).toBeGreaterThan(5);
+    expect(areas[0].colour).toMatch(/^oklch\(/);
+
+    // a metric in two areas survives as two rows, not one
+    const screen = metricAreas.filter((x) => x.metricId === "m_screen");
+    expect(screen.map((x) => x.areaId).sort()).toEqual([
+      "emotional", "intellectual",
+    ]);
+
+    // and so does a goal
+    const scroll = goalAreas.filter((x) => x.goalId === "g_scroll");
+    expect(scroll.map((x) => x.areaId).sort()).toEqual([
+      "emotional", "intellectual",
+    ]);
+  });
+
+  it("leaves Meaning with a goal but no measure — the gap is the point", async () => {
+    store.seed(fixtureSnapshot());
+    const { goalAreas, metricAreas } = await store.read();
+    expect(goalAreas.filter((x) => x.areaId === "meaning")).toHaveLength(1);
+    expect(metricAreas.filter((x) => x.areaId === "meaning")).toHaveLength(0);
+  });
+
+  it("re-seeding does not duplicate the links", async () => {
+    const seed = fixtureSnapshot();
+    store.seed(seed);
+    store.seed(seed);
+    const { goalAreas, metricAreas } = await store.read();
+    expect(goalAreas).toHaveLength(seed.goalAreas.length);
+    expect(metricAreas).toHaveLength(seed.metricAreas.length);
+  });
+});

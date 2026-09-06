@@ -123,6 +123,29 @@ and would be a lie about when the recording happened.
 
 ## 3. Calendar view (`?view=calendar`, default)
 
+> **Update (2026-09-05) — the hover-card interaction below (§3.3) was
+> replaced in `dd6f1cd`.** Three real complaints traced to one cause: each
+> mark inside a cell carried its own hover-card, so marks weren't reliably
+> clickable, an open card could cover neighbouring days, and a day with
+> several marks meant several popovers competing for the same pixels.
+>
+> The model now: **the whole day cell is one button** (`components/chalk-
+> calendar.tsx`), with an accessible name that states what's on it (*"11 Aug
+> — session 4, 2 artefacts, 7 metrics logged"*). Selecting a day opens its
+> detail in **a panel beneath the grid** rather than in a floating card —
+> nothing ever covers the calendar. Marks inside a cell are now purely
+> decorative (`aria-hidden`) — the session mark is a small amber pill, the
+> log mark a 4px dot, both still capped at 4-then-`+N`. Arrow keys walk the
+> month via a roving tabindex, so a month is one Tab stop.
+>
+> §3.3's *reasoning* about what to reveal per event type (session card with
+> corner buttons, artefact deep-link, transcript with `<SpeakButton>`, log
+> day with a sparkline) is still accurate — that content now renders inside
+> the day panel instead of a hover-card, keyed off the whole-cell selection
+> rather than off which mark was hovered. The trigger mechanics described
+> below (`components/hover-card.tsx`, `group-hover`/`group-focus-within`)
+> are no longer how this page works.
+
 ### 3.1 Wireframe
 
 ```

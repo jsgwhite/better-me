@@ -86,3 +86,7 @@ loops/state/
 
 # local SQLite store (created on first run, seeded from fixtures)
 .data/
+
+# seeded design-canvas output (regenerated from design/**/*.dc.html)
+design/**/*.html
+!design/**/*.dc.html

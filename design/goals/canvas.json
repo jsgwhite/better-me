@@ -1,0 +1,44 @@
+{
+  "pages": [
+    { "id": "page-1", "name": "Navigation" },
+    { "id": "page-2", "name": "Goals and habits" },
+    { "id": "page-3", "name": "Calendar" },
+    { "id": "page-4", "name": "Getting started" },
+    { "id": "page-5", "name": "Analysis and detail" }
+  ],
+  "artboards": [
+    { "file": "Nav.dc.html", "page": "page-1", "title": "New menu + Do the work", "x": 0, "y": 0, "w": 1240, "h": 900 },
+    { "file": "Readings.dc.html", "page": "page-1", "title": "Readings", "x": 1340, "y": 0, "w": 940, "h": 900 },
+
+    { "file": "Main.dc.html", "page": "page-2", "title": "Goals & habits — areas selected", "x": 0, "y": 0, "w": 1000, "h": 1500 },
+    { "file": "NewGoal.dc.html", "page": "page-2", "title": "New goal — more than one area", "x": 1100, "y": 0, "w": 880, "h": 700 },
+    { "file": "CompactStrip.dc.html", "page": "page-2", "title": "The strip, on Home", "x": 1100, "y": 800, "w": 780, "h": 700 },
+
+    { "file": "CalendarV2.dc.html", "page": "page-3", "title": "Calendar — reworked", "x": 0, "y": 0, "w": 1180, "h": 1180 },
+    { "file": "GoalDetail.dc.html", "page": "page-3", "title": "One goal", "x": 1280, "y": 0, "w": 940, "h": 900 },
+
+    { "file": "FirstRun.dc.html", "page": "page-4", "title": "1 · First arrival", "x": 0, "y": 0, "w": 960, "h": 900 },
+    { "file": "CategoryPrompt.dc.html", "page": "page-4", "title": "2 · Just added a goal", "x": 1060, "y": 0, "w": 880, "h": 940 },
+    { "file": "SessionsSetup.dc.html", "page": "page-4", "title": "3 · Talking sessions", "x": 2040, "y": 0, "w": 940, "h": 1180 },
+    { "file": "YourFlow.dc.html", "page": "page-4", "title": "4 · Check-ins", "x": 0, "y": 1040, "w": 940, "h": 1180 },
+    { "file": "IconStyles.dc.html", "page": "page-4", "title": "Icon styles — A chosen", "x": 1060, "y": 1040, "w": 880, "h": 900 },
+
+    { "file": "InsightToGoal.dc.html", "page": "page-5", "title": "After a session — track something?", "x": 0, "y": 0, "w": 880, "h": 900 },
+    { "file": "PiemAnalysis.dc.html", "page": "page-5", "title": "Analysis — the insight stack", "x": 980, "y": 0, "w": 960, "h": 1300 },
+    { "file": "CategoryDrill.dc.html", "page": "page-5", "title": "Opening one area", "x": 0, "y": 1000, "w": 940, "h": 1140 },
+    { "file": "CompositeScore.dc.html", "page": "page-5", "title": "Rejected · one blended score", "x": 2040, "y": 0, "w": 760, "h": 660 }
+  ],
+  "annotations": [
+    { "id": "nav-note", "page": "page-1", "x": 0, "y": -210, "w": 700,
+      "text": "Four top-level places. Home is where you LOOK (four analysis views); Do the work is where you ACT and shows what is due; Calendar is the record; Readings is the library.\n\nThe split is deliberate: every previous version mixed looking and doing on the same screen." },
+    { "id": "areas-note", "page": "page-2", "x": 0, "y": -210, "w": 640,
+      "text": "Gauges restyled: a grey track with a coloured tick over it, red through amber to green by position.\n\nA gauge is a POSITION, not a percentage — hours and a yes/no cannot share a scale, so they share a direction instead. Goals can belong to more than one area." },
+    { "id": "cal-note", "page": "page-3", "x": 0, "y": -230, "w": 760,
+      "text": "Reworked: icons are 20px and PIEM-coloured red→green by how that day compared with YOUR OWN recent normal — not a target.\n\nThe legend is now a filter (Meaning is toggled off here). Hovering a mark opens the detail card shown over 5 Aug: the measure, the value, and the last 14 days with the hovered day marked. A new sparkle icon marks days carrying a key insight.\n\nThe panel that used to sit under the grid is gone." },
+    { "id": "start-note", "page": "page-4", "x": 0, "y": -180, "w": 640,
+      "text": "First-run path: arrive → add the first real thing → be asked where it belongs → start talking sessions → build your check-ins (morning intention, evening record)." },
+    { "id": "insight-note", "page": "page-5", "x": 0, "y": -210, "w": 700,
+      "text": "The Meaning column fills from here: after a sit or a session you are asked whether anything is worth watching, with what you actually said quoted back and how often it has come up.\n\nOn the analysis board, insights stack newest-first and can be marked useful or rubbished; a marked one settles back so what stays bright is new since you last looked." }
+  ],
+  "launch": { "view": "canvas", "page": "page-1" }
+}

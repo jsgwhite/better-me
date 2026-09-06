@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    .tag { border: 1px solid oklch(37.1% 0 0); border-radius: 3px; padding: 1px 6px; font-size: 10px; color: oklch(70.8% 0 0); }
+    .mark { border-radius: 4px; border: 1px solid oklch(37.1% 0 0); width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: oklch(70.8% 0 0); font-size: 12px; }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Readings</h1>
+  <p style="margin: 0 0 24px; max-width: 70ch; font-size: 14px; color: oklch(70.8% 0 0);">Short pieces on the approaches this app borrows from, and anything you want to keep. Nothing here is required reading and nothing tracks whether you read it.</p>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;">
+    <span class="chip chipOn">All</span><span class="chip">Ways of talking</span><span class="chip">Ways of sitting</span><span class="chip">Findings</span><span class="chip">Mine</span>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Ways of talking</div>
+  <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 22px;">
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display: flex; align-items: baseline; gap: 10px;"><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); flex: 1;">What a thought record actually does</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">4 min</span></div>
+      <p style="margin: 4px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">Why writing the evidence on both sides beats arguing with yourself, and where the method runs out.</p>
+    </div>
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display: flex; align-items: baseline; gap: 10px;"><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); flex: 1;">Following, not steering</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">6 min</span></div>
+      <p style="margin: 4px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">The psychotherapeutic habit of staying with what turned up rather than the thing you planned to discuss.</p>
+    </div>
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display: flex; align-items: baseline; gap: 10px;"><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); flex: 1;">Amplification, and why a dream is not a code</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">7 min</span></div>
+      <p style="margin: 4px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">From the Jungian research. Includes what this app deliberately does not attempt.</p>
+    </div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Ways of sitting</div>
+  <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 22px;">
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display: flex; align-items: baseline; gap: 10px;"><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); flex: 1;">Breath, body scan, open awareness</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">5 min</span></div>
+      <p style="margin: 4px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">The three shapes most guided sits are built from, and which one the app's script follows.</p>
+    </div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Findings</div>
+  <div class="card" style="padding: 14px 16px; margin-bottom: 22px;">
+    <div style="display: flex; align-items: baseline; gap: 10px;"><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); flex: 1;">What self-tracking is good at, and what it costs</span><span class="num" style="font-size: 11px; color: oklch(70.8% 0 0);">8 min</span></div>
+    <p style="margin: 4px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">Including the evidence that tracking carries real anxiety costs — the reason this app refuses streaks and scores.</p>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Yours</div>
+  <div class="card" style="padding: 16px; border-color: oklch(37.1% 0 0);">
+    <p style="margin: 0 0 12px; font-size: 13px; color: oklch(87% 0 0);">Keep anything that helps — a passage, a note to yourself, something someone said. Type it, or say it and let it transcribe on this device.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+      <span class="btnp" style="padding: 6px 14px;">Write something</span>
+      <span class="btn" style="display: inline-flex; align-items: center; gap: 7px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="oklch(92.2% 0 0)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/></svg> Say it instead</span>
+      <span style="font-size: 12px; color: oklch(70.8% 0 0);">Audio is transcribed here and then discarded.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

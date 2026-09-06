@@ -13,6 +13,7 @@
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
+import type { Area } from "../piem";
 
 /** Everything a page needs in one round trip. */
 export interface Snapshot {
@@ -23,6 +24,10 @@ export interface Snapshot {
   sessions: SessionLike[];
   artefacts: CbtArtefact[];
   transcripts: TranscriptLike[];
+  areas: Area[];
+  /** plain pairs rather than a Map, so a Snapshot stays trivially serialisable */
+  goalAreas: { goalId: string; areaId: string }[];
+  metricAreas: { metricId: string; areaId: string }[];
 }
 
 /** What the Settings screen may know about a stored value. */

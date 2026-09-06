@@ -54,6 +54,32 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE INDEX IF NOT EXISTS entries_by_day ON entries(observed_on);
 
+-- The four areas (PIEM by default). Stored rather than hard-coded because the
+-- person may rename them, use their own, or have none.
+CREATE TABLE IF NOT EXISTS areas (
+  id     TEXT PRIMARY KEY,
+  name   TEXT NOT NULL,
+  blurb  TEXT NOT NULL DEFAULT '',
+  colour TEXT NOT NULL,
+  icon   TEXT NOT NULL,
+  sort   INTEGER NOT NULL DEFAULT 0
+);
+
+-- Many-to-many on purpose. A goal often sits in two areas honestly -- reading
+-- in the evening is both sharper thinking and a calmer wind-down -- and
+-- forcing a single choice would record something untrue.
+CREATE TABLE IF NOT EXISTS goal_areas (
+  goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+  area_id TEXT NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  PRIMARY KEY (goal_id, area_id)
+);
+
+CREATE TABLE IF NOT EXISTS metric_areas (
+  metric_id TEXT NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+  area_id   TEXT NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  PRIMARY KEY (metric_id, area_id)
+);
+
 CREATE TABLE IF NOT EXISTS goals (
   id          TEXT PRIMARY KEY,
   statement   TEXT NOT NULL,
@@ -109,4 +135,4 @@ CREATE TABLE IF NOT EXISTS transcripts (
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "1";
+export const SCHEMA_VERSION = "2";

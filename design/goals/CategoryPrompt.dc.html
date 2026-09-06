@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 5px 11px; font-size: 13px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Goals &amp; habits</h1>
+  <p style="margin: 0 0 22px; font-size: 14px; color: oklch(70.8% 0 0);">Nothing tracked yet.</p>
+<div style="padding: 32px; max-width: 820px;">
+  <div class="eyebrow" style="margin-bottom: 8px;">Just added</div>
+  <div class="card" style="padding: 14px 16px; margin-bottom: 22px;">
+    <p style="margin: 0; font-size: 15px; color: oklch(97% 0 0);">“Stop checking my phone the moment I wake up”</p>
+  </div>
+
+  <h2 style="margin: 0 0 6px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em;">Does this belong to one of the four?</h2>
+  <p style="margin: 0 0 16px; max-width: 68ch; font-size: 13px; color: oklch(70.8% 0 0);">Only if it is obvious. Guessing wrong is worse than leaving it uncategorised — and things often reveal where they belong after a few weeks of logging.</p>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px;">
+    <div class="card" style="padding: 14px; text-align: center;"><div style="display: flex; justify-content: center; margin-bottom: 6px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg></div><div style="font-size: 12px; color: oklch(87% 0 0);">Physical</div></div>
+    <div class="card" style="padding: 14px; text-align: center; border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635);"><div style="display: flex; justify-content: center; margin-bottom: 6px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div><div style="font-size: 12px; color: oklch(92.4% 0.12 95.746);">Intellectual</div></div>
+    <div class="card" style="padding: 14px; text-align: center;"><div style="display: flex; justify-content: center; margin-bottom: 6px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg></div><div style="font-size: 12px; color: oklch(87% 0 0);">Emotional</div></div>
+    <div class="card" style="padding: 14px; text-align: center;"><div style="display: flex; justify-content: center; margin-bottom: 6px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></div><div style="font-size: 12px; color: oklch(87% 0 0);">Meaning</div></div>
+  </div>
+  <div style="margin-bottom: 28px;"><span class="chip">Not sure — leave it uncategorised</span></div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Anything else worth starting alongside it?</div>
+  <p style="margin: 0 0 14px; max-width: 70ch; font-size: 13px; color: oklch(70.8% 0 0);">Neither of these is required. They are here because they are the two habits this app can actually measure the effect of, against the numbers you are already keeping.</p>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 26px;">
+    <div class="card" style="padding: 16px; display: flex; gap: 14px;">
+      <div style="padding-top: 2px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></div>
+      <div style="flex: 1;">
+        <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); margin-bottom: 4px;">Commit to a run of talking sessions</div>
+        <p style="margin: 0 0 10px; font-size: 12px; color: oklch(70.8% 0 0);">A standing appointment with yourself rather than a one-off. Sitting down regularly and answering honestly tends to turn up goals and habits you would not have written down cold — and it is where the <span style="color: oklch(70% 0.15 305);">Meaning</span> column gets most of what ends up in it.</p>
+        <span class="btn">Set up a run of sessions →</span>
+      </div>
+    </div>
+    <div class="card" style="padding: 16px; display: flex; gap: 14px;">
+      <div style="padding-top: 2px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg></div>
+      <div style="flex: 1;">
+        <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); margin-bottom: 4px;">Track meditation as a habit</div>
+        <p style="margin: 0 0 10px; font-size: 12px; color: oklch(70.8% 0 0);">Logged as a yes/no each day. Once there are enough days on both sides, the analysis can say whether sleep or mood actually differ on the days you sat — or whether they do not.</p>
+        <span class="btn">Add it →</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="padding: 16px; border-color: oklch(37.1% 0 0); margin-bottom: 24px;">
+    <div class="eyebrow" style="margin-bottom: 8px;">Build it into a routine</div>
+    <p style="margin: 0 0 12px; font-size: 13px; color: oklch(87% 0 0);">You can string these into one sitting — log, sit, then talk — and decide when each part happens.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      <span class="chip chipOn">Log · daily</span>
+      <span class="chip chipOn">Sit · daily</span>
+      <span class="chip chipOn">Talk · weekly</span>
+      <span class="chip" style="border-style: dashed; color: oklch(70.8% 0 0);">+ change the order or the days</span>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 10px; align-items: center;">
+    <span class="btnp">Done — take me to my goals</span>
+    <span class="btn">Add another</span>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

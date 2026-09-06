@@ -13,6 +13,8 @@ import type { SettingSummary, Snapshot, Store } from "./types";
 import { metrics, entries, goals, tasks } from "../fixtures";
 import { sessions, artefacts } from "../cbt-fixtures";
 import { transcripts } from "../transcript-fixtures";
+import { DEFAULT_AREAS } from "../piem";
+import { DEFAULT_GOAL_AREAS, DEFAULT_METRIC_AREAS } from "../piem-seed";
 
 export function fixtureSnapshot(): Snapshot {
   return {
@@ -23,6 +25,9 @@ export function fixtureSnapshot(): Snapshot {
     sessions: sessions.map((s) => ({ ...s })),
     artefacts: [...artefacts],
     transcripts: transcripts.map((t) => ({ ...t })),
+    areas: DEFAULT_AREAS.map((a) => ({ ...a })),
+    goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
+    metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
   };
 }
 

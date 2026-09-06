@@ -1,0 +1,96 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 5px 11px; font-size: 13px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 900px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Goals &amp; habits</h1>
+  <p style="margin: 0 0 22px; font-size: 14px; color: oklch(70.8% 0 0);">Nothing tracked yet.</p>
+<div style="padding: 32px; max-width: 880px;">
+  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Talking sessions</h1></div>
+
+  <p style="margin: 0 0 12px; max-width: 72ch; font-size: 14px; color: oklch(92.2% 0 0);">Committing to an ongoing process of looking inward tends to turn up things a form never would — other goals, habits worth changing, and occasionally something you already knew. Stopping regularly and answering yourself honestly is most of the mechanism.</p>
+
+  <p style="margin: 0 0 12px; max-width: 72ch; font-size: 13px; color: oklch(70.8% 0 0);">There are several traditions for how that conversation is shaped. <span style="color: oklch(87% 0 0);">Cognitive behavioural</span> work goes after specific thoughts and tests them against evidence. <span style="color: oklch(87% 0 0);">Psychotherapeutic</span> approaches follow where the material leads rather than steering. <span style="color: oklch(87% 0 0);">Behavioural</span> work starts from what you did and what followed. <span style="color: oklch(87% 0 0);">Attention-focused</span> work stays with what is happening right now instead of the story about it.</p>
+
+  <p style="margin: 0 0 12px; max-width: 72ch; font-size: 13px; color: oklch(70.8% 0 0);">The shape is the same in all of them here: you talk, it transcribes on this device, and it offers one thing back — usually a question worth sitting with rather than an answer. Over a run of sessions the hope is that habits you would like to change surface on their own, and go into your tracking where their effect can actually be seen.</p>
+
+  <div class="card" style="padding: 12px 14px; margin-bottom: 26px; border-color: oklch(37.1% 0 0);">
+    <p style="margin: 0; font-size: 12px; color: oklch(70.8% 0 0);"><span style="color: oklch(92.2% 0 0);">Not therapy, and not a therapist.</span> These are structured conversations borrowed from those traditions. If something is genuinely wrong, the crisis link in the sidebar is a real phone number.</p>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Approach</div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+    <span class="chip chipOn">Cognitive behavioural</span>
+    <span class="chip">Psychotherapeutic</span>
+    <span class="chip">Behavioural</span>
+    <span class="chip">Attention-focused</span>
+    <span class="chip">Just listening</span>
+  </div>
+  <p style="margin: 0 0 24px; font-size: 12px; color: oklch(70.8% 0 0);">Works from a thought you actually had: what happened, what you concluded, and what the evidence on both sides really is.</p>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">Who answers</div>
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px;">
+    <div class="card" style="padding: 14px 16px; border-color: oklch(66.6% 0.179 58.318);">
+      <div style="display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px;">
+        <span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">A model, using your own key</span>
+        <span class="chip chipOn" style="padding: 1px 8px; font-size: 10px;">key saved</span>
+      </div>
+      <p style="margin: 0; font-size: 12px; color: oklch(70.8% 0 0);">Follow-up questions are written for what you actually said. Your key is stored on this machine and used only by the server — costs are yours, per session. Set it in Settings.</p>
+    </div>
+    <div class="card" style="padding: 14px 16px;">
+      <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0); margin-bottom: 4px;">No key — a scripted responder on this device</div>
+      <p style="margin: 0; font-size: 12px; color: oklch(70.8% 0 0);">Reflects your own last sentence back as an open question. It is a stand-in, not listening, and the session says so on screen while it runs. Everything else — recording, transcribing, the wrap-up — works the same, and nothing leaves this machine.</p>
+    </div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">How often, and for how long</div>
+  <div class="card" style="padding: 16px; margin-bottom: 24px;">
+    <div style="display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-end;">
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">How often</div><div style="display: flex; gap: 6px;"><span class="chip">Twice a week</span><span class="chip chipOn">Weekly</span><span class="chip">Fortnightly</span></div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">Usually on</div><div style="border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; width: 130px;">Sunday evening</div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">About</div><div style="display: flex; gap: 6px;"><span class="chip">10 min</span><span class="chip chipOn">20 min</span><span class="chip">No target</span></div></div>
+      <div><div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 5px;">For</div><div style="display: flex; gap: 6px;"><span class="chip chipOn">A block of 6</span><span class="chip">Open-ended</span></div></div>
+    </div>
+    <p style="margin: 14px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">A block has an end so it can be looked back on. At six sessions you get a summary of what recurred, and decide whether to start another. This slots into your evening check-in — set the day and time there.</p>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 10px;">What comes out of it</div>
+  <div class="card" style="padding: 16px; margin-bottom: 26px;">
+    <p style="margin: 0 0 10px; font-size: 13px; color: oklch(87% 0 0);">When something comes up more than once, you will be asked whether to start tracking it — not told that you should.</p>
+    <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px dashed oklch(37.1% 0 0); border-radius: 6px;">
+      <span style="font-size: 13px; color: oklch(70.8% 0 0);">e.g. after session 3 —</span>
+      <span style="font-size: 13px; color: oklch(97% 0 0);">“checking the clock” came up twice.</span>
+      <span class="chip" style="padding: 3px 9px; font-size: 12px;">Track it</span>
+      <span style="font-size: 12px; color: oklch(70.8% 0 0);">or not</span>
+    </div>
+    <p style="margin: 10px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">That is the whole bet: if talking and sitting are doing anything, it should eventually show up in numbers you chose yourself. If it does not, the analysis will say so.</p>
+  </div>
+
+  <div style="display: flex; gap: 10px; align-items: center;">
+    <span class="btnp">Start</span>
+    <span class="btn">Just do one session</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0); margin-left: 4px;">Recordings are transcribed on this device and the audio is discarded.</span>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

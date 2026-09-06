@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); text-decoration: none; }
+    a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+</helmet>
+
+<div style="padding: 32px;">
+  <div class="eyebrow" style="margin-bottom: 6px;">Option B</div>
+  <h2 style="margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em;">One PIEM score</h2>
+  <p style="margin: 0 0 20px; max-width: 62ch; font-size: 13px; color: oklch(70.8% 0 0);">The four areas blended into a single number you can watch move.</p>
+
+  <div class="card" style="padding: 24px; margin-bottom: 18px;">
+    <div style="display: flex; align-items: flex-end; gap: 24px; margin-bottom: 20px;">
+      <div>
+        <div class="num" style="font-size: 64px; font-weight: 600; line-height: 1; color: oklch(97% 0 0);">6.2</div>
+        <div style="font-size: 12px; color: oklch(70.8% 0 0); margin-top: 4px;">PIEM, last 29 days</div>
+      </div>
+      <div class="num" style="font-size: 14px; color: oklch(70% 0.15 30); padding-bottom: 8px;">▾ 0.1 from the 29 before</div>
+    </div>
+
+    <!-- the four contributing bars -->
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <span style="width: 14px; font-size: 12px; font-weight: 600; color: oklch(70% 0.15 150);">P</span>
+        <span style="width: 82px; font-size: 12px; color: oklch(87% 0 0);">Physical</span>
+        <span style="flex: 1; height: 6px; border-radius: 3px; background: oklch(26.9% 0 0); position: relative;"><span style="position: absolute; inset: 0 30% 0 0; border-radius: 3px; background: oklch(70% 0.15 150);"></span></span>
+        <span class="num" style="width: 34px; text-align: right; font-size: 12px; color: oklch(97% 0 0);">7.0</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <span style="width: 14px; font-size: 12px; font-weight: 600; color: oklch(70% 0.15 240);">I</span>
+        <span style="width: 82px; font-size: 12px; color: oklch(87% 0 0);">Intellectual</span>
+        <span style="flex: 1; height: 6px; border-radius: 3px; background: oklch(26.9% 0 0); position: relative;"><span style="position: absolute; inset: 0 45% 0 0; border-radius: 3px; background: oklch(70% 0.15 240);"></span></span>
+        <span class="num" style="width: 34px; text-align: right; font-size: 12px; color: oklch(97% 0 0);">5.5</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <span style="width: 14px; font-size: 12px; font-weight: 600; color: oklch(70% 0.15 30);">E</span>
+        <span style="width: 82px; font-size: 12px; color: oklch(87% 0 0);">Emotional</span>
+        <span style="flex: 1; height: 6px; border-radius: 3px; background: oklch(26.9% 0 0); position: relative;"><span style="position: absolute; inset: 0 40% 0 0; border-radius: 3px; background: oklch(70% 0.15 30);"></span></span>
+        <span class="num" style="width: 34px; text-align: right; font-size: 12px; color: oklch(97% 0 0);">6.0</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; opacity: .5;">
+        <span style="width: 14px; font-size: 12px; font-weight: 600; color: oklch(70% 0.15 305);">M</span>
+        <span style="width: 82px; font-size: 12px; color: oklch(87% 0 0);">Meaning</span>
+        <span style="flex: 1; height: 6px; border-radius: 3px; background: oklch(26.9% 0 0); position: relative;"></span>
+        <span class="num" style="width: 34px; text-align: right; font-size: 12px; color: oklch(70.8% 0 0);">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- the honest case against, stated on the artboard so the vote is not rigged -->
+  <div class="card" style="padding: 16px; border-color: oklch(37.1% 0 0);">
+    <div class="eyebrow" style="margin-bottom: 8px;">What this costs</div>
+    <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: oklch(87% 0 0);">
+      <li><span style="color: oklch(97% 0 0);">The blend has no denominator.</span> 6.2 out of what? Hours, a 0–10 rating and a yes/no do not average into anything real.</li>
+      <li><span style="color: oklch(97% 0 0);">M is empty, so the number is really PIE.</span> A missing quarter either drags the score down or is silently dropped — both are lies.</li>
+      <li><span style="color: oklch(97% 0 0);">A single number invites optimising the number.</span> The gate that bans streaks and completion percentages exists for this reason.</li>
+      <li><span style="color: oklch(97% 0 0);">It hides the useful finding.</span> “Deep work has not moved” disappears into a decimal.</li>
+    </ul>
+    <p style="margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: oklch(70.8% 0 0);"><span style="color: oklch(92.2% 0 0);">Worth keeping:</span> the four bars underneath are genuinely good — they read at a glance and keep each area separate. Option A is essentially this block with the headline number removed.</p>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

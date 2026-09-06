@@ -1,0 +1,173 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+           background: oklch(20.5% 0 0); color: oklch(97% 0 0); -webkit-font-smoothing: antialiased; }
+    a { color: oklch(76.9% 0.188 70.08); } a:hover { color: oklch(82.8% 0.189 84.429); }
+    .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: oklch(70.8% 0 0); font-weight: 600; }
+    .card { border: 1px solid oklch(26.9% 0 0); background: oklch(14.5% 0 0); border-radius: 8px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .btn { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 6px 12px; font-size: 13px; color: oklch(92.2% 0 0); display: inline-block; }
+    .btnp { background: oklch(55.5% 0.163 48.998); border-radius: 4px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: oklch(96.2% 0.059 95.617); display: inline-block; }
+    .chip { border: 1px solid oklch(37.1% 0 0); border-radius: 4px; padding: 4px 10px; font-size: 12px; color: oklch(87% 0 0); display: inline-block; }
+    .chipOn { border-color: oklch(66.6% 0.179 58.318); background: oklch(27.9% 0.077 45.635); color: oklch(92.4% 0.12 95.746); }
+    .tag { border: 1px solid oklch(37.1% 0 0); border-radius: 3px; padding: 1px 6px; font-size: 10px; color: oklch(70.8% 0 0); }
+    .mark { border-radius: 4px; border: 1px solid oklch(37.1% 0 0); width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: oklch(70.8% 0 0); font-size: 12px; }
+    p { line-height: 1.55; }
+  </style>
+</helmet>
+<div style="padding: 32px; max-width: 940px;">
+  <h1 style="margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em;">Goals &amp; habits</h1>
+  <p style="margin: 0 0 22px; font-size: 14px; color: oklch(70.8% 0 0);">Four areas. Select one or more to look inside — nothing is blended into a single score.</p>
+
+  <!-- selectable category row: icon, face, gauge -->
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px;">
+
+    <div class="card" style="padding: 16px; border-color: oklch(66.6% 0.179 58.318); box-shadow: inset 0 0 0 1px oklch(66.6% 0.179 58.318);">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 150)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 150)" stroke="none"/><path d="M8 14.5q4 3.5 8 0"/></svg>
+      </div>
+      <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Physical</div>
+      <div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 10px;">2 goals · 2 measures</div>
+      <svg width="100" height="16" viewBox="0 0 100 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="94" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="94" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="69.4" y1="2" x2="69.4" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="69.4" y1="2.5" x2="69.4" y2="13.5" stroke="oklch(70% 0.15 150)" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <div style="display: flex; justify-content: space-between; font-size: 10px; color: oklch(55.6% 0 0); margin-top: 2px;"><span>worse</span><span>better</span></div>
+    </div>
+
+    <div class="card" style="padding: 16px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 240)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 240)" stroke="none"/><path d="M8 15.8q4-3.5 8 0"/></svg>
+      </div>
+      <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Intellectual</div>
+      <div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 10px;">1 goal · 2 measures</div>
+      <svg width="100" height="16" viewBox="0 0 100 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="94" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="94" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="35.0" y1="2" x2="35.0" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="35.0" y1="2.5" x2="35.0" y2="13.5" stroke="oklch(66% 0.16 25)" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <div style="display: flex; justify-content: space-between; font-size: 10px; color: oklch(55.6% 0 0); margin-top: 2px;"><span>worse</span><span>better</span></div>
+    </div>
+
+    <div class="card" style="padding: 16px; border-color: oklch(66.6% 0.179 58.318); box-shadow: inset 0 0 0 1px oklch(66.6% 0.179 58.318);">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.9" fill="oklch(70% 0.15 30)" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="oklch(70% 0.15 30)" stroke="none"/><path d="M8.5 14.8h7"/></svg>
+      </div>
+      <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Emotional</div>
+      <div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 10px;">1 goal · 2 measures</div>
+      <svg width="100" height="16" viewBox="0 0 100 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="94" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="94" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="50.9" y1="2" x2="50.9" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="50.9" y1="2.5" x2="50.9" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <div style="display: flex; justify-content: space-between; font-size: 10px; color: oklch(55.6% 0 0); margin-top: 2px;"><span>worse</span><span>better</span></div>
+    </div>
+
+    <div class="card" style="padding: 16px; border-style: dashed;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+        <span style="opacity: .55;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span>
+        <span class="mark" style="border-style: dashed;">—</span>
+      </div>
+      <div style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Meaning</div>
+      <div style="font-size: 11px; color: oklch(70.8% 0 0); margin-bottom: 10px;">1 goal · nothing measured</div>
+      <div style="font-size: 11px; color: oklch(70.8% 0 0); line-height: 1.4;">No face here — there is nothing to read one from.</div>
+    </div>
+  </div>
+  <p style="margin: 0 0 24px; font-size: 12px; color: oklch(70.8% 0 0);">The face is an impression, not a score: how many measures in that area are moving the way you wanted, against how many are not. Open a card for the actual numbers.</p>
+
+  <!-- analysis for the selected categories -->
+  <div style="display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px;">
+    <span class="eyebrow">Physical and Emotional</span>
+    <span style="font-size: 12px; color: oklch(70.8% 0 0);">2 of 4 areas selected · 29 logged days</span>
+    <span class="chip" style="margin-left: auto;">Clear selection</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
+
+    <div class="card" style="padding: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Physical</span>
+        <span class="chip" style="margin-left: auto; padding: 2px 8px;">Open →</span>
+      </div>
+
+      <div style="border-left: 2px solid oklch(26.9% 0 0); padding-left: 14px; margin-bottom: 12px;">
+        <div style="font-size: 13px; color: oklch(92.2% 0 0); margin-bottom: 8px;">Sleep between 7 and 9 hours</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 6px;">
+          <span style="font-size: 12px; color: oklch(87% 0 0); width: 90px;">Sleep</span>
+          <svg width="110" height="16" viewBox="0 0 110 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="80.5" y1="2" x2="80.5" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="80.5" y1="2.5" x2="80.5" y2="13.5" stroke="oklch(70% 0.15 150)" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">22 of 29 days in band</span>
+        </div>
+      </div>
+
+      <div style="border-left: 2px solid oklch(26.9% 0 0); padding-left: 14px;">
+        <div style="font-size: 13px; color: oklch(92.2% 0 0); margin-bottom: 8px;">Move most days</div>
+        <div style="display: flex; align-items: center; gap: 14px;">
+          <span style="font-size: 12px; color: oklch(87% 0 0); width: 90px;">Gym</span>
+          <svg width="110" height="16" viewBox="0 0 110 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="43.2" y1="2" x2="43.2" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="43.2" y1="2.5" x2="43.2" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">11 of 27 days met it · down from 35 min</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg><span style="font-size: 14px; font-weight: 500; color: oklch(97% 0 0);">Emotional</span>
+        <span class="chip" style="margin-left: auto; padding: 2px 8px;">Open →</span>
+      </div>
+      <div style="border-left: 2px solid oklch(26.9% 0 0); padding-left: 14px;">
+        <div style="font-size: 13px; color: oklch(92.2% 0 0); margin-bottom: 8px;">Feel steadier through the week</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 6px;">
+          <span style="font-size: 12px; color: oklch(87% 0 0); width: 90px;">Mood</span>
+          <svg width="110" height="16" viewBox="0 0 110 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="55.0" y1="2" x2="55.0" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="55.0" y1="2.5" x2="55.0" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">6.0 of 10 · was 6.1</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 14px;">
+          <span style="font-size: 12px; color: oklch(87% 0 0); width: 90px;">Meditated</span>
+          <svg width="110" height="16" viewBox="0 0 110 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="104" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="71.7" y1="2" x2="71.7" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="71.7" y1="2.5" x2="71.7" y2="13.5" stroke="oklch(70% 0.15 150)" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span class="num" style="font-size: 12px; color: oklch(70.8% 0 0);">22 of 29 days</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p style="margin: 0 0 26px; font-size: 12px; color: oklch(70.8% 0 0);">A mark near the right end means that measure is going the way you said you wanted. It is a position, not a percentage — a yes/no habit and a number of hours cannot share a scale, so they share a direction instead.</p>
+
+  <!-- start something new -->
+  <div class="card" style="padding: 18px; margin-bottom: 26px; border-color: oklch(37.1% 0 0);">
+    <div class="eyebrow" style="margin-bottom: 8px;">Start something new</div>
+    <p style="margin: 0 0 6px; font-size: 14px; color: oklch(97% 0 0);">Is there an issue, goal or habit that comes to mind straight away — something you really want to improve?</p>
+    <p style="margin: 0 0 14px; font-size: 12px; color: oklch(70.8% 0 0);">Write it in your own words. It does not need a measure, a category or a plan yet.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+      <span class="btnp">+ Add a goal or habit</span>
+      <span class="btn">Set up check-ins</span>
+      <span class="btn">Edit my routine</span>
+    </div>
+  </div>
+
+  <div class="eyebrow" style="margin-bottom: 12px;">All goals</div>
+  <div style="display: flex; flex-direction: column; gap: 8px;">
+    <div class="card" style="padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+      <span style="display: inline-flex; gap: 3px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg></span>
+      <span style="font-size: 14px; color: oklch(92.2% 0 0); flex: 1;">Sleep between 7 and 9 hours</span>
+      <svg width="80" height="16" viewBox="0 0 80 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="57.7" y1="2" x2="57.7" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="57.7" y1="2.5" x2="57.7" y2="13.5" stroke="oklch(70% 0.15 150)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+    <div class="card" style="padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+      <span style="display: inline-flex; gap: 3px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 240)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg></span>
+      <span style="font-size: 14px; color: oklch(92.2% 0 0); flex: 1;">Less doomscrolling in the evening</span>
+      <svg width="80" height="16" viewBox="0 0 80 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="32.5" y1="2" x2="32.5" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="32.5" y1="2.5" x2="32.5" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+    <div class="card" style="padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+      <span style="display: inline-flex; gap: 3px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 150)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 3.5 12 2.5-6H22"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 30)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5q3-4 6 0t6 0 6 0"/><path d="M2 15.5q3-4 6 0t6 0 6 0"/></svg></span>
+      <span style="font-size: 14px; color: oklch(92.2% 0 0); flex: 1;">Move most days</span>
+      <svg width="80" height="16" viewBox="0 0 80 16" aria-hidden="true" style="overflow: visible;"><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(32% 0 0)" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="8" x2="74" y2="8" stroke="oklch(45% 0 0)" stroke-width="1" stroke-linecap="round"/><line x1="31.8" y1="2" x2="31.8" y2="14" stroke="oklch(14.5% 0 0)" stroke-width="4.5" stroke-linecap="round"/><line x1="31.8" y1="2.5" x2="31.8" y2="13.5" stroke="oklch(72% 0.14 75)" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </div>
+    <div class="card" style="padding: 12px 16px; display: flex; align-items: center; gap: 12px;">
+      <span style="display: inline-flex; gap: 3px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="oklch(70% 0.15 305)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span>
+      <span style="font-size: 14px; color: oklch(92.2% 0 0); flex: 1;">Make peace with my father</span>
+      <span style="font-size: 12px; color: oklch(70.8% 0 0); font-style: italic;">not measured — deliberately</span>
+    </div>
+  </div>
+  <p style="margin: 12px 0 0; font-size: 12px; color: oklch(70.8% 0 0);">A goal can sit in more than one area — “Less doomscrolling” is both <span style="color: oklch(70% 0.15 240);">Intellectual</span> and <span style="color: oklch(70% 0.15 30);">Emotional</span>, and it would be a lie to make you pick.</p>
+</div>
+</x-dc>
+</body>
+</html>
