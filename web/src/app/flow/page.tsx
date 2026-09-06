@@ -10,7 +10,7 @@
  * happened.
  */
 import { FlowRunner } from "@/components/flow-runner";
-import { TODAY } from "@/lib/fixtures";
+import { today } from "@/lib/today";
 import { getStore } from "@/lib/store";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
@@ -57,7 +57,7 @@ export default async function FlowPage({
         metrics={metrics}
         entries={entries}
         goals={goals}
-        today={TODAY}
+        today={today()}
         recurringTopics={analysis.recurring}
         sessionsTotal={analysis.sessionsTotal}
         bridge={bridge}

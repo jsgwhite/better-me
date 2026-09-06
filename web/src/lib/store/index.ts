@@ -48,7 +48,13 @@ export function getStore(): Store {
       // context does not have to resolve node:sqlite.
       const { SqliteStore } = require("./sqlite-store") as typeof import("./sqlite-store");
       const s = new SqliteStore(file);
-      if (s.isEmpty()) s.seed(fixtureSnapshot());
+      // Seed the demo fixtures ONLY in demo mode. By default a fresh database
+      // starts genuinely blank, which is what a real tester needs and what the
+      // first-run screens fill. BETTER_ME_SEED=demo restores the old behaviour
+      // (and the e2e gates set it, so their fixture numbers are unchanged).
+      if (s.isEmpty() && process.env.BETTER_ME_SEED === "demo") {
+        s.seed(fixtureSnapshot());
+      }
       store = s;
     } catch (err) {
       // Read-only filesystem, an old Node without node:sqlite, a corrupt file:

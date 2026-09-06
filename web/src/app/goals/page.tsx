@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { getStore } from "@/lib/store";
-import { TODAY } from "@/lib/fixtures";
+import { today } from "@/lib/today";
 import { coverage, type Entry, type Goal, type Metric, type Task } from "@/lib/measurements";
 import {
   parseAreaParam,
@@ -57,6 +57,35 @@ export default async function GoalsPage({
     goalAreas: goalAreaMap,
   });
   const shown = readings.filter((r) => selected.includes(r.area.id));
+
+  // A blank store: no areas chosen, nothing tracked. Say so plainly rather than
+  // rendering a "four areas" screen with no areas in it.
+  if (areas.length === 0 && goals.length === 0 && metrics.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl p-8">
+        <h1 className="mb-1 text-2xl font-semibold tracking-tight">
+          Goals &amp; habits
+        </h1>
+        <p className="mb-7 max-w-prose text-sm text-neutral-400">
+          Nothing tracked yet.
+        </p>
+        <div className="rounded-lg border border-neutral-700 bg-neutral-950 p-5">
+          <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+            Start with something real
+          </h2>
+          <p className="mb-1 text-sm text-neutral-100">
+            Is there an issue, goal or habit that comes to mind straight away —
+            something you really want to improve?
+          </p>
+          <p className="max-w-prose text-xs text-neutral-400">
+            Adding your first habit — and deciding whether to group things into
+            areas at all — is the next screen being built. For now the app is
+            genuinely empty, which is the point: nothing is assumed about you.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl p-8">
@@ -332,7 +361,7 @@ function GoalCard({
           <h3 className="text-[15px] font-medium">{goal.statement}</h3>
           {metric ? (
             <p className="mt-1 text-[11px] text-neutral-400">
-              {metric.name} · logged {coverage(entries, metric.id, 30, TODAY)} of
+              {metric.name} · logged {coverage(entries, metric.id, 30, today())} of
               the last 30 days
             </p>
           ) : (
