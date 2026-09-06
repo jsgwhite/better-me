@@ -63,7 +63,8 @@ export interface Goal {
 
 export interface Task {
   id: string;
-  goalId: string;
+  /** null is legitimate: a standalone task need not belong to a goal. */
+  goalId: string | null;
   title: string;
   estimateMinutes?: number;
   actualMinutes?: number;

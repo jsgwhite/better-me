@@ -13,7 +13,7 @@
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
-import type { Area } from "../piem";
+import type { Area, AreaId } from "../piem";
 
 /** Everything a page needs in one round trip. */
 export interface Snapshot {
@@ -66,4 +66,30 @@ export interface Store {
   clearSetting(key: string): Promise<void>;
   /** Server-side only: the real value. Never call this from a component. */
   readSecret(key: string): Promise<string | null>;
+
+  // ---- creating and editing what the person tracks -----------------------
+  //
+  // Every write is a Promise and never throws for a validation reason: the
+  // caller is a UI action wrapped in a server action that returns a result.
+  // FixtureStore implements each as a no-op (it is read-only and says so), so
+  // a page can call these unconditionally and let `writable` decide the UX.
+
+  createMetric(input: Omit<Metric, "id">): Promise<Metric>;
+  updateMetric(id: string, patch: Partial<Omit<Metric, "id">>): Promise<void>;
+  deleteMetric(id: string): Promise<void>;
+  /** Replace a metric's area links wholesale. Empty array = uncategorised. */
+  setMetricAreas(metricId: string, areaIds: AreaId[]): Promise<void>;
+
+  createGoal(input: Omit<Goal, "id">): Promise<Goal>;
+  updateGoal(id: string, patch: Partial<Omit<Goal, "id">>): Promise<void>;
+  deleteGoal(id: string): Promise<void>;
+  setGoalAreas(goalId: string, areaIds: AreaId[]): Promise<void>;
+
+  /** Replace the whole set of areas — FirstRun's "use four / own / none". */
+  setAreas(areas: Area[]): Promise<void>;
+  renameArea(id: string, name: string, blurb?: string): Promise<void>;
+
+  createTask(input: Omit<Task, "id">): Promise<Task>;
+  updateTask(id: string, patch: Partial<Omit<Task, "id">>): Promise<void>;
+  deleteTask(id: string): Promise<void>;
 }

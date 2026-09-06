@@ -19,11 +19,12 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
+import { newId } from "../ids";
 import type { SettingSummary, Snapshot, Store } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
-import type { Area } from "../piem";
+import type { Area, AreaId } from "../piem";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -315,6 +316,184 @@ export class SqliteStore implements Store {
       .prepare("SELECT value FROM settings WHERE key = ?")
       .get(key) as Row | undefined;
     return r ? str(r.value) : null;
+  }
+
+  // ---- writes -------------------------------------------------------------
+
+  /** Next sort value for a table, so a new row lands at the end. */
+  private nextSort(table: string): number {
+    const r = this.db
+      .prepare(`SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM ${table}`)
+      .get() as Row;
+    return Number(r.n);
+  }
+
+  async createMetric(input: Omit<Metric, "id">): Promise<Metric> {
+    const metric: Metric = { ...input, id: newId("m") };
+    this.db
+      .prepare(
+        `INSERT INTO metrics (id,name,value_kind,evaluation,unit,target,band_low,band_high,sort)
+         VALUES (?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        metric.id, metric.name, metric.valueKind, metric.evaluation,
+        metric.unit ?? null, metric.target ?? null,
+        metric.bandLow ?? null, metric.bandHigh ?? null,
+        this.nextSort("metrics"),
+      );
+    return metric;
+  }
+
+  async updateMetric(id: string, patch: Partial<Omit<Metric, "id">>): Promise<void> {
+    const col: Record<string, string> = {
+      name: "name", valueKind: "value_kind", evaluation: "evaluation",
+      unit: "unit", target: "target", bandLow: "band_low", bandHigh: "band_high",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db.prepare(`UPDATE metrics SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  async deleteMetric(id: string): Promise<void> {
+    // entries and *_areas cascade via the schema's foreign keys.
+    this.db.prepare("DELETE FROM metrics WHERE id = ?").run(id);
+  }
+
+  async setMetricAreas(metricId: string, areaIds: AreaId[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM metric_areas WHERE metric_id = ?").run(metricId);
+      const stmt = this.db.prepare(
+        "INSERT OR IGNORE INTO metric_areas (metric_id,area_id) VALUES (?,?)",
+      );
+      for (const a of areaIds) stmt.run(metricId, a);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async createGoal(input: Omit<Goal, "id">): Promise<Goal> {
+    const goal: Goal = { ...input, id: newId("g") };
+    this.db
+      .prepare(
+        `INSERT INTO goals (id,statement,metric_id,target_date,note,sort)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(
+        goal.id, goal.statement, goal.metricId ?? null,
+        goal.targetDate ?? null, goal.note ?? null, this.nextSort("goals"),
+      );
+    return goal;
+  }
+
+  async updateGoal(id: string, patch: Partial<Omit<Goal, "id">>): Promise<void> {
+    const col: Record<string, string> = {
+      statement: "statement", metricId: "metric_id",
+      targetDate: "target_date", note: "note",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db.prepare(`UPDATE goals SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  async deleteGoal(id: string): Promise<void> {
+    this.db.prepare("DELETE FROM goals WHERE id = ?").run(id);
+  }
+
+  async setGoalAreas(goalId: string, areaIds: AreaId[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM goal_areas WHERE goal_id = ?").run(goalId);
+      const stmt = this.db.prepare(
+        "INSERT OR IGNORE INTO goal_areas (goal_id,area_id) VALUES (?,?)",
+      );
+      for (const a of areaIds) stmt.run(goalId, a);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async setAreas(areas: Area[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      // Replace the whole set. Links to a removed area go with it (cascade),
+      // which is the honest outcome of "I don't use that category any more".
+      this.db.prepare("DELETE FROM areas").run();
+      const stmt = this.db.prepare(
+        `INSERT INTO areas (id,name,blurb,colour,icon,sort) VALUES (?,?,?,?,?,?)`,
+      );
+      areas.forEach((a, i) =>
+        stmt.run(a.id, a.name, a.blurb, a.colour, a.icon, a.sort ?? i),
+      );
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async renameArea(id: string, name: string, blurb?: string): Promise<void> {
+    if (blurb === undefined) {
+      this.db.prepare("UPDATE areas SET name = ? WHERE id = ?").run(name, id);
+    } else {
+      this.db
+        .prepare("UPDATE areas SET name = ?, blurb = ? WHERE id = ?")
+        .run(name, blurb, id);
+    }
+  }
+
+  async createTask(input: Omit<Task, "id">): Promise<Task> {
+    const task: Task = { ...input, id: newId("t") };
+    this.db
+      .prepare(
+        `INSERT INTO tasks (id,goal_id,title,estimate_minutes,actual_minutes,due_on,done_on,sort)
+         VALUES (?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        task.id, task.goalId ?? null, task.title,
+        task.estimateMinutes ?? null, task.actualMinutes ?? null,
+        task.dueOn ?? null, task.doneOn ?? null, this.nextSort("tasks"),
+      );
+    return task;
+  }
+
+  async updateTask(id: string, patch: Partial<Omit<Task, "id">>): Promise<void> {
+    const col: Record<string, string> = {
+      goalId: "goal_id", title: "title", estimateMinutes: "estimate_minutes",
+      actualMinutes: "actual_minutes", dueOn: "due_on", doneOn: "done_on",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db.prepare(`UPDATE tasks SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  async deleteTask(id: string): Promise<void> {
+    this.db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
   }
 
   close(): void {
