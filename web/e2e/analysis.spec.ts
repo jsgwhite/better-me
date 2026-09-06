@@ -18,15 +18,15 @@ test("A1 the analysis route renders with its heading", async ({ page }) => {
 
 test("A2 the rail links to it and marks it current", async ({ page }) => {
   await page.goto("/");
+  // The rail groups by intent: the topic analysis is "Self talk" under Home.
   await page
     .getByRole("navigation")
-    .getByRole("link", { name: "Analysis" })
+    .getByRole("link", { name: /Self talk/ })
     .click();
   await expect(page).toHaveURL(/\/sessions\/analysis$/);
-  await expect(page.getByRole("link", { name: "Analysis" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: /Self talk/ }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("A3 the topic map states its n and carries real values in its label", async ({

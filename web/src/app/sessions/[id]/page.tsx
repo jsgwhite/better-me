@@ -227,7 +227,7 @@ function TranscriptSection({ sessionId }: { sessionId: string }) {
           <p className="mt-2 text-[11px] text-neutral-400">
             <Link
               href="/sessions/analysis"
-              className="text-amber-500 hover:text-amber-400"
+              className="underline text-amber-500 hover:text-amber-400"
             >
               See topics across all sessions →
             </Link>

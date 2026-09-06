@@ -35,13 +35,18 @@ test("V1 the route renders with its own heading", async ({ page }) => {
   );
 });
 
-test("V2 the rail links to it and marks it current", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Voice journal" }).click();
-  await expect(page).toHaveURL(/\/sessions\/voice$/);
+test("V2 the route stands on its own outside the rail", async ({ page }) => {
+  // The voice journal was an early spike. It still works, but it is not one of
+  // the four places the rail offers, so it is reached by URL rather than by a
+  // rail entry that would make the menu longer than the app.
+  const res = await page.goto("/sessions/voice");
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Voice journal",
+  );
   await expect(
-    page.getByRole("link", { name: "Voice journal" }),
-  ).toHaveAttribute("aria-current", "page");
+    page.getByRole("navigation").getByRole("link", { name: "Voice journal" }),
+  ).toHaveCount(0);
 });
 
 test("V3 sample mode is the default and says nothing is uploaded", async ({

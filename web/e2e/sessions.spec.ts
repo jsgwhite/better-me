@@ -16,14 +16,20 @@ test("S1 sessions list renders with a real session", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Session \d/ }).first()).toBeVisible();
 });
 
-test("S2 nav item routes to sessions and marks itself current", async ({ page }) => {
+test("S2 sessions is reachable from the Self talk analysis", async ({ page }) => {
+  // /sessions is deliberately NOT a rail entry any more: the rail is four
+  // places grouped by intent, and a link per route is how it reached eleven
+  // items. The list is reached from the analysis that talks about it.
   await page.goto("/");
-  await page.getByRole("link", { name: "Sessions" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Self talk" })
+    .click();
+  await expect(page).toHaveURL(/\/sessions\/analysis$/);
+
+  await page.getByRole("link", { name: /All sessions|Sessions/ }).first().click();
   await expect(page).toHaveURL(/\/sessions$/);
-  await expect(page.getByRole("link", { name: "Sessions" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
 });
 
 test("S3 list drills into a session detail", async ({ page }) => {

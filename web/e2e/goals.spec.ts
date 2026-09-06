@@ -41,18 +41,18 @@ test("G2 nav wiring and active state", async ({ page }) => {
     "page",
   );
 
+  // The rail groups by intent now: the reading lives under Home as "Habits".
   await page
     .getByRole("navigation")
-    .getByRole("link", { name: "Goals & habits" })
+    .getByRole("link", { name: /Habits/ })
     .click();
   await expect(page).toHaveURL(/\/goals$/);
 
   // The clicked item became current, and Home gave it up. Both halves matter:
   // an always-on highlight would pass a weaker assertion.
-  await expect(page.getByRole("link", { name: "Goals & habits" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: /Habits/ }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Home" })).not.toHaveAttribute(
     "aria-current",
     "page",
@@ -62,7 +62,7 @@ test("G2 nav wiring and active state", async ({ page }) => {
 
 // ── G3 ──────────────────────────────────────────────────────────────────────
 test("G3 every measurement kind renders its own control", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
 
   await expect(page.getByRole("button", { name: "Yes", exact: true }).first()).toBeVisible(); // bool
   await expect(page.getByRole("button", { name: "Increase Coffee" })).toBeVisible(); // count
@@ -89,7 +89,7 @@ test("G3 every measurement kind renders its own control", async ({ page }) => {
 
 // ── G4 — the one that drives the design ─────────────────────────────────────
 test("G4 logging five metrics takes at most 6 interactions", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
 
   const answeredBefore = Number(
     (await page.getByText(/\d+ of 7 answered/).textContent())?.match(/^(\d+)/)?.[1],
@@ -131,7 +131,7 @@ test("G4 logging five metrics takes at most 6 interactions", async ({ page }) =>
 
 // ── G5 ──────────────────────────────────────────────────────────────────────
 test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
   await page.getByRole("button", { name: "Previous day" }).click();
   await expect(page.getByText("2026-08-31")).toBeVisible();
 
@@ -149,7 +149,7 @@ test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
 
 // ── skip is data, not absence ───────────────────────────────────────────────
 test("skip records a state distinct from unanswered", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
   // Screen time, not Gym: the gates now persist through the store, and G4
   // writes Gym. Skipping an already-answered metric changes its state but not
   // the answered COUNT, so the delta assertion below would be testing the run
@@ -165,7 +165,7 @@ test("skip records a state distinct from unanswered", async ({ page }) => {
 
 // ── copy-forward must not fabricate subjective data ─────────────────────────
 test("copy from yesterday never carries ratings or yes/no", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
   await page.getByRole("button", { name: "Copy amounts from yesterday" }).click();
 
   const banner = page.getByText(/Will copy:|Nothing to copy/);
@@ -179,7 +179,7 @@ test("copy from yesterday never carries ratings or yes/no", async ({ page }) => 
 
 // ── G7 ──────────────────────────────────────────────────────────────────────
 test("G7 no critical or serious accessibility violations", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
@@ -195,7 +195,7 @@ test("G7 no critical or serious accessibility violations", async ({ page }) => {
 });
 
 test("G7b full keyboard path to log a metric", async ({ page }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
   await page.keyboard.press("Tab");
   let guard = 0;
   while (guard++ < 60) {
@@ -230,7 +230,7 @@ test("G9 client JS for /goals stays under budget", async ({ page }) => {
   // open, so the wait times out at 30s regardless of the page being ready.
   // Wait for the actual thing we care about instead: the route's JS has run
   // and hydrated the interactive island.
-  await page.goto("/goals");
+  await page.goto("/goals/log");
   await page.getByRole("button", { name: "Increase Coffee" }).waitFor();
   await page.waitForLoadState("load");
 
@@ -261,7 +261,7 @@ test("G9 client JS for /goals stays under budget", async ({ page }) => {
 test("G10 a logged value is written to the store and survives a reload", async ({
   page,
 }) => {
-  await page.goto("/goals");
+  await page.goto("/goals/log");
 
   const field = page.getByRole("spinbutton", { name: "Deep work value" });
 

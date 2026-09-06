@@ -41,6 +41,10 @@ const ROUTES = [
   "/artefacts",
   "/artefacts?view=list",
   "/goals",
+  "/goals/log",
+  "/do",
+  "/meditate/analysis",
+  "/readings",
   "/settings",
 ];
 

@@ -11,7 +11,6 @@
  * and a yes/no cannot share a scale.
  */
 import Link from "next/link";
-import { QuickLog } from "@/components/quick-log";
 import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { getStore } from "@/lib/store";
 import { TODAY } from "@/lib/fixtures";
@@ -125,14 +124,6 @@ export default async function GoalsPage({
         </section>
       )}
 
-      {/* log a day */}
-      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-        Log for a day
-      </h2>
-      <div className="mb-8">
-        <QuickLog metrics={metrics} initialEntries={entries} today={TODAY} />
-      </div>
-
       {/* start something new */}
       <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
@@ -148,7 +139,11 @@ export default async function GoalsPage({
         </p>
         <p className="text-xs text-neutral-400">
           Adding and editing goals arrives with the next phase — the areas above
-          are read from the store, but nothing here can create one yet.
+          are read from the store, but nothing here can create one yet.{" "}
+          <Link href="/goals/log" className="underline text-amber-500 hover:text-amber-400">
+            Logging a day
+          </Link>{" "}
+          moved to its own screen.
         </p>
       </section>
 

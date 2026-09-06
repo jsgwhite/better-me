@@ -50,14 +50,21 @@ test("HP5 the full-flow call to action links to /flow", async ({ page }) => {
   ).toHaveAttribute("href", "/flow");
 });
 
-test("HP6 the rail links to the flow and marks it current", async ({ page }) => {
+test("HP6 the rail reaches Do the work and marks it current", async ({ page }) => {
   await page.goto("/");
+  // The rail is grouped by intent now: "Full flow" was a route, "Do the work"
+  // is the place you go to run one.
   const railLink = page
     .getByRole("navigation")
-    .getByRole("link", { name: /Full flow/ });
+    .getByRole("link", { name: /Do the work/ });
   await railLink.click();
-  await expect(page).toHaveURL(/\/flow$/);
+  await expect(page).toHaveURL(/\/do$/);
   await expect(railLink).toHaveAttribute("aria-current", "page");
+
+  // and the flow is still one click from there
+  await expect(
+    page.getByRole("link", { name: "Start the full flow" }),
+  ).toHaveAttribute("href", "/flow");
 });
 
 test("HP7 no praise or streak language on the page", async ({ page }) => {
