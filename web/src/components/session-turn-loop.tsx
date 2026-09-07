@@ -41,7 +41,7 @@ import { SessionSummaryCard } from "@/components/session-summary-card";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 
-type Mode = "sample" | "microphone";
+type Mode = "sample" | "microphone" | "type";
 
 const SAMPLE_TURNS = [
   "Last night was rough again. I kept going over the deadline on Thursday.",
@@ -103,6 +103,10 @@ export function SessionTurnLoop({
   const [notice, setNotice] = useState<string | null>(null);
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  // The turn being composed: typed from scratch, or a transcription handed
+  // back for correction before it is sent. Dictation is never committed
+  // silently — it lands here first so it can be read and fixed.
+  const [draft, setDraft] = useState("");
   const [elapsedMs, setElapsedMs] = useState(0);
 
   // the async summary job (docs/UI-SESSION-FLOW.md §4)
@@ -230,6 +234,13 @@ export function SessionTurnLoop({
     setSampleIdx((i) => i + 1);
   }
 
+  function sendDraft() {
+    const text = draft.trim();
+    if (!text) return;
+    submitPersonTurn(text);
+    setDraft("");
+  }
+
   async function startRecording() {
     setNotice(null);
     try {
@@ -277,7 +288,9 @@ export function SessionTurnLoop({
           setBusy(false);
           return;
         }
-        submitPersonTurn(text);
+        // Hand the transcription to the draft for review — never send it
+        // straight through. Append if a draft is already in progress.
+        setDraft((d) => (d ? `${d} ${text}` : text));
       } catch {
         setNotice(
           "Local transcription did not complete. The recording was not saved. Sample input still works.",
@@ -341,9 +354,10 @@ export function SessionTurnLoop({
       <header className="space-y-2">
         <h2 className="text-lg font-semibold text-neutral-100">Live session</h2>
         <p className="max-w-prose text-sm text-neutral-400">
-          You talk, it transcribes, and it reflects one thing back — then it's
-          your turn again. A learning demo, not therapy, and not for use in a
-          crisis. Nothing is saved beyond this page.
+          You talk or type, it reflects one thing back — then it's your turn
+          again. Anything dictated can be corrected before you send it. A
+          learning demo, not therapy, and not for use in a crisis. Nothing is
+          saved beyond this page.
         </p>
       </header>
 
@@ -391,6 +405,18 @@ export function SessionTurnLoop({
             }`}
           >
             Microphone
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("type")}
+            aria-pressed={mode === "type"}
+            className={`rounded border px-3 py-1.5 text-sm ${
+              mode === "type"
+                ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            }`}
+          >
+            Type
           </button>
         </div>
 
@@ -491,23 +517,25 @@ export function SessionTurnLoop({
               >
                 Add a sample turn
               </button>
-            ) : !busy ? (
-              <button
-                type="button"
-                onClick={startRecording}
-                className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
-              >
-                Start speaking
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={stopRecording}
-                className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-200 hover:border-neutral-500"
-              >
-                Stop &amp; send
-              </button>
-            )}
+            ) : mode === "microphone" ? (
+              !busy ? (
+                <button
+                  type="button"
+                  onClick={startRecording}
+                  className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+                >
+                  Start speaking
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={stopRecording}
+                  className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-200 hover:border-neutral-500"
+                >
+                  Stop
+                </button>
+              )
+            ) : null}
 
             <button
               type="button"
@@ -517,6 +545,55 @@ export function SessionTurnLoop({
               Wrap up
             </button>
           </div>
+
+          {/* Draft editor. Present whenever you are typing, or when a
+              transcription is waiting to be read and corrected before it is
+              sent. Nothing here is sent until you press Send. */}
+          {(mode === "type" || draft.length > 0) && (
+            <div className="space-y-2">
+              <label htmlFor="turn-draft" className="sr-only">
+                Your turn
+              </label>
+              <textarea
+                id="turn-draft"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    sendDraft();
+                  }
+                }}
+                rows={3}
+                placeholder={
+                  mode === "microphone"
+                    ? "Read it back and fix anything the dictation got wrong, then send."
+                    : "Type what you want to say."
+                }
+                className="w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={sendDraft}
+                  disabled={draft.trim().length === 0}
+                  className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Send
+                </button>
+                {draft.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft("")}
+                    className="text-xs text-neutral-400 hover:text-neutral-200"
+                  >
+                    Clear
+                  </button>
+                )}
+                <span className="text-xs text-neutral-500">⌘/Ctrl + Enter</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
