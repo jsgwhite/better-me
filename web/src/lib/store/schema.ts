@@ -80,6 +80,20 @@ CREATE TABLE IF NOT EXISTS metric_areas (
   PRIMARY KEY (metric_id, area_id)
 );
 
+-- The self-recorded daily reading: one 1-10 value per area per day. This is a
+-- first-class metric of its own, kept deliberately apart from metrics/entries
+-- so the four values are never blended into one number and an ordinary habit
+-- never masquerades as the reading (and vice versa). A day with no row is
+-- UNRECORDED -- absent, not zero -- which is the whole point downstream: the
+-- correlation math must not read a missing day as a low reading.
+CREATE TABLE IF NOT EXISTS piem_ratings (
+  observed_on TEXT NOT NULL,
+  area_id     TEXT NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  value       INTEGER NOT NULL CHECK (value BETWEEN 1 AND 10),
+  PRIMARY KEY (observed_on, area_id)
+);
+CREATE INDEX IF NOT EXISTS piem_by_day ON piem_ratings(observed_on);
+
 CREATE TABLE IF NOT EXISTS goals (
   id          TEXT PRIMARY KEY,
   statement   TEXT NOT NULL,
@@ -135,4 +149,4 @@ CREATE TABLE IF NOT EXISTS transcripts (
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "2";
+export const SCHEMA_VERSION = "3";
