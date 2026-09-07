@@ -10,6 +10,7 @@
  */
 import Link from "next/link";
 import { QuickLog } from "@/components/quick-log";
+import { PiemQuickEntry } from "@/components/piem-quick-entry";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
 
@@ -20,7 +21,7 @@ import { today } from "@/lib/today";
 export const dynamic = "force-dynamic";
 
 export default async function LogPage() {
-  const { metrics, entries } = await getStore().read();
+  const { metrics, entries, areas, piemRatings } = await getStore().read();
 
   if (metrics.length === 0) {
     return (
@@ -28,6 +29,11 @@ export default async function LogPage() {
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">
           Track numbers
         </h1>
+        {areas.length > 0 && (
+          <div className="mt-6">
+            <PiemQuickEntry areas={areas} initial={piemRatings} today={today()} />
+          </div>
+        )}
         <p className="max-w-prose text-sm text-neutral-400">
           No habits to log yet. Once you are tracking something, a day&apos;s log
           appears here.
@@ -43,6 +49,10 @@ export default async function LogPage() {
         Log a day. A skipped metric is recorded as skipped, which is a different
         fact from never answering — neither is counted against you.
       </p>
+
+      {areas.length > 0 && (
+        <PiemQuickEntry areas={areas} initial={piemRatings} today={today()} />
+      )}
 
       <QuickLog metrics={metrics} initialEntries={entries} today={today()} />
 
