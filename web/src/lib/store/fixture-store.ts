@@ -31,6 +31,7 @@ export function fixtureSnapshot(): Snapshot {
     areas: DEFAULT_AREAS.map((a) => ({ ...a })),
     goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
+    piemRatings: [],
   };
 }
 
@@ -86,5 +87,10 @@ export class FixtureStore implements Store {
     void _e;
     // Deliberately a no-op rather than a throw: the caller is a UI action, and
     // the UI already knows `writable` is false and says so.
+  }
+
+  async putPiem(_r: unknown): Promise<void> {
+    void _r;
+    // No-op for the same reason as putEntry: read-only, and the UI honours it.
   }
 }

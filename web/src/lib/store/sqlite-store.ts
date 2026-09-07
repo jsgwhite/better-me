@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { SettingSummary, Snapshot, Store } from "./types";
+import type { PiemRating, SettingSummary, Snapshot, Store } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -146,6 +146,11 @@ export class SqliteStore implements Store {
         data.metricAreas,
         (x) => [x.metricId, x.areaId],
       );
+      put(
+        `INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`,
+        data.piemRatings ?? [],
+        (r) => [r.observedOn, r.areaId, r.value],
+      );
       this.db
         .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
         .run("schema_version", SCHEMA_VERSION);
@@ -253,10 +258,17 @@ export class SqliteStore implements Store {
       metricId: str(r.metric_id),
       areaId: str(r.area_id),
     }));
+    const piemRatings = q(
+      "SELECT * FROM piem_ratings ORDER BY observed_on",
+    ).map((r) => ({
+      observedOn: str(r.observed_on),
+      areaId: str(r.area_id),
+      value: Number(r.value),
+    }));
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas,
+      areas, goalAreas, metricAreas, piemRatings,
     };
   }
 
@@ -277,6 +289,24 @@ export class SqliteStore implements Store {
            state = excluded.state, value = excluded.value, note = excluded.note`,
       )
       .run(e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null);
+  }
+
+  async putPiem(
+    r: PiemRating | { observedOn: string; areaId: string; clear: true },
+  ): Promise<void> {
+    if ("clear" in r) {
+      this.db
+        .prepare("DELETE FROM piem_ratings WHERE observed_on = ? AND area_id = ?")
+        .run(r.observedOn, r.areaId);
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO piem_ratings (observed_on,area_id,value)
+         VALUES (?,?,?)
+         ON CONFLICT(observed_on, area_id) DO UPDATE SET value = excluded.value`,
+      )
+      .run(r.observedOn, r.areaId, r.value);
   }
 
   async listSettings(): Promise<SettingSummary[]> {

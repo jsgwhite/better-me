@@ -137,6 +137,55 @@ describe("SqliteStore", () => {
   });
 });
 
+describe("the piem daily reading", () => {
+  const day = "2026-09-04";
+
+  it("upserts one area's 1-10 reading and replaces rather than duplicates", async () => {
+    store.seed(fixtureSnapshot()); // seeds the areas the FK points at
+    await store.putPiem({ observedOn: day, areaId: "physical", value: 6 });
+    let rows = (await store.read()).piemRatings.filter(
+      (r) => r.observedOn === day && r.areaId === "physical",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value).toBe(6);
+
+    // same day + area again -> one row, updated (PK enforces one per day/area)
+    await store.putPiem({ observedOn: day, areaId: "physical", value: 8 });
+    rows = (await store.read()).piemRatings.filter(
+      (r) => r.observedOn === day && r.areaId === "physical",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value).toBe(8);
+  });
+
+  it("clears a reading — 'not recorded' is a real state, not a low number", async () => {
+    store.seed(fixtureSnapshot());
+    await store.putPiem({ observedOn: day, areaId: "emotional", value: 5 });
+    await store.putPiem({ observedOn: day, areaId: "emotional", clear: true });
+    const rows = (await store.read()).piemRatings.filter(
+      (r) => r.observedOn === day && r.areaId === "emotional",
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("rejects a value outside 1-10 at the schema, not just in the UI", async () => {
+    store.seed(fixtureSnapshot());
+    await expect(
+      store.putPiem({ observedOn: day, areaId: "physical", value: 0 }),
+    ).rejects.toThrow();
+    await expect(
+      store.putPiem({ observedOn: day, areaId: "physical", value: 11 }),
+    ).rejects.toThrow();
+  });
+
+  it("FixtureStore.putPiem is a no-op and its ratings start empty", async () => {
+    const f = new FixtureStore();
+    expect((await f.read()).piemRatings).toEqual([]);
+    await f.putPiem({ observedOn: day, areaId: "physical", value: 7 });
+    expect((await f.read()).piemRatings).toEqual([]);
+  });
+});
+
 describe("FixtureStore", () => {
   it("satisfies the same interface, read-only and honest about it", async () => {
     const f = new FixtureStore();

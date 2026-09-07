@@ -1,0 +1,150 @@
+"use server";
+
+/**
+ * Creating and editing habits, goals, areas and tasks. SERVER ONLY.
+ *
+ * The same shape as log-actions.ts: each returns a result rather than throwing,
+ * because the caller is a UI action; and each checks `store.writable` first, so
+ * a read-only copy (a Tier-A host on the fixture fallback) reports honestly
+ * instead of pretending to save. revalidatePath refreshes the screens that read
+ * this data.
+ *
+ * The screens that call these arrive in a later PR; the write path lands first
+ * so those screens have something to call.
+ */
+
+import { revalidatePath } from "next/cache";
+import { getStore } from "@/lib/store";
+import type { Goal, Metric, Task } from "@/lib/measurements";
+import type { Area, AreaId } from "@/lib/piem";
+
+export interface WriteResult {
+  saved: boolean;
+  /** why not — plain words, shown to the person */
+  reason?: string;
+  /** the created row's id, when a create succeeded */
+  id?: string;
+}
+
+function refresh(): void {
+  revalidatePath("/goals");
+  revalidatePath("/goals/log");
+  revalidatePath("/do");
+  revalidatePath("/");
+}
+
+async function guard<T>(
+  run: () => Promise<T>,
+  onOk: (v: T) => WriteResult = () => ({ saved: true }),
+): Promise<WriteResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    const v = await run();
+    refresh();
+    return onOk(v);
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
+// ---- metrics (habits) -----------------------------------------------------
+
+export async function createHabit(
+  input: Omit<Metric, "id">,
+  areaIds: AreaId[] = [],
+): Promise<WriteResult> {
+  return guard(
+    async () => {
+      const m = await getStore().createMetric(input);
+      if (areaIds.length) await getStore().setMetricAreas(m.id, areaIds);
+      return m;
+    },
+    (m) => ({ saved: true, id: m.id }),
+  );
+}
+
+export async function updateHabit(
+  id: string,
+  patch: Partial<Omit<Metric, "id">>,
+  areaIds?: AreaId[],
+): Promise<WriteResult> {
+  return guard(async () => {
+    await getStore().updateMetric(id, patch);
+    if (areaIds) await getStore().setMetricAreas(id, areaIds);
+  });
+}
+
+export async function deleteHabit(id: string): Promise<WriteResult> {
+  return guard(() => getStore().deleteMetric(id));
+}
+
+// ---- goals ----------------------------------------------------------------
+
+export async function createGoal(
+  input: Omit<Goal, "id">,
+  areaIds: AreaId[] = [],
+): Promise<WriteResult> {
+  return guard(
+    async () => {
+      const g = await getStore().createGoal(input);
+      if (areaIds.length) await getStore().setGoalAreas(g.id, areaIds);
+      return g;
+    },
+    (g) => ({ saved: true, id: g.id }),
+  );
+}
+
+export async function updateGoal(
+  id: string,
+  patch: Partial<Omit<Goal, "id">>,
+  areaIds?: AreaId[],
+): Promise<WriteResult> {
+  return guard(async () => {
+    await getStore().updateGoal(id, patch);
+    if (areaIds) await getStore().setGoalAreas(id, areaIds);
+  });
+}
+
+export async function deleteGoal(id: string): Promise<WriteResult> {
+  return guard(() => getStore().deleteGoal(id));
+}
+
+// ---- areas ("use four / name my own / none") ------------------------------
+
+export async function setAreas(areas: Area[]): Promise<WriteResult> {
+  return guard(() => getStore().setAreas(areas));
+}
+
+export async function renameArea(
+  id: string,
+  name: string,
+  blurb?: string,
+): Promise<WriteResult> {
+  return guard(() => getStore().renameArea(id, name, blurb));
+}
+
+// ---- tasks ----------------------------------------------------------------
+
+export async function createTask(input: Omit<Task, "id">): Promise<WriteResult> {
+  return guard(
+    () => getStore().createTask(input),
+    (t) => ({ saved: true, id: t.id }),
+  );
+}
+
+export async function updateTask(
+  id: string,
+  patch: Partial<Omit<Task, "id">>,
+): Promise<WriteResult> {
+  return guard(() => getStore().updateTask(id, patch));
+}
+
+export async function deleteTask(id: string): Promise<WriteResult> {
+  return guard(() => getStore().deleteTask(id));
+}
