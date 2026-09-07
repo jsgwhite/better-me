@@ -178,11 +178,11 @@ describe("the piem daily reading", () => {
     ).rejects.toThrow();
   });
 
-  it("FixtureStore.putPiem is a no-op and its ratings start empty", async () => {
+  it("FixtureStore.putPiem is a no-op — a write never changes what it reports", async () => {
     const f = new FixtureStore();
-    expect((await f.read()).piemRatings).toEqual([]);
+    const before = (await f.read()).piemRatings.length;
     await f.putPiem({ observedOn: day, areaId: "physical", value: 7 });
-    expect((await f.read()).piemRatings).toEqual([]);
+    expect((await f.read()).piemRatings).toHaveLength(before);
   });
 });
 

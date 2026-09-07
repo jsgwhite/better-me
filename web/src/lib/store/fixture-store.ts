@@ -13,7 +13,7 @@ import type { SettingSummary, Snapshot, Store } from "./types";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
 import { newId } from "../ids";
-import { metrics, entries, goals, tasks } from "../fixtures";
+import { metrics, entries, goals, tasks, piemRatings } from "../fixtures";
 import { sessions, artefacts } from "../cbt-fixtures";
 import { transcripts } from "../transcript-fixtures";
 import { DEFAULT_AREAS } from "../piem";
@@ -31,7 +31,7 @@ export function fixtureSnapshot(): Snapshot {
     areas: DEFAULT_AREAS.map((a) => ({ ...a })),
     goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
-    piemRatings: [],
+    piemRatings: piemRatings.map((r) => ({ ...r })),
   };
 }
 
