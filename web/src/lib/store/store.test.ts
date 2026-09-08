@@ -198,3 +198,153 @@ describe("areas and their links", () => {
     expect(metricAreas).toHaveLength(seed.metricAreas.length);
   });
 });
+
+describe("the write path — metrics", () => {
+  it("creates a metric with a generated id and reads it back", async () => {
+    store.seed(fixtureSnapshot());
+    const before = (await store.read()).metrics.length;
+    const m = await store.createMetric({
+      name: "Reading", valueKind: "duration", evaluation: "at_least",
+      unit: "min", target: 20,
+    });
+    expect(m.id).toMatch(/^m_/);
+    const after = await store.read();
+    expect(after.metrics).toHaveLength(before + 1);
+    const got = after.metrics.find((x) => x.id === m.id)!;
+    expect(got.name).toBe("Reading");
+    expect(got.target).toBe(20);
+    expect(got.bandLow).toBeUndefined();
+  });
+
+  it("updates only the fields given, leaving the rest", async () => {
+    store.seed(fixtureSnapshot());
+    await store.updateMetric("m_gym", { target: 60 });
+    const got = (await store.read()).metrics.find((x) => x.id === "m_gym")!;
+    expect(got.target).toBe(60);
+    expect(got.name).toBe("Gym"); // untouched
+    expect(got.evaluation).toBe("at_least");
+  });
+
+  it("deleting a metric cascades its entries and area links", async () => {
+    store.seed(fixtureSnapshot());
+    const s0 = await store.read();
+    expect(s0.entries.some((e) => e.metricId === "m_gym")).toBe(true);
+    expect(s0.metricAreas.some((x) => x.metricId === "m_gym")).toBe(true);
+
+    await store.deleteMetric("m_gym");
+    const s1 = await store.read();
+    expect(s1.metrics.some((x) => x.id === "m_gym")).toBe(false);
+    expect(s1.entries.some((e) => e.metricId === "m_gym")).toBe(false);
+    expect(s1.metricAreas.some((x) => x.metricId === "m_gym")).toBe(false);
+  });
+
+  it("replaces a metric's area set wholesale", async () => {
+    store.seed(fixtureSnapshot());
+    await store.setMetricAreas("m_gym", ["emotional", "meaning"]);
+    const links = (await store.read()).metricAreas
+      .filter((x) => x.metricId === "m_gym")
+      .map((x) => x.areaId)
+      .sort();
+    expect(links).toEqual(["emotional", "meaning"]);
+    // empty array clears it — uncategorised is a real state
+    await store.setMetricAreas("m_gym", []);
+    expect(
+      (await store.read()).metricAreas.filter((x) => x.metricId === "m_gym"),
+    ).toHaveLength(0);
+  });
+});
+
+describe("the write path — goals", () => {
+  it("creates a goal, including an unmeasured one", async () => {
+    store.seed(fixtureSnapshot());
+    const g = await store.createGoal({
+      statement: "Write more letters", metricId: null,
+    });
+    expect(g.id).toMatch(/^g_/);
+    const got = (await store.read()).goals.find((x) => x.id === g.id)!;
+    expect(got.metricId).toBeNull();
+    expect(got.statement).toBe("Write more letters");
+  });
+
+  it("sets a goal's areas, many-to-many", async () => {
+    store.seed(fixtureSnapshot());
+    const g = await store.createGoal({ statement: "Read at night", metricId: null });
+    await store.setGoalAreas(g.id, ["intellectual", "emotional"]);
+    const areas = (await store.read()).goalAreas
+      .filter((x) => x.goalId === g.id)
+      .map((x) => x.areaId)
+      .sort();
+    expect(areas).toEqual(["emotional", "intellectual"]);
+  });
+
+  it("deleting a goal cascades its area links and tasks", async () => {
+    store.seed(fixtureSnapshot());
+    await store.deleteGoal("g_sleep");
+    const s = await store.read();
+    expect(s.goals.some((x) => x.id === "g_sleep")).toBe(false);
+    expect(s.goalAreas.some((x) => x.goalId === "g_sleep")).toBe(false);
+    expect(s.tasks.some((t) => t.goalId === "g_sleep")).toBe(false);
+  });
+});
+
+describe("the write path — areas and tasks", () => {
+  it("replaces the whole area set — 'name my own'", async () => {
+    store.seed(fixtureSnapshot());
+    await store.setAreas([
+      { id: "work", name: "Work", blurb: "", colour: "oklch(70% 0.15 240)", icon: "M2 12h4", sort: 0 },
+      { id: "home", name: "Home", blurb: "", colour: "oklch(70% 0.15 30)", icon: "M2 12h4", sort: 1 },
+    ]);
+    const { areas } = await store.read();
+    expect(areas.map((a) => a.id)).toEqual(["work", "home"]);
+  });
+
+  it("'no categories' clears the set and its links", async () => {
+    store.seed(fixtureSnapshot());
+    await store.setAreas([]);
+    const s = await store.read();
+    expect(s.areas).toHaveLength(0);
+    expect(s.goalAreas).toHaveLength(0);
+    expect(s.metricAreas).toHaveLength(0);
+  });
+
+  it("renames an area without disturbing its links", async () => {
+    store.seed(fixtureSnapshot());
+    const before = (await store.read()).metricAreas.filter((x) => x.areaId === "physical").length;
+    await store.renameArea("physical", "Body");
+    const s = await store.read();
+    expect(s.areas.find((a) => a.id === "physical")!.name).toBe("Body");
+    expect(s.metricAreas.filter((x) => x.areaId === "physical")).toHaveLength(before);
+  });
+
+  it("creates a standalone task with a null goal", async () => {
+    store.seed(fixtureSnapshot());
+    const t = await store.createTask({ goalId: null, title: "Book the dentist" });
+    expect(t.id).toMatch(/^t_/);
+    const got = (await store.read()).tasks.find((x) => x.id === t.id)!;
+    expect(got.goalId).toBeNull();
+    expect(got.title).toBe("Book the dentist");
+  });
+
+  it("marks a task done and clears it back", async () => {
+    store.seed(fixtureSnapshot());
+    await store.updateTask("t3", { doneOn: "2026-09-06" });
+    expect((await store.read()).tasks.find((x) => x.id === "t3")!.doneOn).toBe("2026-09-06");
+    await store.updateTask("t3", { doneOn: undefined });
+    expect((await store.read()).tasks.find((x) => x.id === "t3")!.doneOn).toBeUndefined();
+  });
+});
+
+describe("writes persist across a reopen", () => {
+  it("a created metric survives closing and reopening the file", async () => {
+    const file = path.join(dir, "writes.db");
+    const a = new SqliteStore(file);
+    a.seed(fixtureSnapshot());
+    const m = await a.createMetric({
+      name: "Journalled", valueKind: "bool", evaluation: "at_least", target: 1,
+    });
+    a.close();
+    const b = new SqliteStore(file);
+    expect((await b.read()).metrics.some((x) => x.id === m.id)).toBe(true);
+    b.close();
+  });
+});

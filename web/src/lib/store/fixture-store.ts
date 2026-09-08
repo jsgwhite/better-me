@@ -10,6 +10,9 @@
  */
 
 import type { SettingSummary, Snapshot, Store } from "./types";
+import type { Area, AreaId } from "../piem";
+import type { Goal, Metric, Task } from "../measurements";
+import { newId } from "../ids";
 import { metrics, entries, goals, tasks } from "../fixtures";
 import { sessions, artefacts } from "../cbt-fixtures";
 import { transcripts } from "../transcript-fixtures";
@@ -48,6 +51,36 @@ export class FixtureStore implements Store {
   async readSecret(): Promise<string | null> {
     return null;
   }
+
+  // Read-only: every write is a no-op. `writable` is false and the UI checks
+  // it before calling, so these exist only to satisfy the interface. The
+  // create methods return a shaped object with an id so a caller that ignores
+  // `writable` still type-checks; nothing is persisted.
+  async createMetric(input: Omit<Metric, "id">): Promise<Metric> {
+    return { ...input, id: newId("m") };
+  }
+  async updateMetric(): Promise<void> {}
+  async deleteMetric(): Promise<void> {}
+  async setMetricAreas(_m: string, _a: AreaId[]): Promise<void> {
+    void _m; void _a;
+  }
+  async createGoal(input: Omit<Goal, "id">): Promise<Goal> {
+    return { ...input, id: newId("g") };
+  }
+  async updateGoal(): Promise<void> {}
+  async deleteGoal(): Promise<void> {}
+  async setGoalAreas(_g: string, _a: AreaId[]): Promise<void> {
+    void _g; void _a;
+  }
+  async setAreas(_areas: Area[]): Promise<void> {
+    void _areas;
+  }
+  async renameArea(): Promise<void> {}
+  async createTask(input: Omit<Task, "id">): Promise<Task> {
+    return { ...input, id: newId("t") };
+  }
+  async updateTask(): Promise<void> {}
+  async deleteTask(): Promise<void> {}
 
   async putEntry(_e: unknown): Promise<void> {
     void _e;
