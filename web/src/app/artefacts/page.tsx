@@ -13,7 +13,7 @@
  */
 import Link from "next/link";
 import { getStore } from "@/lib/store";
-import { TODAY } from "@/lib/fixtures";
+import { today } from "@/lib/today";
 import {
   buildTimeline,
   defaultMonth,
@@ -71,7 +71,7 @@ export default async function ArtefactsPage({
   const month =
     sp.month && timeline.months.includes(sp.month)
       ? sp.month
-      : defaultMonth(timeline, TODAY);
+      : defaultMonth(timeline, today());
 
   return (
     <div className="mx-auto max-w-4xl p-8">
@@ -198,7 +198,7 @@ function CalendarView({
         month={month}
         weeks={weeks}
         days={days}
-        today={TODAY}
+        today={today()}
         metrics={metrics}
         entries={entries}
       />

@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { AreaIcon, Face } from "@/components/piem";
 import { getStore } from "@/lib/store";
-import { TODAY } from "@/lib/fixtures";
+import { today } from "@/lib/today";
 import { areaById } from "@/lib/piem";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
@@ -37,7 +37,7 @@ export default async function DoPage() {
     areas, metrics, entries, metricAreas: metricAreaMap, goalAreas: goalAreaMap,
   });
 
-  const loggedToday = entries.some((e) => e.observedOn === TODAY);
+  const loggedToday = entries.some((e) => e.observedOn === today());
   const meditated = entries.filter(
     (e) => e.metricId === "m_meds" && e.state === "logged" && e.value === 1,
   ).length;
@@ -97,16 +97,22 @@ export default async function DoPage() {
           href="/meditate"
           icon={emotional ? <AreaIcon area={emotional} size={22} /> : null}
           title="Sit"
-          note={`Ten minutes. Logged on ${meditated} of ${meditationDays} days.`}
+          note={
+            meditationDays === 0
+              ? "You haven’t sat yet."
+              : `Ten minutes. Logged on ${meditated} of ${meditationDays} days.`
+          }
         />
         <PieceCard
           href="/sessions/live"
           icon={meaning ? <AreaIcon area={meaning} size={22} /> : null}
           title="Talk"
           note={
-            openSessions > 0
-              ? `${openSessions} session still open.`
-              : `${sessions.length} sessions so far.`
+            sessions.length === 0
+              ? "No sessions yet."
+              : openSessions > 0
+                ? `${openSessions} session still open.`
+                : `${sessions.length} sessions so far.`
           }
         />
       </div>

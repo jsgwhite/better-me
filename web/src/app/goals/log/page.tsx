@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { QuickLog } from "@/components/quick-log";
 import { getStore } from "@/lib/store";
-import { TODAY } from "@/lib/fixtures";
+import { today } from "@/lib/today";
 
 /**
  * Reads mutable data, so it must never be statically prerendered — a
@@ -22,6 +22,20 @@ export const dynamic = "force-dynamic";
 export default async function LogPage() {
   const { metrics, entries } = await getStore().read();
 
+  if (metrics.length === 0) {
+    return (
+      <div className="mx-auto max-w-4xl p-8">
+        <h1 className="mb-1 text-2xl font-semibold tracking-tight">
+          Track numbers
+        </h1>
+        <p className="max-w-prose text-sm text-neutral-400">
+          No habits to log yet. Once you are tracking something, a day&apos;s log
+          appears here.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-4xl p-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Track numbers</h1>
@@ -30,7 +44,7 @@ export default async function LogPage() {
         fact from never answering — neither is counted against you.
       </p>
 
-      <QuickLog metrics={metrics} initialEntries={entries} today={TODAY} />
+      <QuickLog metrics={metrics} initialEntries={entries} today={today()} />
 
       <p className="mt-6 text-sm text-neutral-400">
         To see what any of it adds up to,{" "}

@@ -10,7 +10,7 @@
  * another name, no calendar with future cells, no completion percentage.
  */
 import Link from "next/link";
-import { TODAY } from "@/lib/fixtures";
+import { today } from "@/lib/today";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { getStore } from "@/lib/store";
 import { aggregateTopics } from "@/lib/topic-analysis";
@@ -38,7 +38,7 @@ export default async function Home() {
     sessionsTotal: sessions.length,
     ordinalOf,
   });
-  const s = homeSummary({ entries, today: TODAY, sessions, goals, analysis });
+  const s = homeSummary({ entries, today: today(), sessions, goals, analysis });
 
   const span = dateSpan(s.sessions.firstOn, s.sessions.lastOn);
 
