@@ -97,9 +97,17 @@ export default async function GoalsPage({
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         Goals &amp; habits
       </h1>
-      <p className="mb-6 max-w-prose text-sm text-neutral-400">
+      <p className="mb-3 max-w-prose text-sm text-neutral-400">
         Four areas. Select one or more to look inside — nothing is blended into
         a single score.
+      </p>
+      <p className="mb-6 text-sm">
+        <Link
+          href="/goals/analysis"
+          className="underline text-amber-500 hover:text-amber-400"
+        >
+          See what moves with your daily reading
+        </Link>
       </p>
 
       {/* the areas */}

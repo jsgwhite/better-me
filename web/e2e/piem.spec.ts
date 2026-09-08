@@ -1,0 +1,98 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+/**
+ * Gates for the daily PIEM reading entry control (docs/PLAN-PIEM-METRIC.md §5).
+ *
+ * Runs in the DEMO world, which has the four seeded areas, so the control shows
+ * one 1-10 input per area. Each test is one machine-checkable claim. Scoped to
+ * the reading's own fieldset so QuickLog's controls below it never interfere.
+ */
+
+const ROUTE = "/goals/log";
+/** The reading's fieldset, by its legend. */
+const group = { name: /quick read/i };
+
+test("P1 the log shows a quick-read fieldset with one 1-10 input per area", async ({
+  page,
+}) => {
+  const res = await page.goto(ROUTE);
+  expect(res?.status()).toBe(200);
+  const fieldset = page.getByRole("group", group);
+  await expect(fieldset).toBeVisible();
+  const inputs = fieldset.getByRole("spinbutton");
+  await expect(inputs).toHaveCount(4);
+  // each is bounded to 1..10, not an open number field
+  for (let i = 0; i < 4; i++) {
+    await expect(inputs.nth(i)).toHaveAttribute("min", "1");
+    await expect(inputs.nth(i)).toHaveAttribute("max", "10");
+  }
+});
+
+test("P2 a recorded value persists across a reload", async ({ page }) => {
+  await page.goto(ROUTE);
+  const physical = page.getByRole("spinbutton", { name: /Physical, 1 to 10/i });
+  await physical.fill("8");
+  // let the optimistic save reach the store before we throw the page away
+  await expect(physical).toHaveValue("8");
+  await page.waitForTimeout(700);
+
+  await page.reload();
+  await expect(
+    page.getByRole("spinbutton", { name: /Physical, 1 to 10/i }),
+  ).toHaveValue("8");
+});
+
+test("P3 an untouched area is blank — a placeholder, never a fabricated 0", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  // Emotional is left untouched; it must be empty, not zero.
+  const emotional = page.getByRole("spinbutton", { name: /Emotional, 1 to 10/i });
+  await expect(emotional).toHaveValue("");
+  await expect(emotional).toHaveAttribute("placeholder", "–");
+});
+
+test("P4 'Skip today's read' records nothing", async ({ page }) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: /Skip today.?s read/i }).click();
+  await expect(page.getByText(/Skipped today.?s read/i)).toBeVisible();
+
+  // reload: still no reading was written, so the inputs come back empty
+  await page.reload();
+  const intellectual = page.getByRole("spinbutton", {
+    name: /Intellectual, 1 to 10/i,
+  });
+  await expect(intellectual).toHaveValue("");
+});
+
+test("P5 no critical or serious accessibility violations", async ({ page }) => {
+  await page.goto(ROUTE);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const bad = results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  if (bad.length) {
+    console.error(bad.map((v) => `${v.impact}: ${v.id} — ${v.help}`).join("\n"));
+  }
+  expect(bad).toHaveLength(0);
+});
+
+test("P6 the reading control carries no gamification language", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  const body = (await page.locator("main").innerText()).toLowerCase();
+  for (const word of [
+    "streak",
+    "score",
+    "well done",
+    "keep it up",
+    "points",
+    "reward",
+  ]) {
+    expect(body, `log page says "${word}"`).not.toContain(word);
+  }
+});

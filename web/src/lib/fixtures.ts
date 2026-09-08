@@ -50,6 +50,47 @@ function seed(): Entry[] {
 
 export const entries: Entry[] = seed();
 
+/**
+ * Sample daily readings for the demo world only (BETTER_ME_SEED=demo). Built to
+ * TRACK the habits above so the correlation screen has something honest to
+ * show: Physical follows sleep, Emotional lifts on meditated days and tracks
+ * mood, Intellectual follows deep work, Meaning is deliberately noisy. A few
+ * days are left out entirely — unrecorded, not zero. Synthetic, like every
+ * other fixture here; a real store starts with none of this.
+ */
+function seedPiem(): { observedOn: string; areaId: string; value: number }[] {
+  const out: { observedOn: string; areaId: string; value: number }[] = [];
+  const clamp = (n: number) => Math.max(1, Math.min(10, Math.round(n)));
+  // deterministic per-day, per-area jitter in roughly [-1.5, 1.5], so the demo
+  // readings TRACK the habits without perfectly mirroring them — a real
+  // relationship reads as ρ≈0.5–0.8, not a suspicious 1.00.
+  const jitter = (d: number, k: number) =>
+    (((d * 9301 + k * 49297) % 233280) / 233280) * 3 - 1.5;
+  for (let d = 29; d >= 1; d--) {
+    if (d % 7 === 0) continue; // a genuinely unrecorded day
+    const date = new Date(TODAY + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() - d);
+    const iso = date.toISOString().slice(0, 10);
+
+    const sleep = 6 + ((d * 3) % 4); // mirrors m_sleep
+    const mood = 4 + ((d * 2) % 6); // mirrors m_mood
+    const deep = d % 5 === 0 ? null : 2 + ((d * 3) % 4); // mirrors m_deep
+    const meds = d % 4 === 0 ? 0 : 1; // mirrors m_meds
+
+    out.push({ observedOn: iso, areaId: "physical", value: clamp(sleep + jitter(d, 1)) });
+    out.push({ observedOn: iso, areaId: "emotional", value: clamp(mood + (meds ? 1.5 : -1) + jitter(d, 2)) });
+    if (deep !== null) {
+      out.push({ observedOn: iso, areaId: "intellectual", value: clamp(2 + deep * 1.1 + jitter(d, 3)) });
+    }
+    // Meaning is mostly its own thing — a weak signal, so it reads as noise.
+    out.push({ observedOn: iso, areaId: "meaning", value: clamp(5.5 + jitter(d, 4) * 2) });
+  }
+  return out;
+}
+
+export const piemRatings: { observedOn: string; areaId: string; value: number }[] =
+  seedPiem();
+
 export const goals: Goal[] = [
   { id: "g_sleep", statement: "Sleep between 7 and 9 hours", metricId: "m_sleep", targetDate: "2026-12-01" },
   { id: "g_scroll", statement: "Less doomscrolling in the evening", metricId: "m_screen" },

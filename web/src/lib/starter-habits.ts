@@ -33,4 +33,11 @@ export const STARTER_HABITS: readonly StarterHabit[] = [
   { name: "Evening screen time", valueKind: "quantity", evaluation: "at_most", target: 2, unit: "hours", areaIds: ["intellectual", "emotional"] },
   { name: "Mood", valueKind: "rating", evaluation: "none", areaIds: ["emotional"] },
   { name: "One good thing", valueKind: "bool", evaluation: "none", areaIds: ["meaning"] },
+  // Taking a prescribed dose is not pass/fail, so no target — just record it.
+  // Medications belong here because they can move the daily reading a lot, and
+  // the correlation screen treats them like any other independent variable.
+  { name: "Medication (as prescribed)", valueKind: "bool", evaluation: "none", areaIds: [] },
+  // One of the owner's expected obvious correlation hits, with no metric to
+  // stand against until now.
+  { name: "Sugar", valueKind: "quantity", evaluation: "at_most", target: 1, unit: "servings", areaIds: ["physical"] },
 ] as const;
