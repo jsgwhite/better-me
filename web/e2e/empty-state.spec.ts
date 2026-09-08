@@ -11,7 +11,7 @@ import { test, expect } from "@playwright/test";
  */
 
 const SCREENS = [
-  "/",
+  "/first-run",
   "/goals",
   "/goals/log",
   "/do",
@@ -73,4 +73,31 @@ test("ES5 nothing anywhere fabricates a zero or a score", async ({ page }) => {
       expect(body, `${s} says "${banned}"`).not.toContain(banned);
     }
   }
+});
+
+test("ES6 a habit created in first-run persists and shows up to log", async ({
+  page,
+}) => {
+  // Runs last: it is the only empty-world test that writes, so it cannot
+  // disturb the "is empty" assertions above (the server wipes the db per run).
+  await page.goto("/first-run");
+
+  // keep the four areas
+  await page.getByRole("button", { name: /Use these four/ }).click();
+  await expect(page.getByRole("button", { name: /Using these four/ })).toBeVisible();
+
+  // name it and create
+  await page.getByLabel("What is it?").fill("Evening walk");
+  await page.getByRole("button", { name: "A length of time" }).click();
+  await page.getByRole("button", { name: "Create it" }).click();
+
+  // no error, and the form flips to "Add another"
+  await expect(page.getByText(/Not saved/)).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: /Add another/ }),
+  ).toBeVisible();
+
+  // it is really in the store: the logger now offers it
+  await page.goto("/goals/log");
+  await expect(page.getByText("Evening walk")).toBeVisible();
 });

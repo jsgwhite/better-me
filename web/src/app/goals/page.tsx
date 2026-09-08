@@ -78,10 +78,15 @@ export default async function GoalsPage({
             something you really want to improve?
           </p>
           <p className="max-w-prose text-xs text-neutral-400">
-            Adding your first habit — and deciding whether to group things into
-            areas at all — is the next screen being built. For now the app is
-            genuinely empty, which is the point: nothing is assumed about you.
+            Nothing is assumed about you — start with whatever you actually
+            want to change.
           </p>
+          <Link
+            href="/first-run"
+            className="mt-3 inline-block rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+          >
+            Start
+          </Link>
         </div>
       </div>
     );
