@@ -146,7 +146,43 @@ CREATE TABLE IF NOT EXISTS transcripts (
   captured_at   TEXT NOT NULL,
   segments_json TEXT NOT NULL
 );
+
+-- A configurable check-in: an ordered set of steps the person works through.
+-- A routine is an ASPIRATION for the day, not a rule — deliberately NO
+-- completed_on / adherence / cadence-count column. That absence is the
+-- honesty guarantee: with nothing to complete, there is no streak to keep or
+-- break. Coverage on /do is DERIVED from the day's real rows instead.
+CREATE TABLE IF NOT EXISTS routines (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  part         TEXT NOT NULL DEFAULT 'other'
+                 CHECK (part IN ('morning','evening','other')),
+  time_of_day  TEXT,                        -- 'HH:MM', nullable; a plan, never an alarm
+  remind       INTEGER NOT NULL DEFAULT 0,  -- ships OFF; no scheduler/notification this phase
+  sort         INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS routine_steps (
+  id          TEXT PRIMARY KEY,
+  routine_id  TEXT NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN
+                ('intention','question','lookback','measure','piem','sit','talk')),
+  metric_id   TEXT REFERENCES metrics(id) ON DELETE CASCADE, -- 'measure' only; NULL = log the rest
+  prompt      TEXT,
+  sort        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS routine_steps_by_routine ON routine_steps(routine_id, sort);
+
+-- Free-text answers only (intention / question / lookback). Measure and PIEM
+-- steps write to entries / piem_ratings; sit and talk write nothing.
+CREATE TABLE IF NOT EXISTS step_responses (
+  step_id     TEXT NOT NULL REFERENCES routine_steps(id) ON DELETE CASCADE,
+  observed_on TEXT NOT NULL,
+  text        TEXT NOT NULL,
+  PRIMARY KEY (step_id, observed_on)
+);
+CREATE INDEX IF NOT EXISTS step_responses_by_day ON step_responses(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "3";
+export const SCHEMA_VERSION = "4";
