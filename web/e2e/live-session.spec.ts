@@ -301,6 +301,57 @@ test("L18 a summary that does not come back offers one retry, never a fake", asy
   await expect(page.getByText(/didn.t come back/i)).toBeVisible();
 });
 
+test("L19 a typed turn can be composed and sent without any microphone", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await page.getByRole("button", { name: "Just start talking" }).click();
+
+  // Switch to typing — no draft box until then.
+  await expect(page.locator("#turn-draft")).toHaveCount(0);
+  await page.getByRole("button", { name: "Type", exact: true }).click();
+
+  const draft = page.locator("#turn-draft");
+  await expect(draft).toBeVisible();
+  // Send is inert until there is something to say.
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+
+  await draft.pressSequentially("I keep putting off the hard conversation.");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // The turn lands verbatim and draws exactly one reflection back.
+  const convo = page.getByRole("list", { name: "Session so far" });
+  await expect(
+    convo.getByText("I keep putting off the hard conversation."),
+  ).toBeVisible();
+  await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
+  // The box is cleared and ready for the next turn.
+  await expect(draft).toHaveValue("");
+});
+
+test("L20 a typed draft is editable before it is sent, and nothing goes out on its own", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  await page.getByRole("button", { name: "Type", exact: true }).click();
+
+  const draft = page.locator("#turn-draft");
+  await draft.pressSequentially("worried abut work");
+  // Correct the typo in place — the draft is just text until Send.
+  await draft.fill("worried about work tonight");
+
+  // No turn has been recorded yet: typing alone sends nothing.
+  const convo = page.getByRole("list", { name: "Session so far" });
+  await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(convo.getByText("worried about work tonight")).toBeVisible();
+});
+
 test("L7 no critical or serious a11y violations across the loop", async ({
   page,
 }) => {
