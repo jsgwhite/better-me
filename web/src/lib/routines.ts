@@ -1,0 +1,64 @@
+/**
+ * Check-ins / routines — the domain types.
+ *
+ * A routine is an ASPIRATION for the day: a proposed, ordered set of steps the
+ * person can work through. It is never a rule. Every step a routine bundles
+ * (track, sit, talk, the daily reading) is also runnable on its own at any
+ * time, and whether a step is "done" is read from the day's real data — not
+ * from any completion record, because there deliberately is none.
+ */
+
+export type RoutinePart = "morning" | "evening" | "other";
+
+/**
+ * What a step does when the runner reaches it:
+ *  - intention / question / lookback — free text, saved to step_responses.
+ *    lookback additionally shows the day's intention back.
+ *  - measure — QuickLog (all habits, or one when metricId is set) → entries.
+ *  - piem — the four-area 1-10 daily reading → piem_ratings.
+ *  - sit — the meditation player; ephemeral, like /flow.
+ *  - talk — the session loop; ephemeral, like /flow.
+ */
+export type StepKind =
+  | "intention"
+  | "question"
+  | "lookback"
+  | "measure"
+  | "piem"
+  | "sit"
+  | "talk";
+
+/** The three kinds that write their own free-text answer. */
+export const TEXT_STEP_KINDS: readonly StepKind[] = [
+  "intention",
+  "question",
+  "lookback",
+];
+
+export function isTextStep(kind: StepKind): boolean {
+  return TEXT_STEP_KINDS.includes(kind);
+}
+
+export interface Routine {
+  id: string;
+  name: string;
+  part: RoutinePart;
+  /** 'HH:MM' — a plan for roughly when, never an alarm. */
+  timeOfDay?: string;
+  remind: boolean;
+}
+
+export interface RoutineStep {
+  id: string;
+  routineId: string;
+  kind: StepKind;
+  /** 'measure' only; null/undefined means "log the rest" (the whole QuickLog). */
+  metricId?: string | null;
+  prompt?: string;
+}
+
+export interface StepResponse {
+  stepId: string;
+  observedOn: string;
+  text: string;
+}

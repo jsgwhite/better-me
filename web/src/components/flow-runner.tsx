@@ -19,8 +19,11 @@ import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { QuickLog } from "@/components/quick-log";
+import { PiemQuickEntry } from "@/components/piem-quick-entry";
 import { coverage, type Entry, type Goal, type Metric } from "@/lib/measurements";
 import type { AggregatedTopic } from "@/lib/topic-analysis";
+import type { Area } from "@/lib/piem";
+import type { PiemRating } from "@/lib/store/types";
 import {
   FIRST_SESSION_ORIENTATION,
   type Bridge,
@@ -55,6 +58,8 @@ export interface FlowRunnerProps {
   metrics: Metric[];
   entries: Entry[];
   goals: Goal[];
+  areas: Area[];
+  piemRatings: PiemRating[];
   today: string;
   /** recurring topics offered as "carry into the talk" chips */
   recurringTopics: AggregatedTopic[];
@@ -78,6 +83,8 @@ export function FlowRunner({
   metrics,
   entries,
   goals,
+  areas,
+  piemRatings,
   today,
   recurringTopics,
   sessionsTotal,
@@ -127,16 +134,20 @@ export function FlowRunner({
           <div hidden={step !== 1} className="space-y-6">
             <p className="max-w-prose text-sm text-neutral-400">
               Three steps, about twenty minutes. You can skip any of them and
-              stop at any point. Nothing you do here is saved — this is the
-              shape of the thing, not the storage yet.
+              stop at any point. What you log in this first step is saved; the
+              sit and the talk are not.
             </p>
+
+            {areas.length > 0 && (
+              <PiemQuickEntry areas={areas} initial={piemRatings} today={today} />
+            )}
 
             <section className="space-y-3">
               <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
                 Log for a day
               </h2>
               <QuickLog metrics={metrics} initialEntries={entries} today={today} />
-              <p className="text-xs text-neutral-400">Nothing here is saved yet.</p>
+              <p className="text-xs text-neutral-400">Saved as you log it.</p>
             </section>
 
             <section className="space-y-2">

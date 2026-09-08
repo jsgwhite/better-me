@@ -13,6 +13,7 @@ import Link from "next/link";
 import { today } from "@/lib/today";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { getStore } from "@/lib/store";
+import { redirect } from "next/navigation";
 import { aggregateTopics } from "@/lib/topic-analysis";
 import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
@@ -30,7 +31,20 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   // Topic extractions stay on fixtures for now: they are model output, not
   // data the person entered, and there is nothing yet that produces them.
-  const { entries, goals, sessions } = await getStore().read();
+  const store = getStore();
+  const snap = await store.read();
+  const { entries, goals, sessions } = snap;
+
+  // A blank, writable store means a fresh tester: send them to the guided
+  // first-run rather than a Home full of "nothing yet". A read-only fixture
+  // host is never redirected (there is nothing to set up there).
+  const empty =
+    snap.metrics.length === 0 &&
+    snap.goals.length === 0 &&
+    snap.areas.length === 0 &&
+    snap.entries.length === 0 &&
+    snap.sessions.length === 0;
+  if (store.writable && empty) redirect("/first-run");
 
   const ordinalOf = (id: string) =>
     sessions.find((s) => s.id === id)?.ordinal ?? 0;

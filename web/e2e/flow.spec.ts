@@ -111,6 +111,17 @@ test("FL7 nothing from the flow is written to browser storage", async ({
   }
 });
 
+test("FL9 step 1 opens with the daily reading — four 1-10 inputs", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  const fieldset = page.getByRole("group", { name: /quick read/i });
+  await expect(fieldset).toBeVisible();
+  await expect(fieldset.getByRole("spinbutton")).toHaveCount(4);
+  // it sits with the day logger, which is the rest of step 1
+  await expect(page.getByText("Log for a day")).toBeVisible();
+});
+
 test("FL8 no critical or serious accessibility violations", async ({ page }) => {
   await page.goto(ROUTE);
   const results = await new AxeBuilder({ page })

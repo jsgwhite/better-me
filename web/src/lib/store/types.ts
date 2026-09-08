@@ -28,6 +28,15 @@ export interface Snapshot {
   /** plain pairs rather than a Map, so a Snapshot stays trivially serialisable */
   goalAreas: { goalId: string; areaId: string }[];
   metricAreas: { metricId: string; areaId: string }[];
+  /** the self-recorded daily reading — one 1-10 value per area per day */
+  piemRatings: PiemRating[];
+}
+
+/** One area's self-recorded reading on one day, 1-10. */
+export interface PiemRating {
+  observedOn: string;
+  areaId: string;
+  value: number;
 }
 
 /** What the Settings screen may know about a stored value. */
@@ -55,6 +64,15 @@ export interface Store {
    * logged-with-a-zero.
    */
   putEntry(e: Entry | { metricId: string; observedOn: string; clear: true }): Promise<void>;
+
+  /**
+   * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —
+   * "not recorded" is a real state, distinct from a low number, and the
+   * correlation math depends on that distinction.
+   */
+  putPiem(
+    r: PiemRating | { observedOn: string; areaId: string; clear: true },
+  ): Promise<void>;
 
   /**
    * Settings, with secrets redacted. A secret's value is NEVER returned —

@@ -140,7 +140,9 @@ test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
 
   // Return to today: the value must NOT have leaked forward.
   await page.getByRole("button", { name: "Next day" }).click();
-  await expect(page.getByText("Today")).toBeVisible();
+  // Exact: the date pill reads exactly "Today"; other copy on the page (the
+  // daily-reading control) legitimately contains the word "today".
+  await expect(page.getByText("Today", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
