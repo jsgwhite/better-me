@@ -13,6 +13,7 @@ import { QuickLog } from "@/components/quick-log";
 import { PiemQuickEntry } from "@/components/piem-quick-entry";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
+import { StepBackLink } from "@/components/step-tabs";
 
 /**
  * Reads mutable data, so it must never be statically prerendered — a
@@ -26,6 +27,7 @@ export default async function LogPage() {
   if (metrics.length === 0) {
     return (
       <div className="mx-auto max-w-4xl p-8">
+        <StepBackLink href="/goals" />
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">
           Track numbers
         </h1>
@@ -44,6 +46,7 @@ export default async function LogPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-8">
+      <StepBackLink href="/goals" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Track numbers</h1>
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
         Log a day. A skipped metric is recorded as skipped, which is a different

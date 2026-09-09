@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { LIVE_SESSION_ENABLED } from "@/lib/flags";
 import { SessionTurnLoop } from "@/components/session-turn-loop";
 import { sessions } from "@/lib/cbt-fixtures";
@@ -9,6 +8,7 @@ import {
   bridgeFromHistory,
   FIRST_SESSION_ORIENTATION,
 } from "@/lib/session-openers";
+import { StepBackLink } from "@/components/step-tabs";
 
 /**
  * /sessions/live — the interactive turn loop (docs/PLAN-SESSION-WORKFLOW.md).
@@ -48,12 +48,7 @@ export default async function LiveSessionPage({
 
   return (
     <div className="mx-auto max-w-3xl p-8">
-      <Link
-        href="/sessions"
-        className="mb-4 inline-block text-xs text-neutral-400 hover:text-neutral-200"
-      >
-        ← All sessions
-      </Link>
+      <StepBackLink href="/sessions/landing" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         Live session
       </h1>

@@ -56,9 +56,7 @@ test("PA4 the numbers behind a claim are available as a table", async ({
 
 test("PA5 the areas page links here", async ({ page }) => {
   await page.goto("/goals");
-  const link = page
-    .locator("main")
-    .getByRole("link", { name: /what moves with your daily reading/i });
+  const link = page.locator("main").getByRole("link", { name: "Analyse" });
   await link.click();
   await expect(page).toHaveURL(/\/goals\/analysis$/);
 });

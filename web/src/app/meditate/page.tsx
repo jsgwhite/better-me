@@ -11,6 +11,7 @@
  * Nothing on this page is recorded, saved, or sent anywhere.
  */
 import { MeditationPlayer } from "@/components/meditation-player";
+import { StepBackLink } from "@/components/step-tabs";
 
 export default async function MeditatePage({
   searchParams,
@@ -23,6 +24,7 @@ export default async function MeditatePage({
 
   return (
     <div className="mx-auto max-w-2xl p-8">
+      <StepBackLink href="/meditate/landing" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Meditation</h1>
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
         A short guided sit. Pick a length, a background sound, and a voice, then
