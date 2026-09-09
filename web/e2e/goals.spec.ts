@@ -313,24 +313,17 @@ test("P1 the four areas render, and an empty one shows no face", async ({
   measured.P1 = true;
 });
 
-test("P2 selecting an area is a shareable URL and opens its detail", async ({
+test("P2 an area card opens that area's detail in the analysis stack", async ({
   page,
 }) => {
   await page.goto("/goals");
-  await page.getByRole("link", { name: /Physical/ }).click();
-  await expect(page).toHaveURL(/areas=physical/);
+  // The area detail no longer expands inline — a card links into the analysis
+  // stack with that area's drill opened.
+  await page.getByRole("link", { name: /Physical/ }).first().click();
+  await expect(page).toHaveURL(/\/goals\/analysis\?area=physical/);
 
-  await expect(
-    page.getByRole("link", { name: /Physical/ }).first(),
-  ).toHaveAttribute("aria-current", "true");
-
-  // the detail lists its measures with a reading beside each
+  // the opened drill lists Physical's measures with a reading beside each
   await expect(page.getByText(/of \d+ logged days met it/).first()).toBeVisible();
-
-  // selecting a second area adds to the selection rather than replacing it
-  await page.getByRole("link", { name: /Emotional/ }).first().click();
-  await expect(page).toHaveURL(/areas=physical,emotional|areas=emotional,physical/);
-  await expect(page.getByText("2 of 4 areas selected")).toBeVisible();
   measured.P2 = true;
 });
 
@@ -338,9 +331,9 @@ test("P3 a measure with no target is read by direction and says so", async ({
   page,
 }) => {
   // Mood has evaluation "none" — there is no target to meet, so the screen
-  // must not imply one was.
-  await page.goto("/goals?areas=emotional");
-  const detail = page.locator("section", { hasText: "Emotional" }).first();
+  // must not imply one was. The area drill lives in the analysis stack now.
+  await page.goto("/goals/analysis?area=emotional");
+  const detail = page.locator("details", { hasText: "Emotional" }).first();
   await expect(detail.getByText("no target").first()).toBeVisible();
   await expect(detail.getByText(/there is no target/).first()).toBeVisible();
   measured.P3 = true;
@@ -349,7 +342,7 @@ test("P3 a measure with no target is read by direction and says so", async ({
 test("P4 nothing on the screen blends the areas into one number", async ({
   page,
 }) => {
-  await page.goto("/goals?areas=physical,intellectual,emotional,meaning");
+  await page.goto("/goals");
   const body = (await page.locator("main").innerText()).toLowerCase();
   for (const banned of ["piem score", "overall score", "total score", "out of 100", "%"]) {
     expect(body, `goals screen shows "${banned}"`).not.toContain(banned);
