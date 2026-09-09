@@ -233,3 +233,17 @@ test("M10 a usefulness read at the end persists to the analysis", async ({
   await expect(useful.getByText(/n = [1-9]/)).toBeVisible();
   await expect(useful.getByText("8").first()).toBeVisible();
 });
+
+test("M11 the analysis reports usefulness and sit-raised captures, each with an n and no %", async ({
+  page,
+}) => {
+  await page.goto("/meditate/analysis");
+  await expect(
+    page.locator('section[aria-labelledby="useful-h"]').getByText(/n = \d+/),
+  ).toBeVisible();
+  await expect(
+    page.locator('section[aria-labelledby="raised-h"]').getByText(/n = \d+/),
+  ).toBeVisible();
+  // positions and counts, never a percentage
+  expect(await page.locator("main").innerText()).not.toMatch(/\d+\s?%/);
+});
