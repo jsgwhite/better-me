@@ -11,23 +11,26 @@ export type NavItem = {
 /**
  * Single source of truth for the left rail (design/goals — Nav).
  *
- * Four places, split by INTENT rather than by feature:
+ * ONE group now, seven places, every one reachable in a click:
  *
- *   Home         where you LOOK — four ways of reading what is there
- *   Do the work  where you ACT — and what is due
- *   Calendar     the record
- *   Readings     the library
+ *   Overview · Habits · Meditation · Self talk · Track numbers · Sit · Talk
  *
- * Every earlier version mixed looking and doing on the same screen, which is
- * why `/goals` now holds the reading and `/goals/log` holds the logging.
+ * The pattern is the View·Add·Analyse landing. Meditation and Self talk are
+ * landing pages (/meditate/landing, /sessions/landing) that offer the same
+ * three moves every feature offers: View the thing itself, Add to it,
+ * Analyse what is there. The other five children go straight to a screen —
+ * the earlier two-group split (Home for looking, "Do the work" for acting)
+ * made the same routes appear twice, once as a reading and once as a doing,
+ * which is how the rail reached two heads for one app.
  *
  * The rail is data, not markup. Adding a screen is one entry here plus one
  * `page.tsx` — nothing else to wire.
  *
- * Deliberately NOT in the rail: `/flow` (started from Do the work), `/sessions`
- * and `/sessions/voice` (reached from Self talk), `/timeline` (it redirects
- * into the Calendar). A rail entry per route is how the last one reached
- * eleven items.
+ * Deliberately NOT in the rail: `/do` (still a page — it fronts the full
+ * flow — but its pieces are the children above), `/flow` (started from
+ * /do), `/sessions` and `/sessions/voice` (reached from the Self talk
+ * landing's View link), `/timeline` (it redirects into the Calendar). A
+ * rail entry per route is how the last one reached eleven items.
  */
 export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {
@@ -38,18 +41,10 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
         glyph: "⌂",
         note: "the picture, and your routines",
         children: [
-          { href: "/", label: "Big picture", glyph: "✦" },
+          { href: "/", label: "Overview", glyph: "✦" },
           { href: "/goals", label: "Habits", glyph: "◈" },
-          { href: "/meditate/analysis", label: "Meditation", glyph: "◎" },
-          { href: "/sessions/analysis", label: "Self talk", glyph: "◇" },
-        ],
-      },
-      {
-        href: "/do",
-        label: "Do the work",
-        glyph: "▶",
-        note: "start a check-in, or one piece of it",
-        children: [
+          { href: "/meditate/landing", label: "Meditation", glyph: "◎" },
+          { href: "/sessions/landing", label: "Self talk", glyph: "◇" },
           { href: "/goals/log", label: "Track numbers", glyph: "✓" },
           { href: "/meditate", label: "Sit", glyph: "○" },
           { href: "/sessions/live", label: "Talk", glyph: "◉" },

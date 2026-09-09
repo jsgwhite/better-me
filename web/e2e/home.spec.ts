@@ -50,18 +50,15 @@ test("HP5 the full-flow call to action links to /flow", async ({ page }) => {
   ).toHaveAttribute("href", "/flow");
 });
 
-test("HP6 the rail reaches Do the work and marks it current", async ({ page }) => {
-  await page.goto("/");
-  // The rail is grouped by intent now: "Full flow" was a route, "Do the work"
-  // is the place you go to run one.
-  const railLink = page
-    .getByRole("navigation")
-    .getByRole("link", { name: /Do the work/ });
-  await railLink.click();
-  await expect(page).toHaveURL(/\/do$/);
-  await expect(railLink).toHaveAttribute("aria-current", "page");
+test("HP6 /do is still reachable and the flow is one click from there", async ({
+  page,
+}) => {
+  // The rail merged to one group (feat(nav): landings on View·Add·Analyse) —
+  // "Do the work" is no longer a rail label, but /do is still a real page
+  // (its pieces are now individual rail children: Track numbers, Sit, Talk).
+  await page.goto("/do");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  // and the flow is still one click from there
   await expect(
     page.getByRole("link", { name: "Start the full flow" }),
   ).toHaveAttribute("href", "/flow");

@@ -16,18 +16,18 @@ test("S1 sessions list renders with a real session", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Session \d/ }).first()).toBeVisible();
 });
 
-test("S2 sessions is reachable from the Self talk analysis", async ({ page }) => {
-  // /sessions is deliberately NOT a rail entry any more: the rail is four
-  // places grouped by intent, and a link per route is how it reached eleven
-  // items. The list is reached from the analysis that talks about it.
+test("S2 sessions is reachable from the Self talk landing", async ({ page }) => {
+  // /sessions is deliberately NOT a rail entry: the rail merged to one group
+  // and "Self talk" opens a landing (View · Add · Analyse); the list is
+  // reached from there via View.
   await page.goto("/");
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Self talk" })
     .click();
-  await expect(page).toHaveURL(/\/sessions\/analysis$/);
+  await expect(page).toHaveURL(/\/sessions\/landing$/);
 
-  await page.getByRole("link", { name: /All sessions|Sessions/ }).first().click();
+  await page.getByRole("link", { name: "View", exact: true }).click();
   await expect(page).toHaveURL(/\/sessions$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
 });
