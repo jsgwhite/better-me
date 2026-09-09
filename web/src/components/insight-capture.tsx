@@ -130,7 +130,7 @@ export function SavedNote({ context }: { context: CaptureContext }) {
     <p role="status" className="text-sm text-neutral-300">
       Saved — it will sit in the day’s record for this {context}.{" "}
       <Link
-        href="/goals/add"
+        href="/goals/new"
         className="text-neutral-200 underline hover:text-amber-200"
       >
         Add it as something to track

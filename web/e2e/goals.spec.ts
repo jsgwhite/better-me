@@ -359,3 +359,35 @@ test("P5 a goal in two areas shows both", async ({ page }) => {
     .toBeGreaterThanOrEqual(2);
   measured.P5 = true;
 });
+
+test("P6 a new goal with a measure persists, shows its detail, and can be closed", async ({
+  page,
+}) => {
+  // create — with a yes/no measure — and land on the new goal's detail
+  await page.goto("/goals/new");
+  await page.getByLabel("What do you want to change?").fill("Walk the dog daily");
+  await page.getByRole("button", { name: "With a measure" }).click();
+  await page.getByRole("button", { name: "Yes / no" }).click();
+  await page.getByRole("button", { name: "Create goal" }).click();
+
+  await expect(page).toHaveURL(/\/goals\/g_[0-9a-f]{8}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Walk the dog daily",
+  );
+
+  // it shows back on /goals as a link into its detail
+  await page.goto("/goals");
+  await expect(
+    page.getByRole("link", { name: "Walk the dog daily" }),
+  ).toBeVisible();
+
+  // close it again, so the shared demo world is left as it was
+  await page.getByRole("link", { name: "Walk the dog daily" }).click();
+  await page.getByRole("button", { name: "Close this goal" }).click();
+  await page.getByRole("button", { name: "Yes, close" }).click();
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(
+    page.getByRole("link", { name: "Walk the dog daily" }),
+  ).toHaveCount(0);
+  measured.P6 = true;
+});

@@ -122,9 +122,17 @@ export default async function GoalsPage() {
         metricAreaMap={metricAreaMap}
       />
 
-      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-        All goals
-      </h2>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          All goals
+        </h2>
+        <Link
+          href="/goals/new"
+          className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-200 hover:border-neutral-500"
+        >
+          + Start something new
+        </Link>
+      </div>
       <ul className="space-y-3">
         {goals.map((g) => (
           <li key={g.id}>
@@ -229,7 +237,14 @@ function GoalCard({
           ))}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-medium">{goal.statement}</h3>
+          <h3 className="text-[15px] font-medium">
+            <Link
+              href={`/goals/${goal.id}`}
+              className="hover:text-amber-400 hover:underline"
+            >
+              {goal.statement}
+            </Link>
+          </h3>
           {metric ? (
             <p className="mt-1 text-[11px] text-neutral-400">
               {metric.name} · logged {coverage(entries, metric.id, 30, today())} of
