@@ -54,6 +54,25 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE INDEX IF NOT EXISTS entries_by_day ON entries(observed_on);
 
+-- Extra same-day logs for a metric, ADDITIVE to 'entries' above.
+--
+-- 'entries' stays "the day's one recorded value" — everything analysis.ts and
+-- piem-summary.ts already compute (trend, coverage, verdicts) keeps reading
+-- exactly one row per metric per day, unchanged. This table exists because
+-- logging is not a quota: the more often someone notices and records
+-- something, the better, and that should never be blocked by "today is
+-- already logged". Each row is its own timestamped observation; nothing here
+-- is averaged, summed, or fed into the trend maths — it is a visible count
+-- ("3 logged today") and a list, on the Track screen only.
+CREATE TABLE IF NOT EXISTS entry_logs (
+  id          TEXT PRIMARY KEY,
+  metric_id   TEXT NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+  observed_on TEXT NOT NULL,
+  value       REAL,
+  logged_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS entry_logs_by_day ON entry_logs(metric_id, observed_on);
+
 -- The four areas (PIEM by default). Stored rather than hard-coded because the
 -- person may rename them, use their own, or have none.
 CREATE TABLE IF NOT EXISTS areas (
@@ -185,4 +204,4 @@ CREATE INDEX IF NOT EXISTS step_responses_by_day ON step_responses(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "4";
+export const SCHEMA_VERSION = "5";

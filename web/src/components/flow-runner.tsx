@@ -146,7 +146,12 @@ export function FlowRunner({
               <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
                 Log for a day
               </h2>
-              <QuickLog metrics={metrics} initialEntries={entries} today={today} />
+              <QuickLog
+                metrics={metrics}
+                initialEntries={entries}
+                initialEntryLogs={[]}
+                today={today}
+              />
               <p className="text-xs text-neutral-400">Saved as you log it.</p>
             </section>
 

@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog } from "./types";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
 import { newId } from "../ids";
@@ -32,6 +32,7 @@ export function fixtureSnapshot(): Snapshot {
     goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
     piemRatings: piemRatings.map((r) => ({ ...r })),
+    entryLogs: [],
   };
 }
 
@@ -87,6 +88,10 @@ export class FixtureStore implements Store {
     void _e;
     // Deliberately a no-op rather than a throw: the caller is a UI action, and
     // the UI already knows `writable` is false and says so.
+  }
+
+  async addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog> {
+    return { ...e, id: newId("el") };
   }
 
   async putPiem(_r: unknown): Promise<void> {

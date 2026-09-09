@@ -16,7 +16,7 @@
 "use client";
 
 import { useState } from "react";
-import { saveEntry } from "@/app/log-actions";
+import { saveEntry, addEntryLog } from "@/app/log-actions";
 import {
   KIND_LABEL,
   isPrefillable,
@@ -25,6 +25,7 @@ import {
   type Entry,
   type Metric,
 } from "@/lib/measurements";
+import type { EntryLog } from "@/lib/store/types";
 
 const VERDICT_STYLE: Record<string, string> = {
   met: "text-emerald-400",
@@ -38,14 +39,18 @@ const VERDICT_STYLE: Record<string, string> = {
 export function QuickLog({
   metrics,
   initialEntries,
+  initialEntryLogs,
   today,
 }: {
   metrics: Metric[];
   initialEntries: Entry[];
+  /** extra same-day logs beyond the day's one `entries` row — see log-actions.ts */
+  initialEntryLogs: EntryLog[];
   today: string;
 }) {
   const [date, setDate] = useState(today);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
+  const [entryLogs, setEntryLogs] = useState<EntryLog[]>(initialEntryLogs);
   const [pendingCopy, setPendingCopy] = useState<Metric[] | null>(null);
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
@@ -53,6 +58,9 @@ export function QuickLog({
 
   const entryFor = (metricId: string, on: string) =>
     entries.find((e) => e.metricId === metricId && e.observedOn === on);
+
+  const logsFor = (metricId: string, on: string) =>
+    entryLogs.filter((l) => l.metricId === metricId && l.observedOn === on);
 
   /**
    * Upsert, never append — one row per metric per day.
@@ -83,6 +91,30 @@ export function QuickLog({
   const setValue = (id: string, value: number) =>
     write(id, { state: "logged", value });
   const skip = (id: string) => write(id, { state: "skipped", value: undefined });
+
+  /**
+   * Log AGAIN — a metric that already has today's entry gets another row.
+   * Never touches `entries`; the more often someone logs, the better, and
+   * there is no reason a day's single QuickLog row should be the ceiling.
+   */
+  function logAgain(metricId: string, value: number | undefined) {
+    const optimistic: EntryLog = {
+      id: `pending-${Date.now()}`,
+      metricId,
+      observedOn: date,
+      value,
+      loggedAt: new Date().toISOString(),
+    };
+    setEntryLogs((prev) => [...prev, optimistic]);
+    void addEntryLog(metricId, date, value).then((r) => {
+      setSaveProblem(r.saved ? null : (r.reason ?? "it did not save"));
+      if (r.saved && r.log) {
+        setEntryLogs((prev) =>
+          prev.map((l) => (l.id === optimistic.id ? r.log! : l)),
+        );
+      }
+    });
+  }
 
   /** Only carries forward slow-moving quantities — never ratings or binaries. */
   function proposeCopy() {
@@ -190,6 +222,7 @@ export function QuickLog({
         {metrics.map((m) => {
           const entry = entryFor(m.id, date);
           const verdict = verdictFor(m, entry);
+          const extraLogs = logsFor(m.id, date);
           return (
             <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
               <div className="w-28 shrink-0">
@@ -206,6 +239,20 @@ export function QuickLog({
                   onChange={(n) => setValue(m.id, n)}
                 />
               </div>
+
+              {/* Logging is not a quota: today's entry is never a ceiling —
+                  another log can always be added, and each one is counted,
+                  visibly, rather than silently overwriting the day's row. */}
+              {entry?.state === "logged" && (
+                <button
+                  onClick={() => logAgain(m.id, entry.value)}
+                  className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
+                >
+                  {extraLogs.length > 0
+                    ? `log again (${extraLogs.length + 1} today)`
+                    : "log again"}
+                </button>
+              )}
 
               <button
                 onClick={() => skip(m.id)}

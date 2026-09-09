@@ -24,6 +24,7 @@ import {
 } from "@/lib/piem";
 import { readAreas, areaCaption, type AreaReading } from "@/lib/piem-summary";
 import { StepTabs } from "@/components/step-tabs";
+import { ManageHabits } from "@/components/manage-habits";
 
 /**
  * Reads mutable data, so it must never be statically prerendered
@@ -167,28 +168,12 @@ export default async function GoalsPage({
         </section>
       )}
 
-      {/* start something new */}
-      <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
-        <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          Start something new
-        </h2>
-        <p className="mb-1 text-sm text-neutral-100">
-          Is there an issue, goal or habit that comes to mind straight away —
-          something you really want to improve?
-        </p>
-        <p className="mb-4 max-w-prose text-xs text-neutral-400">
-          Write it in your own words. It does not need a measure, a category or
-          a plan yet.
-        </p>
-        <p className="text-xs text-neutral-400">
-          Adding and editing goals arrives with the next phase — the areas above
-          are read from the store, but nothing here can create one yet.{" "}
-          <Link href="/goals/log" className="underline text-amber-500 hover:text-amber-400">
-            Logging a day
-          </Link>{" "}
-          moved to its own screen.
-        </p>
-      </section>
+      {/* what's tracked, and the way to add or remove */}
+      <ManageHabits
+        metrics={metrics}
+        areas={areas}
+        metricAreaMap={metricAreaMap}
+      />
 
       <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
         All goals

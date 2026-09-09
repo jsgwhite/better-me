@@ -30,6 +30,17 @@ export interface Snapshot {
   metricAreas: { metricId: string; areaId: string }[];
   /** the self-recorded daily reading — one 1-10 value per area per day */
   piemRatings: PiemRating[];
+  /** extra same-day logs, additive to `entries` — never fed into analysis */
+  entryLogs: EntryLog[];
+}
+
+/** One extra log for a metric on a day, beyond the day's one `entries` row. */
+export interface EntryLog {
+  id: string;
+  metricId: string;
+  observedOn: string;
+  value?: number;
+  loggedAt: string;
 }
 
 /** One area's self-recorded reading on one day, 1-10. */
@@ -64,6 +75,16 @@ export interface Store {
    * logged-with-a-zero.
    */
   putEntry(e: Entry | { metricId: string; observedOn: string; clear: true }): Promise<void>;
+
+  /**
+   * Add ANOTHER log for a metric on a day, alongside (never replacing) the
+   * day's `entries` row. Logging is not a quota — this is how "already
+   * logged today" stops being a ceiling: every call adds a new row, none of
+   * them touch `entries`, and none feed the trend/coverage maths in
+   * analysis.ts or piem-summary.ts. Returns the created row so the UI can
+   * show it immediately.
+   */
+  addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog>;
 
   /**
    * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —

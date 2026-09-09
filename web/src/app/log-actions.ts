@@ -16,11 +16,16 @@
 import { revalidatePath } from "next/cache";
 import { getStore } from "@/lib/store";
 import type { Entry } from "@/lib/measurements";
+import type { EntryLog } from "@/lib/store/types";
 
 export interface SaveResult {
   saved: boolean;
   /** why not, when saved is false — shown to the person, so plain words */
   reason?: string;
+}
+
+export interface LogResult extends SaveResult {
+  log?: EntryLog;
 }
 
 export async function saveEntry(e: Entry): Promise<SaveResult> {
@@ -33,6 +38,38 @@ export async function saveEntry(e: Entry): Promise<SaveResult> {
     revalidatePath("/goals");
     revalidatePath("/artefacts");
     return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
+/**
+ * Add another log for a metric today, alongside whatever `entries` already
+ * holds. There is no ceiling — logging more often is always allowed, and
+ * this never touches the day's `entries` row, so nothing downstream (trend,
+ * coverage, verdicts) changes shape because of an extra log.
+ */
+export async function addEntryLog(
+  metricId: string,
+  observedOn: string,
+  value?: number,
+): Promise<LogResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    const log = await store.addEntryLog({
+      metricId,
+      observedOn,
+      value,
+      loggedAt: new Date().toISOString(),
+    });
+    revalidatePath("/goals/log");
+    return { saved: true, log };
   } catch (err) {
     return {
       saved: false,
