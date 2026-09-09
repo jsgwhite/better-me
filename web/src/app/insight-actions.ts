@@ -20,6 +20,51 @@ export interface SaveResult {
   reason?: string;
 }
 
+export interface RaiseResult extends SaveResult {
+  /** the created goal's id, for an "add a measure" link */
+  id?: string;
+}
+
+/**
+ * Raise an issue from a capture point — an issue IS a goal (a statement to
+ * resolve or reduce, not yet measured). Creates the goal, then leaves a linked
+ * `insights` breadcrumb (source records where it was raised, goalId points at
+ * it) so a meditation/session can show what was attached. Attaching a habit is
+ * a deliberate later act on the goal, not forced here.
+ */
+export async function raiseIssue(
+  statement: string,
+  source: InsightSource,
+): Promise<RaiseResult> {
+  const s = statement.trim();
+  if (!s) return { saved: false, reason: "an issue needs a statement" };
+
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    const goal = await store.createGoal({ statement: s, metricId: null });
+    await store.createInsight({
+      text: s,
+      source,
+      goalId: goal.id,
+      metricId: null,
+      createdAt: new Date().toISOString(),
+      observedOn: today(),
+    });
+    revalidatePath("/");
+    revalidatePath("/goals");
+    revalidatePath("/meditate/analysis");
+    return { saved: true, id: goal.id };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
 export async function saveInsight(
   text: string,
   source: InsightSource,

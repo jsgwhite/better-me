@@ -8,7 +8,7 @@
  * unit-testable.
  */
 import { InsightCapture } from "@/components/insight-capture";
-import { saveInsight } from "@/app/insight-actions";
+import { saveInsight, raiseIssue } from "@/app/insight-actions";
 import type { InsightSource } from "@/lib/store/types";
 
 export function InsightCaptureFor({
@@ -24,6 +24,7 @@ export function InsightCaptureFor({
     <InsightCapture
       context={source}
       onSave={(text) => saveInsight(text, source, sessionId)}
+      onRaiseIssue={(statement) => raiseIssue(statement, source)}
       onDone={onDone}
     />
   );

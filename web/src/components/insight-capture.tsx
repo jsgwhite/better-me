@@ -62,21 +62,39 @@ export function nextCaptureState(
 
 const INITIAL: CaptureState = { text: "", saved: false, problem: null };
 
+type Mode = "note" | "issue" | "habit";
+
 export function InsightCapture({
   context,
   onSave,
+  onRaiseIssue,
+  habitHref = "/goals/new",
   onDone,
 }: {
   context: CaptureContext;
-  /** persists the kept text; when omitted the island keeps it in memory only
+  /** persists the kept note; when omitted the island keeps it in memory only
    *  (the unit tests drive the pure transition directly, without this) */
   onSave?: (text: string) => Promise<{ saved: boolean; reason?: string }>;
+  /** raises an issue (creates a goal); when omitted the Note/Issue/Habit
+   *  chooser is hidden and the island is note-only (the SSR test path) */
+  onRaiseIssue?: (
+    statement: string,
+  ) => Promise<{ saved: boolean; reason?: string; id?: string }>;
+  /** where "Start a habit" links — the new-goal form's measure path */
+  habitHref?: string;
   /** called once the moment is over — saved or skipped */
   onDone?: () => void;
 }) {
   const [state, setState] = useState<CaptureState>(INITIAL);
   const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<Mode>("note");
+  const [issueText, setIssueText] = useState("");
+  const [issue, setIssue] = useState<{ id?: string } | null>(null);
+  const [issueProblem, setIssueProblem] = useState<string | null>(null);
   const id = useId();
+
+  // The three-way chooser only appears where issue-capture is actually wired.
+  const chooser = !!onRaiseIssue;
 
   const save = async () => {
     const verdict = captureText(state.text);
@@ -89,7 +107,6 @@ export function InsightCapture({
       const res = await onSave(verdict.text);
       setSaving(false);
       if (!res.saved) {
-        // keep what was typed; say why it did not stick
         setState({
           text: verdict.text,
           saved: false,
@@ -107,6 +124,24 @@ export function InsightCapture({
     onDone?.();
   };
 
+  const raise = async () => {
+    const verdict = captureText(issueText);
+    if (!verdict.ok) {
+      setIssueProblem(verdict.reason);
+      return;
+    }
+    if (!onRaiseIssue) return;
+    setSaving(true);
+    const res = await onRaiseIssue(verdict.text);
+    setSaving(false);
+    if (res.saved) {
+      setIssue({ id: res.id });
+      onDone?.();
+    } else {
+      setIssueProblem(res.reason ?? "the write did not complete");
+    }
+  };
+
   if (state.saved) {
     return (
       <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
@@ -115,42 +150,138 @@ export function InsightCapture({
     );
   }
 
+  const chip = (m: Mode, label: string) => (
+    <button
+      type="button"
+      onClick={() => setMode(m)}
+      aria-pressed={mode === m}
+      className={`rounded border px-2.5 py-1 text-xs ${
+        mode === m
+          ? "border-amber-600 bg-amber-950/40 text-amber-200"
+          : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+      }`}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-      <h2 className="mb-2 text-sm font-medium text-neutral-200">
-        {promptFor(context)}
-      </h2>
-      <textarea
-        id={id}
-        aria-label="What came up?"
-        rows={3}
-        value={state.text}
-        onChange={(e) =>
-          setState(nextCaptureState(state, "type", e.target.value))
-        }
-        placeholder="Anything worth keeping — a line is enough."
-        className="mb-3 w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-amber-600"
-      />
-      {state.problem && (
-        <p role="status" className="mb-3 text-xs text-amber-300">
-          {state.problem}
-        </p>
+      {chooser && (
+        <div
+          role="group"
+          aria-label="What to capture"
+          className="mb-3 flex flex-wrap gap-1.5"
+        >
+          {chip("note", "Note")}
+          {chip("issue", "Issue")}
+          {chip("habit", "Habit")}
+        </div>
       )}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={save}
-          disabled={saving}
-          className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-40"
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
-        <button
-          onClick={skip}
-          className="rounded px-3 py-1.5 text-sm text-neutral-400 underline hover:text-neutral-200"
-        >
-          Skip
-        </button>
-      </div>
+
+      {mode === "note" && (
+        <>
+          <h2 className="mb-2 text-sm font-medium text-neutral-200">
+            {promptFor(context)}
+          </h2>
+          <textarea
+            id={id}
+            aria-label="What came up?"
+            rows={3}
+            value={state.text}
+            onChange={(e) =>
+              setState(nextCaptureState(state, "type", e.target.value))
+            }
+            placeholder="Anything worth keeping — a line is enough."
+            className="mb-3 w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-amber-600"
+          />
+          {state.problem && (
+            <p role="status" className="mb-3 text-xs text-amber-300">
+              {state.problem}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={save}
+              disabled={saving}
+              className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-40"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button
+              onClick={skip}
+              className="rounded px-3 py-1.5 text-sm text-neutral-400 underline hover:text-neutral-200"
+            >
+              Skip
+            </button>
+          </div>
+        </>
+      )}
+
+      {mode === "issue" &&
+        (issue ? (
+          <p role="status" className="text-sm text-neutral-300">
+            Raised — it is a goal now, one you are keeping an eye on.{" "}
+            {issue.id && (
+              <Link
+                href={`/goals/${issue.id}`}
+                className="text-neutral-200 underline hover:text-amber-200"
+              >
+                Add a measure
+              </Link>
+            )}
+          </p>
+        ) : (
+          <>
+            <h2 className="mb-2 text-sm font-medium text-neutral-200">
+              Raise an issue — something to resolve or reduce.
+            </h2>
+            <input
+              aria-label="Name the issue"
+              value={issueText}
+              onChange={(e) => {
+                setIssueText(e.target.value);
+                setIssueProblem(null);
+              }}
+              placeholder="In a line — what is the issue?"
+              className="mb-3 w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 outline-none focus:border-amber-600"
+            />
+            {issueProblem && (
+              <p role="status" className="mb-3 text-xs text-amber-300">
+                {issueProblem}
+              </p>
+            )}
+            <p className="mb-3 text-xs text-neutral-400">
+              An issue starts as a free note. You can attach a habit later to
+              make it measurable — that is a deliberate step, not forced now.
+            </p>
+            <button
+              onClick={raise}
+              disabled={saving}
+              className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-40"
+            >
+              {saving ? "Raising…" : "Raise it"}
+            </button>
+          </>
+        ))}
+
+      {mode === "habit" && (
+        <div className="text-sm text-neutral-300">
+          <h2 className="mb-2 font-medium text-neutral-200">
+            Start a habit — a measurable thing to track.
+          </h2>
+          <p className="text-neutral-400">
+            A habit needs a measure, so it is set up on the new-goal form.{" "}
+            <Link
+              href={habitHref}
+              className="text-neutral-200 underline hover:text-amber-200"
+            >
+              Set one up
+            </Link>
+            .
+          </p>
+        </div>
+      )}
     </section>
   );
 }
