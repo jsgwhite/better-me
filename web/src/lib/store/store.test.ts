@@ -137,6 +137,63 @@ describe("SqliteStore", () => {
   });
 });
 
+describe("logging more than once a day", () => {
+  const day = "2026-09-04";
+
+  it("adds another log without touching the day's one entries row", async () => {
+    store.seed(fixtureSnapshot());
+    await store.putEntry({
+      metricId: "m_mood", observedOn: day, state: "logged", value: 6,
+    });
+
+    const first = await store.addEntryLog({
+      metricId: "m_mood", observedOn: day, value: 7, loggedAt: "2026-09-04T09:00:00Z",
+    });
+    const second = await store.addEntryLog({
+      metricId: "m_mood", observedOn: day, value: 8, loggedAt: "2026-09-04T18:00:00Z",
+    });
+    expect(first.id).not.toBe(second.id);
+
+    const snap = await store.read();
+    // entries still has exactly one row for the day — never overwritten
+    const entryRows = snap.entries.filter(
+      (e) => e.metricId === "m_mood" && e.observedOn === day,
+    );
+    expect(entryRows).toHaveLength(1);
+    expect(entryRows[0].value).toBe(6);
+
+    // both extra logs are there, additive
+    const logs = snap.entryLogs.filter(
+      (l) => l.metricId === "m_mood" && l.observedOn === day,
+    );
+    expect(logs).toHaveLength(2);
+    expect(logs.map((l) => l.value).sort()).toEqual([7, 8]);
+  });
+
+  it("there is no cap — many logs in one day all persist", async () => {
+    store.seed(fixtureSnapshot());
+    for (let i = 0; i < 5; i++) {
+      await store.addEntryLog({
+        metricId: "m_gym", observedOn: day, value: i, loggedAt: `2026-09-04T0${i}:00:00Z`,
+      });
+    }
+    const logs = (await store.read()).entryLogs.filter(
+      (l) => l.metricId === "m_gym" && l.observedOn === day,
+    );
+    expect(logs).toHaveLength(5);
+  });
+
+  it("FixtureStore.addEntryLog is read-only — reports a shaped row but persists nothing", async () => {
+    const f = new FixtureStore();
+    const before = (await f.read()).entryLogs.length;
+    const log = await f.addEntryLog({
+      metricId: "m_mood", observedOn: day, value: 7, loggedAt: "2026-09-04T09:00:00Z",
+    });
+    expect(log.id).toBeTruthy();
+    expect((await f.read()).entryLogs).toHaveLength(before);
+  });
+});
+
 describe("the piem daily reading", () => {
   const day = "2026-09-04";
 

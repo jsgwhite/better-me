@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, SettingSummary, Snapshot, Store } from "./types";
+import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -265,10 +265,19 @@ export class SqliteStore implements Store {
       areaId: str(r.area_id),
       value: Number(r.value),
     }));
+    const entryLogs = q(
+      "SELECT * FROM entry_logs ORDER BY logged_at",
+    ).map((r) => ({
+      id: str(r.id),
+      metricId: str(r.metric_id),
+      observedOn: str(r.observed_on),
+      value: numOrUndef(r.value),
+      loggedAt: str(r.logged_at),
+    }));
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, piemRatings,
+      areas, goalAreas, metricAreas, piemRatings, entryLogs,
     };
   }
 
@@ -289,6 +298,17 @@ export class SqliteStore implements Store {
            state = excluded.state, value = excluded.value, note = excluded.note`,
       )
       .run(e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null);
+  }
+
+  async addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog> {
+    const id = newId("el");
+    this.db
+      .prepare(
+        `INSERT INTO entry_logs (id,metric_id,observed_on,value,logged_at)
+         VALUES (?,?,?,?,?)`,
+      )
+      .run(id, e.metricId, e.observedOn, e.value ?? null, e.loggedAt);
+    return { id, ...e };
   }
 
   async putPiem(

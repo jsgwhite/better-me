@@ -17,6 +17,9 @@ import { redirect } from "next/navigation";
 import { aggregateTopics } from "@/lib/topic-analysis";
 import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
+import { PiemHomePanel } from "@/components/piem-home-panel";
+import { readAreas } from "@/lib/piem-summary";
+import type { AreaId } from "@/lib/piem";
 
 /**
  * Reads mutable data, so it must never be statically prerendered.
@@ -33,7 +36,7 @@ export default async function Home() {
   // data the person entered, and there is nothing yet that produces them.
   const store = getStore();
   const snap = await store.read();
-  const { entries, goals, sessions } = snap;
+  const { entries, goals, sessions, areas, piemRatings, metrics, goalAreas, metricAreas } = snap;
 
   // A blank, writable store means a fresh tester: send them to the guided
   // first-run rather than a Home full of "nothing yet". A read-only fixture
@@ -56,6 +59,20 @@ export default async function Home() {
 
   const span = dateSpan(s.sessions.firstOn, s.sessions.lastOn);
 
+  const metricAreaMap = new Map<string, AreaId[]>();
+  for (const { metricId, areaId } of metricAreas) {
+    metricAreaMap.set(metricId, [...(metricAreaMap.get(metricId) ?? []), areaId]);
+  }
+  const goalAreaMap = new Map<string, AreaId[]>();
+  for (const { goalId, areaId } of goalAreas) {
+    goalAreaMap.set(goalId, [...(goalAreaMap.get(goalId) ?? []), areaId]);
+  }
+  const readings = readAreas({
+    areas, metrics, entries,
+    metricAreas: metricAreaMap,
+    goalAreas: goalAreaMap,
+  });
+
   return (
     <div className="mx-auto max-w-3xl space-y-10 p-8">
       <header>
@@ -64,6 +81,16 @@ export default async function Home() {
           What the app can honestly say it knows. Nothing here is a target.
         </p>
       </header>
+
+      {/* the thing we're trying to move — first, before anything else */}
+      {areas.length > 0 && (
+        <PiemHomePanel
+          readings={readings}
+          areas={areas}
+          initial={piemRatings}
+          today={today()}
+        />
+      )}
 
       {/* three tiles */}
       <div className="grid gap-3 sm:grid-cols-3">

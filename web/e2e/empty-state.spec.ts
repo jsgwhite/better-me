@@ -101,3 +101,20 @@ test("ES6 a habit created in first-run persists and shows up to log", async ({
   await page.goto("/goals/log");
   await expect(page.getByText("Evening walk")).toBeVisible();
 });
+
+test("ES7 Habits lists what's tracked and can add a new habit", async ({
+  page,
+}) => {
+  // Also a writer; order after ES6 doesn't matter to it since it checks its
+  // own added habit by name, not a total count.
+  await page.goto("/goals");
+  await expect(
+    page.getByRole("heading", { name: "What's tracked" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Add a habit" }).click();
+  await page.getByLabel("What is it?").fill("Stretching");
+  await page.getByRole("button", { name: "Create it" }).click();
+
+  await expect(page.getByText("Stretching", { exact: true })).toBeVisible();
+});
