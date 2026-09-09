@@ -34,7 +34,10 @@ test("S2 sessions is reachable from the Self talk landing", async ({ page }) => 
 
 test("S3 list drills into a session detail", async ({ page }) => {
   await page.goto("/sessions");
-  await page.getByRole("link", { name: /Session \d/ }).first().click();
+  // The list is newest-first; a wrapped LIVE session (if any) sorts to the top
+  // with a lighter detail. The lowest ordinal is always a seeded CBT session,
+  // which has the full detail ("Session shape").
+  await page.getByRole("link", { name: /Session \d/ }).last().click();
   await expect(page).toHaveURL(/\/sessions\/[\w-]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Session");
   await expect(page.getByText("Session shape")).toBeVisible();
