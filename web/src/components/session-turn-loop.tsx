@@ -38,6 +38,7 @@ import {
   type SummaryJobStatus,
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
+import { InsightCaptureFor } from "@/components/insight-capture-for";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 
@@ -639,9 +640,13 @@ export function SessionTurnLoop({
             </div>
           )}
 
+          <div className="border-t border-neutral-800 pt-3">
+            <InsightCaptureFor source="session" />
+          </div>
+
           <p className="text-[11px] text-neutral-400">
             The notes below are being put together — you don&apos;t have to wait.
-            Nothing is stored yet.
+            The session itself is not stored.
           </p>
           <button
             type="button"

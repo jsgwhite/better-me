@@ -32,6 +32,20 @@ export interface Snapshot {
   piemRatings: PiemRating[];
   /** extra same-day logs, additive to `entries` — never fed into analysis */
   entryLogs: EntryLog[];
+  /** kept notes — "anything worth keeping an eye on", never scored */
+  insights: Insight[];
+}
+
+export type InsightSource = "meditation" | "session" | "routine" | "self";
+
+/** A short kept note. session_id is set only for a note from a session. */
+export interface Insight {
+  id: string;
+  text: string;
+  source: InsightSource;
+  sessionId?: string | null;
+  createdAt: string;
+  observedOn: string;
 }
 
 /** One extra log for a metric on a day, beyond the day's one `entries` row. */
@@ -85,6 +99,9 @@ export interface Store {
    * show it immediately.
    */
   addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog>;
+
+  /** Keep a note — "anything worth keeping an eye on". Returns the row. */
+  createInsight(e: Omit<Insight, "id">): Promise<Insight>;
 
   /**
    * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —
