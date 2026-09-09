@@ -302,7 +302,7 @@ test("P1 the four areas render, and an empty one shows no face", async ({
   // looked and found nothing much; the truth is we cannot look.
   const meaning = page.getByRole("link", { name: /Meaning/ });
   await expect(meaning).toContainText("nothing measured");
-  await expect(meaning).toContainText("No face here");
+  await expect(meaning).toContainText("No reading to show yet");
   await expect(meaning.getByRole("img", { name: /going the way you wanted|mixed/ }))
     .toHaveCount(0);
 

@@ -68,12 +68,15 @@ export function PiemHomePanel({
             <div className="text-xs font-medium text-neutral-100">
               {r.area.name}
             </div>
+            <p className="mb-1.5 text-[10px] leading-snug text-neutral-400">
+              {r.area.blurb}
+            </p>
             <div className="mb-2 text-[10px] text-neutral-400">
               {areaCaption(r)}
             </div>
             {r.position === null ? (
               <p className="text-[10px] leading-snug text-neutral-400">
-                No face here — there is nothing to read one from.
+                No reading to show yet.
               </p>
             ) : (
               <Gauge

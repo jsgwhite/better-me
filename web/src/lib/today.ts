@@ -22,5 +22,12 @@ export function isDemoSeed(): boolean {
 }
 
 export function today(): string {
-  return isDemoSeed() ? TODAY : new Date().toISOString().slice(0, 10);
+  if (isDemoSeed()) return TODAY;
+  // LOCAL date, not UTC. toISOString() is UTC, so for anyone east of UTC (e.g.
+  // NZ, UTC+12/13) the first half of the day reads as yesterday — which made
+  // Track numbers open on yesterday. The app runs on the person's own machine,
+  // so the server's local date is their date.
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
