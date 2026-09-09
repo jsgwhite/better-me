@@ -31,6 +31,9 @@ import Link from "next/link";
 import rough from "roughjs";
 import { SpeakButton } from "@/components/speak-button";
 import { Sparkline } from "@/components/sparkline";
+import { AreaIcon } from "@/components/piem";
+import type { Area } from "@/lib/piem";
+import type { PiemRating } from "@/lib/store/types";
 import {
   ARTEFACT_GLYPH,
   dayLabel,
@@ -53,9 +56,15 @@ export interface DayEvents {
 }
 
 /** A short human summary of a day, used as the cell's accessible name. */
-function describeDay(on: string, events: TimelineEvent[]): string {
-  if (events.length === 0) return `${dayLabel(on)} — nothing captured`;
+function describeDay(
+  on: string,
+  events: TimelineEvent[],
+  hasReading = false,
+): string {
+  if (events.length === 0 && !hasReading)
+    return `${dayLabel(on)} — nothing captured`;
   const bits: string[] = [];
+  if (hasReading) bits.push("a daily reading");
   const sessions = events.filter((e) => e.kind === "session");
   const artefacts = events.filter((e) => e.kind === "artefact");
   const transcripts = events.filter((e) => e.kind === "transcript");
@@ -80,6 +89,8 @@ export function ChalkCalendar({
   today,
   metrics,
   entries,
+  piemRatings,
+  areas,
 }: {
   month: string;
   weeks: CalendarCell[][];
@@ -87,12 +98,20 @@ export function ChalkCalendar({
   today: string;
   metrics: Metric[];
   entries: Entry[];
+  piemRatings: PiemRating[];
+  areas: Area[];
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const byDay = useMemo(
     () => new Map(days.map((d) => [d.on, d.events])),
     [days],
+  );
+  // Days that carry a self-recorded reading — used for the cell's accessible
+  // name and the day panel. A reading is a capture too, even with no events.
+  const readingDays = useMemo(
+    () => new Set(piemRatings.map((r) => r.observedOn)),
+    [piemRatings],
   );
   const width = COLS * CELL_W;
   const height = HEAD_H + weeks.length * CELL_H;
@@ -252,6 +271,7 @@ export function ChalkCalendar({
                     events={byDay.get(cell.on) ?? []}
                     isToday={cell.on === today}
                     isSelected={cell.on === selected}
+                    hasReading={readingDays.has(cell.on)}
                     onSelect={() => setSelected(cell.on)}
                   />
                 ))}
@@ -266,6 +286,8 @@ export function ChalkCalendar({
         events={selected ? (byDay.get(selected) ?? []) : []}
         metrics={metrics}
         entries={entries}
+        piemRatings={piemRatings}
+        areas={areas}
       />
     </div>
   );
@@ -276,12 +298,14 @@ function DayCell({
   events,
   isToday,
   isSelected,
+  hasReading,
   onSelect,
 }: {
   cell: CalendarCell;
   events: TimelineEvent[];
   isToday: boolean;
   isSelected: boolean;
+  hasReading: boolean;
   onSelect: () => void;
 }) {
   const shown = events.slice(0, MAX_MARKS);
@@ -293,7 +317,7 @@ function DayCell({
       type="button"
       role="gridcell"
       data-day={cell.on}
-      aria-label={describeDay(cell.on, events)}
+      aria-label={describeDay(cell.on, events, hasReading)}
       aria-selected={isSelected}
       // Only the selected cell is in the tab order; arrow keys move within the
       // grid. Standard roving-tabindex, so a month is one Tab stop, not 42.
@@ -368,11 +392,15 @@ function DayPanel({
   events,
   metrics,
   entries,
+  piemRatings,
+  areas,
 }: {
   on: string | null;
   events: TimelineEvent[];
   metrics: Metric[];
   entries: Entry[];
+  piemRatings: PiemRating[];
+  areas: Area[];
 }) {
   if (!on) {
     return (
@@ -381,6 +409,10 @@ function DayPanel({
       </p>
     );
   }
+
+  const readings = piemRatings.filter((r) => r.observedOn === on);
+  const hasReading = readings.length > 0;
+  const empty = events.length === 0 && !hasReading;
 
   return (
     <section
@@ -391,16 +423,50 @@ function DayPanel({
       <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
         {dayLabel(on)}
       </h3>
-      {events.length === 0 ? (
+
+      {/* The day's self-recorded reading. Shown as the four values as recorded
+          — a position 1-10, never a score or a percentage, and no face is
+          drawn from a single day. A day with no reading is UNRECORDED. */}
+      {hasReading ? (
+        <div className="mb-4">
+          <div className="mb-1.5 text-[11px] font-medium text-neutral-400">
+            Daily reading
+          </div>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+            {areas.map((a) => {
+              const r = readings.find((x) => x.areaId === a.id);
+              if (!r) return null;
+              return (
+                <li
+                  key={a.id}
+                  className="flex items-center gap-1.5 text-sm text-neutral-200"
+                >
+                  <AreaIcon area={a} size={14} />
+                  <span className="text-neutral-400">{a.name}</span>
+                  <span className="font-medium tabular-nums">{r.value}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : (
+        events.length > 0 && (
+          <p className="mb-4 text-xs text-neutral-400">No reading recorded.</p>
+        )
+      )}
+
+      {empty ? (
         <p className="text-sm text-neutral-400">Nothing captured on this day.</p>
       ) : (
-        <ul className="space-y-3">
-          {events.map((e) => (
-            <li key={e.id}>
-              <DayEntry event={e} metrics={metrics} entries={entries} />
-            </li>
-          ))}
-        </ul>
+        events.length > 0 && (
+          <ul className="space-y-3">
+            {events.map((e) => (
+              <li key={e.id}>
+                <DayEntry event={e} metrics={metrics} entries={entries} />
+              </li>
+            ))}
+          </ul>
+        )
       )}
     </section>
   );

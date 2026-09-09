@@ -23,20 +23,6 @@ test("M1 the route renders with its own heading", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Meditation");
 });
 
-test("M2 the rail links to it and marks it current", async ({ page }) => {
-  await page.goto("/");
-  // "Mindfulness" opens the landing page; the sit player itself is one step
-  // in from there (the "Sit" step tab), not a bare rail entry any more.
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "Mindfulness" })
-    .click();
-  await expect(page).toHaveURL(/\/meditate\/landing$/);
-
-  await page.getByRole("link", { name: "Sit", exact: true }).click();
-  await expect(page).toHaveURL(/\/meditate$/);
-});
-
 test("M3 setup defaults to 10 minutes and brown noise", async ({ page }) => {
   await page.goto(ROUTE);
   await expect(

@@ -40,6 +40,8 @@ import {
 } from "@/lib/analysis";
 import type { CbtArtefact } from "@/lib/cbt";
 import type { Entry, Goal, Metric } from "@/lib/measurements";
+import type { Area } from "@/lib/piem";
+import type { PiemRating } from "@/lib/store/types";
 import type { SessionLike } from "@/lib/timeline";
 
 /**
@@ -64,7 +66,7 @@ export default async function ArtefactsPage({
   // Read through the repository rather than importing fixtures directly. On a
   // machine with a writable disk this is the SQLite file; on a read-only host
   // it falls back to the fixtures with the same shape (lib/store).
-  const { sessions, artefacts, transcripts, entries, metrics, goals } =
+  const { sessions, artefacts, transcripts, entries, metrics, goals, piemRatings, areas } =
     await getStore().read();
 
   const timeline = buildTimeline({ sessions, artefacts, transcripts, entries });
@@ -76,7 +78,7 @@ export default async function ArtefactsPage({
   return (
     <div className="mx-auto max-w-4xl p-8">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Artefacts</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
         <nav aria-label="View" className="flex gap-2">
           <ViewLink href="/artefacts?view=calendar" on={view === "calendar"}>
             Calendar
@@ -111,6 +113,8 @@ export default async function ArtefactsPage({
           month={month}
           metrics={metrics}
           entries={entries}
+          piemRatings={piemRatings}
+          areas={areas}
         />
       ) : (
         <ListView kind={sp.kind} artefacts={artefacts} sessions={sessions} />
@@ -148,11 +152,15 @@ function CalendarView({
   month,
   metrics,
   entries,
+  piemRatings,
+  areas,
 }: {
   timeline: ReturnType<typeof buildTimeline>;
   month: string;
   metrics: Metric[];
   entries: Entry[];
+  piemRatings: PiemRating[];
+  areas: Area[];
 }) {
   const weeks = monthGrid(month);
   const byDay = eventsByDay(timeline);
@@ -201,6 +209,8 @@ function CalendarView({
         today={today()}
         metrics={metrics}
         entries={entries}
+        piemRatings={piemRatings}
+        areas={areas}
       />
 
       {/* G-D2 for the calendar: the picture is decoration over a readable list. */}
