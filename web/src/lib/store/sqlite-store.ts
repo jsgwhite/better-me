@@ -41,6 +41,34 @@ export class SqliteStore implements Store {
   constructor(readonly location: string) {
     this.db = new DatabaseSync(location);
     this.db.exec(SCHEMA_SQL);
+    this.migrate();
+  }
+
+  /**
+   * Additive migrations for an EXISTING database. `CREATE TABLE IF NOT EXISTS`
+   * (above) makes new tables but never alters a table that already exists — so
+   * a column added to an existing table in a later version has to be added
+   * here, or an old dev DB keeps the old shape and a write to the new column
+   * fails ("table insights has no column named goal_id"). Each step is
+   * idempotent: it runs only when the column is missing, and preserves data.
+   */
+  private migrate(): void {
+    const hasColumn = (table: string, column: string): boolean =>
+      (this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some(
+        (c) => String(c.name) === column,
+      );
+    const addColumn = (table: string, column: string, decl: string): void => {
+      // SQLite ADD COLUMN cannot carry a REFERENCES clause, so the migrated
+      // column is a plain nullable TEXT; a fresh DB still gets the FK from
+      // SCHEMA_SQL. The column's existence is what the app needs.
+      if (!hasColumn(table, column)) {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+      }
+    };
+
+    // v7: provenance links on insights (goal/metric a capture raised).
+    addColumn("insights", "goal_id", "TEXT");
+    addColumn("insights", "metric_id", "TEXT");
   }
 
   /** Has this database ever been seeded? */

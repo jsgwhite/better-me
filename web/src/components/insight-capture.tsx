@@ -221,15 +221,9 @@ export function InsightCapture({
       {mode === "issue" &&
         (issue ? (
           <p role="status" className="text-sm text-neutral-300">
-            Raised — it is a goal now, one you are keeping an eye on.{" "}
-            {issue.id && (
-              <Link
-                href={`/goals/${issue.id}`}
-                className="text-neutral-200 underline hover:text-amber-200"
-              >
-                Add a measure
-              </Link>
-            )}
+            Raised — it is a goal now, one you are keeping an eye on. You can
+            attach a measure to it later, from Habits — no need to leave what
+            you are doing.
           </p>
         ) : (
           <>

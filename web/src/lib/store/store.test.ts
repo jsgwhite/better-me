@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { SqliteStore } from "./sqlite-store";
 import { FixtureStore, fixtureSnapshot } from "./fixture-store";
 
@@ -481,5 +482,42 @@ describe("sits and enhanced insights", () => {
     const insight = snap.insights.find((i) => i.text === "worry about sleep");
     expect(insight).toBeDefined();
     expect(insight?.goalId).toBe("g_sleep");
+  });
+});
+
+describe("additive migration of an existing database", () => {
+  it("adds insights.goal_id/metric_id to an old DB without losing data", async () => {
+    const file = path.join(dir, "old.db");
+
+    // Simulate a v6 database: an insights table WITHOUT the provenance columns.
+    const raw = new DatabaseSync(file);
+    raw.exec(
+      `CREATE TABLE insights (
+         id TEXT PRIMARY KEY, text TEXT NOT NULL, source TEXT NOT NULL,
+         session_id TEXT, created_at TEXT NOT NULL, observed_on TEXT NOT NULL
+       );`,
+    );
+    raw
+      .prepare(
+        "INSERT INTO insights (id,text,source,created_at,observed_on) VALUES (?,?,?,?,?)",
+      )
+      .run("in_old", "kept note", "self", "2026-09-01T00:00:00Z", "2026-09-01");
+    raw.close();
+
+    // Opening through the store migrates it: the columns now exist, and a
+    // write to the new column (which used to throw "no column named goal_id")
+    // succeeds — while the old row is preserved.
+    const s = new SqliteStore(file);
+    await s.createInsight({
+      text: "linked",
+      source: "meditation",
+      goalId: "g_x",
+      createdAt: "2026-09-02T00:00:00Z",
+      observedOn: "2026-09-02",
+    });
+    const { insights } = await s.read();
+    expect(insights.find((i) => i.id === "in_old")?.text).toBe("kept note");
+    expect(insights.find((i) => i.text === "linked")?.goalId).toBe("g_x");
+    s.close();
   });
 });
