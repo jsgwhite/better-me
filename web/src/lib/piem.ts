@@ -37,7 +37,7 @@ export const DEFAULT_AREAS: readonly Area[] = [
   {
     id: "physical",
     name: "Physical",
-    blurb: "Your body feeling smooth, pain-free and strong — at home in your skin.",
+    blurb: "Your body feeling smooth, pain-free and strong — easy in your own skin.",
     colour: "oklch(70% 0.15 150)",
     icon: "M2 12h4l2.5-6 3.5 12 2.5-6H22",
     sort: 0,

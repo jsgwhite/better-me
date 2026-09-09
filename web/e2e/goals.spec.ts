@@ -36,7 +36,7 @@ test("G2 nav wiring and active state", async ({ page }) => {
   await page.goto("/");
 
   // Home is current before we navigate.
-  await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute(
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Home" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -53,7 +53,7 @@ test("G2 nav wiring and active state", async ({ page }) => {
   await expect(
     page.getByRole("navigation").getByRole("link", { name: /Habits/ }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Home" })).not.toHaveAttribute(
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Home" })).not.toHaveAttribute(
     "aria-current",
     "page",
   );
