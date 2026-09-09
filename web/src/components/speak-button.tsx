@@ -45,6 +45,9 @@ export function SpeakButton({
   const [speaking, setSpeaking] = useState(false);
   const [supported, setSupported] = useState(false);
   const pollRef = useRef<number | null>(null);
+  // Keep the live utterance referenced: some engines drop an utterance that is
+  // only reachable through their own queue, and it goes silent.
+  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   // Resolved on the client only — reading `window` during render would make the
   // server and first client paint disagree (a hydration error).
@@ -75,10 +78,13 @@ export function SpeakButton({
     const synth = window.speechSynthesis;
     if (!synth) return;
     onStart?.();
-    // Any other SpeakButton that was talking is cancelled by this; its own poll
-    // notices `speaking === false` and resets it. No shared store needed.
-    synth.cancel();
-    synth.resume(); // Chrome parks the queue after cancel()
+    // Only cancel when something is actually speaking. Calling cancel() on a
+    // COLD engine and then speak() immediately is a known Chrome bug that
+    // silently drops that first utterance — which is exactly the sample voice,
+    // the first speech on the setup screen (by the time a sit begins the engine
+    // is warm, so that path was fine).
+    if (synth.speaking || synth.pending) synth.cancel();
+    synth.resume(); // Chrome parks the queue after a cancel()
 
     const u = new SpeechSynthesisUtterance(text);
     const voices = synth.getVoices();
@@ -100,6 +106,7 @@ export function SpeakButton({
     };
 
     setSpeaking(true);
+    utterRef.current = u;
     synth.speak(u);
 
     // Belt and braces: if the engine never actually starts (no voices, blocked,
