@@ -26,7 +26,7 @@ test("G1 route renders", async ({ page }) => {
   const res = await page.goto("/goals");
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Goals & habits",
+    "Habits",
   );
   measured.G1 = true;
 });

@@ -23,6 +23,7 @@ import {
   type AreaId,
 } from "@/lib/piem";
 import { readAreas, areaCaption, type AreaReading } from "@/lib/piem-summary";
+import { StepTabs } from "@/components/step-tabs";
 
 /**
  * Reads mutable data, so it must never be statically prerendered
@@ -64,7 +65,7 @@ export default async function GoalsPage({
     return (
       <div className="mx-auto max-w-3xl p-8">
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">
-          Goals &amp; habits
+          Habits
         </h1>
         <p className="mb-7 max-w-prose text-sm text-neutral-400">
           Nothing tracked yet.
@@ -95,20 +96,20 @@ export default async function GoalsPage({
   return (
     <div className="mx-auto max-w-4xl p-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
-        Goals &amp; habits
+        Habits
       </h1>
-      <p className="mb-3 max-w-prose text-sm text-neutral-400">
+      <p className="mb-6 max-w-prose text-sm text-neutral-400">
         Four areas. Select one or more to look inside — nothing is blended into
         a single score.
       </p>
-      <p className="mb-6 text-sm">
-        <Link
-          href="/goals/analysis"
-          className="underline text-amber-500 hover:text-amber-400"
-        >
-          See what moves with your daily reading
-        </Link>
-      </p>
+
+      <StepTabs
+        viewHref="/goals"
+        viewOn
+        startHref="/goals/log"
+        startLabel="Track"
+        analyseHref="/goals/analysis"
+      />
 
       {/* the areas */}
       <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -11,45 +11,37 @@ export type NavItem = {
 /**
  * Single source of truth for the left rail (design/goals — Nav).
  *
- * ONE group now, seven places, every one reachable in a click:
+ * THREE places, not seven, not two groups of them:
  *
- *   Overview · Habits · Meditation · Self talk · Track numbers · Sit · Talk
+ *   Home        the picture — everything Overview used to hold, now here
+ *   Habits      track numbers, or read what they add up to
+ *   Mindfulness sit, or read what sitting has left behind
+ *   Self talk   talk it through, or read past sessions
  *
- * The pattern is the View·Add·Analyse landing. Meditation and Self talk are
- * landing pages (/meditate/landing, /sessions/landing) that offer the same
- * three moves every feature offers: View the thing itself, Add to it,
- * Analyse what is there. The other five children go straight to a screen —
- * the earlier two-group split (Home for looking, "Do the work" for acting)
- * made the same routes appear twice, once as a reading and once as a doing,
- * which is how the rail reached two heads for one app.
+ * Habits, Mindfulness and Self talk share one shape, the step UI: land on a
+ * summary (View), one button starts the actual practice (a full existing
+ * screen — QuickLog, the sit player, the live session loop), one button
+ * goes to Analyse. There is no separate "Track numbers" / "Sit" / "Talk"
+ * item any more — those are the middle step of the place they came from,
+ * not siblings of it. `Overview` is gone the same way: everything it said
+ * moved onto Home, so there is nothing left to click through to.
  *
- * The rail is data, not markup. Adding a screen is one entry here plus one
+ * The rail is data, not markup. Adding a place is one entry here plus one
  * `page.tsx` — nothing else to wire.
  *
- * Deliberately NOT in the rail: `/do` (still a page — it fronts the full
- * flow — but its pieces are the children above), `/flow` (started from
- * /do), `/sessions` and `/sessions/voice` (reached from the Self talk
- * landing's View link), `/timeline` (it redirects into the Calendar). A
- * rail entry per route is how the last one reached eleven items.
+ * Deliberately NOT in the rail: `/do` (the full-flow launcher, reached from
+ * Home), `/flow` (started from `/do`), `/sessions` and `/sessions/voice`
+ * (reached from Self talk's View step), `/timeline` (redirects into the
+ * Calendar). A rail entry per route is how an earlier version reached
+ * eleven items, then seven — three is the version this note is pinning.
  */
 export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {
     items: [
-      {
-        href: "/",
-        label: "Home",
-        glyph: "⌂",
-        note: "the picture, and your routines",
-        children: [
-          { href: "/", label: "Overview", glyph: "✦" },
-          { href: "/goals", label: "Habits", glyph: "◈" },
-          { href: "/meditate/landing", label: "Meditation", glyph: "◎" },
-          { href: "/sessions/landing", label: "Self talk", glyph: "◇" },
-          { href: "/goals/log", label: "Track numbers", glyph: "✓" },
-          { href: "/meditate", label: "Sit", glyph: "○" },
-          { href: "/sessions/live", label: "Talk", glyph: "◉" },
-        ],
-      },
+      { href: "/", label: "Home", glyph: "⌂" },
+      { href: "/goals", label: "Habits", glyph: "◈" },
+      { href: "/meditate/landing", label: "Mindfulness", glyph: "◎" },
+      { href: "/sessions/landing", label: "Self talk", glyph: "◇" },
     ],
   },
   {

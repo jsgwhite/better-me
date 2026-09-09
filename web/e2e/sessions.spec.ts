@@ -17,19 +17,19 @@ test("S1 sessions list renders with a real session", async ({ page }) => {
 });
 
 test("S2 sessions is reachable from the Self talk landing", async ({ page }) => {
-  // /sessions is deliberately NOT a rail entry: the rail merged to one group
-  // and "Self talk" opens a landing (View · Add · Analyse); the list is
-  // reached from there via View.
+  // /sessions is deliberately NOT a rail entry: the rail is three places, and
+  // "Self talk" opens a landing whose View step IS the session list — there
+  // is no separate list screen to navigate to any more.
   await page.goto("/");
   await page
     .getByRole("navigation")
     .getByRole("link", { name: "Self talk" })
     .click();
   await expect(page).toHaveURL(/\/sessions\/landing$/);
-
-  await page.getByRole("link", { name: "View", exact: true }).click();
-  await expect(page).toHaveURL(/\/sessions$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sessions");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Self talk",
+  );
+  await expect(page.getByRole("link", { name: /Session \d/ }).first()).toBeVisible();
 });
 
 test("S3 list drills into a session detail", async ({ page }) => {
