@@ -48,6 +48,12 @@ export default async function GoalsAnalysisPage({
   });
   const recorded = piemRatings.length;
 
+  // Split the correlation areas so the "not enough recorded yet" state is said
+  // ONCE for all the areas that share it, instead of repeated per area.
+  const correlations = correlatePiem({ areas, metrics, entries, piemRatings });
+  const readyAreas = correlations.filter((ac) => ac.n >= MIN_DAYS);
+  const notYetAreas = correlations.filter((ac) => ac.n < MIN_DAYS);
+
   return (
     <div className="mx-auto max-w-3xl p-8">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Your areas</h1>
@@ -119,7 +125,7 @@ export default async function GoalsAnalysisPage({
         ) : (
           <>
             <div className="space-y-8">
-              {correlatePiem({ areas, metrics, entries, piemRatings }).map((ac) => {
+              {readyAreas.map((ac) => {
                 const area = areaById(areas, ac.areaId);
                 const claimable = ac.associations.filter(
                   (x) => x.assoc.kind !== "too-little",
@@ -142,13 +148,7 @@ export default async function GoalsAnalysisPage({
                       </span>
                     </div>
 
-                    {ac.n < MIN_DAYS ? (
-                      <p className="text-sm text-neutral-400">
-                        Not enough recorded yet to say anything — n = {ac.n}, and
-                        it takes {MIN_DAYS}. Keep recording and it will start to
-                        show here.
-                      </p>
-                    ) : claimable.length === 0 ? (
+                    {claimable.length === 0 ? (
                       <p className="text-sm text-neutral-400">
                         Nothing has enough overlapping days to compare yet.
                       </p>
@@ -203,6 +203,18 @@ export default async function GoalsAnalysisPage({
                 );
               })}
             </div>
+
+            {notYetAreas.length > 0 && (
+              <p className="mt-4 max-w-prose text-sm text-neutral-400">
+                {readyAreas.length === 0
+                  ? "Not enough recorded yet — keep logging your daily reading."
+                  : `Not enough recorded yet for ${notYetAreas
+                      .map((a) => a.areaName)
+                      .join(", ")}.`}{" "}
+                It takes {MIN_DAYS} days of readings for an area before anything
+                can be said about what moves with it.
+              </p>
+            )}
 
             <section className="mt-8 rounded-lg border border-neutral-800 bg-neutral-950 p-4">
               <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
