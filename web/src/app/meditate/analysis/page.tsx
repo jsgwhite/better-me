@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 const MEDITATED = "m_meds";
 
 export default async function MeditationAnalysisPage() {
-  const { metrics, entries, areas } = await getStore().read();
+  const { metrics, entries, areas, sits } = await getStore().read();
   const metric = metrics.find((m) => m.id === MEDITATED);
   const emotional = areaById(areas, "emotional");
   const reading = metric ? readMeasure(metric, entries) : null;
@@ -73,15 +73,54 @@ export default async function MeditationAnalysisPage() {
         </section>
       )}
 
+      {/* Usefulness reads — the one thing a sit now saves, when given. */}
+      <section
+        aria-labelledby="useful-h"
+        className="mb-8 rounded-lg border border-neutral-800 bg-neutral-950 p-4"
+      >
+        <div className="mb-2 flex flex-wrap items-baseline gap-3">
+          <h2 id="useful-h" className="text-sm font-medium text-neutral-100">
+            Usefulness recorded
+          </h2>
+          <span className="text-xs tabular-nums text-neutral-400">
+            n = {sits.length}
+          </span>
+        </div>
+        {sits.length === 0 ? (
+          <p className="text-sm text-neutral-400">
+            No usefulness read recorded yet — you can give one at the end of a
+            sit.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {[...sits].reverse().map((s) => (
+                <span
+                  key={s.id}
+                  title={s.observedOn}
+                  className="rounded border border-neutral-700 px-2 py-0.5 text-sm tabular-nums text-neutral-200"
+                >
+                  {s.useful}
+                </span>
+              ))}
+            </div>
+            <p className="mt-2 max-w-prose text-xs text-neutral-400">
+              Each is your own read of one sit, 1 to 10 — a position, not a mark,
+              and never averaged into a score.
+            </p>
+          </>
+        )}
+      </section>
+
       {/* The gap, stated rather than hidden. */}
       <section className="rounded-lg border border-neutral-700 bg-neutral-950 p-4">
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
           What this cannot tell you
         </h2>
         <p className="mb-3 max-w-prose text-sm leading-relaxed text-neutral-300">
-          The meditation player saves nothing — that is deliberate, not an
-          oversight. So the only trace a sit leaves is a yes/no in your daily
-          log, and these questions have no answer here:
+          Beyond a usefulness read and any note you chose to keep, the player
+          saves nothing about a sit — deliberately. So these questions still
+          have no answer here:
         </p>
         <ul className="mb-3 space-y-1.5 text-sm text-neutral-400">
           <li>· how long you actually sat, as opposed to how long you chose</li>

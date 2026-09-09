@@ -26,6 +26,7 @@ import {
 } from "@/lib/meditation-voices";
 import { SpeakButton } from "@/components/speak-button";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { MeditationUseful } from "@/components/meditation-useful";
 
 type RunPhase = "setup" | "running" | "paused" | "done";
 
@@ -626,6 +627,11 @@ export function MeditationPlayer({
               ? `You stopped after ${aboutMinutesElapsed(elapsedSec)}.`
               : `That is the end of the ${minutes} minutes. Take a moment before moving on.`}
           </p>
+
+          <div className="mx-auto max-w-sm border-y border-neutral-800 py-4">
+            <MeditationUseful />
+          </div>
+
           <div className="flex justify-center gap-2 pt-2">
             <button
               type="button"
