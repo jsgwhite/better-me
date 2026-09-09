@@ -379,6 +379,37 @@ export class SqliteStore implements Store {
     return { id, ...e };
   }
 
+  async createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+  }): Promise<SessionLike> {
+    const id = newId("sess");
+    const row = this.db
+      .prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 AS n FROM sessions")
+      .get() as Row;
+    const ordinal = Number(row.n);
+    const status = input.status ?? "complete";
+    const transcriptStatus = input.transcriptStatus ?? "none";
+    const moodBefore = input.moodBefore ?? null;
+    const moodAfter = input.moodAfter ?? null;
+    this.db
+      .prepare(
+        `INSERT INTO sessions
+         (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
+          summary,transcript_status,agenda_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(id, "live", ordinal, input.date, "closed", status, moodBefore, moodAfter, input.summary, transcriptStatus, "[]");
+    return {
+      id, ordinal, date: input.date, status, moodBefore, moodAfter,
+      summary: input.summary, artefactIds: [], transcriptStatus,
+    };
+  }
+
   async putPiem(
     r: PiemRating | { observedOn: string; areaId: string; clear: true },
   ): Promise<void> {

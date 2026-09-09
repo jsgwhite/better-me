@@ -40,6 +40,7 @@ import {
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { saveLiveSession } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 
@@ -82,6 +83,9 @@ export interface SessionTurnLoopProps {
   active?: boolean;
   /** fired once when the session reaches `closed` */
   onClosed?: () => void;
+  /** persist the session on close so it shows in the sessions list (the live
+   *  session sets this; the ephemeral full flow does not) */
+  persist?: boolean;
 }
 
 export function SessionTurnLoop({
@@ -94,6 +98,7 @@ export function SessionTurnLoop({
   carried = null,
   active = true,
   onClosed,
+  persist = false,
 }: SessionTurnLoopProps) {
   const [session, dispatch] = useReducer(advance, undefined, () =>
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
@@ -166,14 +171,16 @@ export function SessionTurnLoop({
     }
   }, [active, stopStream]);
 
-  // tell the host the session closed, once.
+  // tell the host the session closed, once — and (only for a real live session,
+  // not the ephemeral flow) persist it so it shows in the sessions list.
   const closedFiredRef = useRef(false);
   useEffect(() => {
     if (session.phase === "closed" && !closedFiredRef.current) {
       closedFiredRef.current = true;
+      if (persist) void saveLiveSession(personTranscript(session));
       onClosed?.();
     }
-  }, [session.phase, onClosed]);
+  }, [session.phase, onClosed, persist, session]);
 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -359,8 +366,10 @@ export function SessionTurnLoop({
         <p className="max-w-prose text-sm text-neutral-400">
           You talk or type, it reflects one thing back — then it's your turn
           again. Anything dictated can be corrected before you send it. A
-          learning demo, not therapy, and not for use in a crisis. Nothing is
-          saved beyond this page.
+          learning demo, not therapy, and not for use in a crisis.{" "}
+          {persist
+            ? "When you wrap up, the session is kept in your list."
+            : "Nothing is saved beyond this page."}
         </p>
       </header>
 

@@ -7,13 +7,18 @@ import {
   extractionForSession,
 } from "@/lib/transcript-fixtures";
 import { formatTimestamp } from "@/lib/transcription";
+import { getStore } from "@/lib/store";
 
 /**
- * /sessions/[id] — one CBT session.
+ * /sessions/[id] — one session.
  *
- * Server component. Everything here is read-only rendering of stored data, so
- * none of it needs to reach the browser as JavaScript.
+ * The seeded CBT sessions render in full (phases, artefacts, transcript). A
+ * live session you wrapped up is a lighter record — it lives only in the store,
+ * so it falls through to a minimal view. force-dynamic because that lookup
+ * reads mutable data.
  */
+export const dynamic = "force-dynamic";
+
 export default async function SessionPage({
   params,
 }: {
@@ -21,7 +26,38 @@ export default async function SessionPage({
 }) {
   const { id } = await params;
   const session = sessions.find((s) => s.id === id);
-  if (!session) notFound();
+  if (!session) {
+    const { sessions: stored } = await getStore().read();
+    const live = stored.find((s) => s.id === id);
+    if (!live) notFound();
+    return (
+      <div className="mx-auto max-w-3xl p-8">
+        <Link
+          href="/sessions"
+          className="mb-4 inline-block text-xs text-neutral-400 hover:text-neutral-200"
+        >
+          ← All sessions
+        </Link>
+        <div className="mb-1 flex items-baseline gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Session {live.ordinal}
+          </h1>
+          <span className="text-sm text-neutral-400">
+            {live.date.slice(0, 10)}
+          </span>
+        </div>
+        <p className="mb-6 text-sm text-neutral-400">
+          A live session you wrapped up. The reflections were scripted; this is
+          what you said.
+        </p>
+        {live.summary && (
+          <p className="max-w-prose whitespace-pre-wrap text-[15px] leading-relaxed text-neutral-200">
+            {live.summary}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   const artefacts = artefactsForSession(session.id);
   const phaseIndex = SESSION_PHASES.findIndex((p) => p.id === session.phase);

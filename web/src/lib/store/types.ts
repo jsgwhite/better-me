@@ -118,6 +118,19 @@ export interface Store {
   createSit(e: Omit<Sit, "id">): Promise<Sit>;
 
   /**
+   * Persist a finished live session. The store assigns the ordinal (next after
+   * the current max) and the id; the caller gives the day and a short summary.
+   */
+  createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+  }): Promise<SessionLike>;
+
+  /**
    * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —
    * "not recorded" is a real state, distinct from a low number, and the
    * correlation math depends on that distinction.

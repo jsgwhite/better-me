@@ -380,3 +380,23 @@ test("L7 no critical or serious a11y violations across the loop", async ({
   await page.getByRole("button", { name: "Wrap up" }).first().click();
   await scan("wrapping");
 });
+
+test("L21 wrapping up a live session keeps it in the sessions list", async ({
+  page,
+}) => {
+  await page.goto("/sessions");
+  const before = await page.getByRole("heading", { level: 2 }).count();
+
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByText(/session ended/i)).toBeVisible();
+  // the save on close is fire-and-forget; give it a moment to land
+  await page.waitForTimeout(800);
+
+  await page.goto("/sessions");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(before + 1);
+});
