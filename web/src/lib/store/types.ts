@@ -34,6 +34,7 @@ export interface Snapshot {
   entryLogs: EntryLog[];
   /** kept notes — "anything worth keeping an eye on", never scored */
   insights: Insight[];
+  sits: Sit[];
 }
 
 export type InsightSource = "meditation" | "session" | "routine" | "self";
@@ -44,6 +45,8 @@ export interface Insight {
   text: string;
   source: InsightSource;
   sessionId?: string | null;
+  goalId?: string | null;
+  metricId?: string | null;
   createdAt: string;
   observedOn: string;
 }
@@ -55,6 +58,14 @@ export interface EntryLog {
   observedOn: string;
   value?: number;
   loggedAt: string;
+}
+
+/** A completed sit with a usefulness read (1-10). Recorded only when given. */
+export interface Sit {
+  id: string;
+  observedOn: string;
+  useful: number;
+  createdAt: string;
 }
 
 /** One area's self-recorded reading on one day, 1-10. */
@@ -102,6 +113,9 @@ export interface Store {
 
   /** Keep a note — "anything worth keeping an eye on". Returns the row. */
   createInsight(e: Omit<Insight, "id">): Promise<Insight>;
+
+  /** Record a completed sit's usefulness read (1-10). Returns the row. */
+  createSit(e: Omit<Sit, "id">): Promise<Sit>;
 
   /**
    * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —

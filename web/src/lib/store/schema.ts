@@ -211,11 +211,24 @@ CREATE TABLE IF NOT EXISTS insights (
   text        TEXT NOT NULL,
   source      TEXT NOT NULL CHECK (source IN ('meditation','session','routine','self')),
   session_id  TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+  goal_id     TEXT REFERENCES goals(id)   ON DELETE SET NULL,
+  metric_id   TEXT REFERENCES metrics(id) ON DELETE SET NULL,
   created_at  TEXT NOT NULL,
   observed_on TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS insights_by_day ON insights(observed_on);
+
+-- A completed sit, recorded ONLY when the person gives a usefulness read at the
+-- end. A skipped read writes no row — unrecorded is absence, never 0/10. Many
+-- rows per day are fine (you can sit twice); never averaged into a day score.
+CREATE TABLE IF NOT EXISTS sits (
+  id          TEXT PRIMARY KEY,
+  observed_on TEXT NOT NULL,
+  useful      INTEGER NOT NULL CHECK (useful BETWEEN 1 AND 10),
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "6";
+export const SCHEMA_VERSION = "7";

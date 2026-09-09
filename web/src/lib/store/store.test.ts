@@ -454,3 +454,32 @@ describe("writes persist across a reopen", () => {
     b.close();
   });
 });
+
+describe("sits and enhanced insights", () => {
+  it("records a sit's usefulness read and reads it back", async () => {
+    store.seed(fixtureSnapshot());
+    await store.createSit({
+      observedOn: "2026-09-04",
+      useful: 8,
+      createdAt: new Date().toISOString(),
+    });
+    const snap = await store.read();
+    expect(snap.sits).toHaveLength(1);
+    expect(snap.sits[0].useful).toBe(8);
+  });
+
+  it("an insight can link to a goal it raised", async () => {
+    store.seed(fixtureSnapshot());
+    await store.createInsight({
+      text: "worry about sleep",
+      source: "meditation",
+      goalId: "g_sleep",
+      createdAt: new Date().toISOString(),
+      observedOn: "2026-09-04",
+    });
+    const snap = await store.read();
+    const insight = snap.insights.find((i) => i.text === "worry about sleep");
+    expect(insight).toBeDefined();
+    expect(insight?.goalId).toBe("g_sleep");
+  });
+});
