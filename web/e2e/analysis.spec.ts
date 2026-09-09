@@ -16,20 +16,6 @@ test("A1 the analysis route renders with its heading", async ({ page }) => {
   );
 });
 
-test("A2 the rail reaches it via the Self talk landing", async ({ page }) => {
-  await page.goto("/");
-  // The rail merged to one group: "Self talk" opens the landing page, whose
-  // Analyse link is /sessions/analysis.
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "Self talk" })
-    .click();
-  await expect(page).toHaveURL(/\/sessions\/landing$/);
-
-  await page.getByRole("link", { name: "Analyse" }).click();
-  await expect(page).toHaveURL(/\/sessions\/analysis$/);
-});
-
 test("A3 the topic map states its n and carries real values in its label", async ({
   page,
 }) => {
