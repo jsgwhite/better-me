@@ -166,17 +166,24 @@ export function SpeakButton({
     startedRef.current = true;
     utterRef.current = u;
 
-    if (tryNumber === 0) {
-      if (synth.speaking || synth.pending) synth.cancel();
-      synth.resume();
-      synth.speak(u);
-    } else {
-      synth.cancel();
-      window.setTimeout(() => {
+    /*
+     * Cancel ALWAYS, then speak on a later tick — never in the same one.
+     *
+     * This is the sequence that was verified working in-browser. Chrome drops an
+     * utterance spoken in the same tick as cancel(), and it parks the queue after
+     * a cancel, so the order has to be: clear, let the queue drain, resume, speak.
+     * An earlier "only cancel when busy" change (made without being able to
+     * reproduce the audio) removed the unconditional clear and the delay, and the
+     * voice went silent again.
+     */
+    synth.cancel();
+    window.setTimeout(
+      () => {
         synth.resume();
         synth.speak(u);
-      }, 250);
-    }
+      },
+      tryNumber === 0 ? 120 : 250,
+    );
 
     clearPoll();
     pollRef.current = window.setTimeout(() => {

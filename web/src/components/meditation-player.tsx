@@ -182,16 +182,14 @@ export function MeditationPlayer({
           cueWatchRef.current = null;
         };
 
-        // Two Chrome bugs to dodge at once: cancel() followed synchronously by
-        // speak() silently drops the utterance, and a wedged engine reports
-        // speaking:true forever while playing nothing. So only clear when the
-        // engine claims to be busy, and give it a beat before speaking when we
-        // had to.
-        const wasBusy = synth.speaking || synth.pending;
-        if (wasBusy) synth.cancel();
-        synth.resume();
-        if (wasBusy) window.setTimeout(() => synth.speak(u), 120);
-        else synth.speak(u);
+        // Same verified sequence as the sample button: cancel ALWAYS, then let
+        // the queue drain before resume()+speak(). Chrome drops an utterance
+        // spoken in the same tick as cancel() and parks the queue afterwards.
+        synth.cancel();
+        window.setTimeout(() => {
+          synth.resume();
+          synth.speak(u);
+        }, 120);
 
         // Only the chosen voice gets a watchdog; if the default is silent too
         // the engine itself is gone and there is nothing left to fall back to.
@@ -510,7 +508,12 @@ export function MeditationPlayer({
                     voiceURI={voiceURI}
                     rate={rate}
                     volume={voiceVol}
-                    onStart={() => pickVoice(voiceURI)}
+                    // NO onStart here. It used to call pickVoice(), firing
+                    // setState *during* SpeakButton.start() — the re-render
+                    // raced cancel()->speak() and Chrome reported 'interrupted',
+                    // i.e. silence. The voice already arrives as the voiceURI
+                    // prop, so this was redundant as well as harmful. The select
+                    // remembers the voice on change; auditioning need not.
                     className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
                   />
                 </div>
