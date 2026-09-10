@@ -522,6 +522,58 @@ describe("additive migration of an existing database", () => {
   });
 });
 
+describe("sessions: real times only, and artefacts that actually persist", () => {
+  it("keeps an artefact against its session, and never invents a start time", async () => {
+    const opened = await store.createSession({
+      date: "2026-09-11",
+      summary: "",
+      status: "in_progress",
+      startedAt: "2026-09-11T09:00:00Z",
+    });
+    await store.createArtefact({
+      kind: "thought_record",
+      sessionId: opened.id,
+      createdAt: "2026-09-11T09:05:00Z",
+      body: { kind: "thought_record", situation: "a late night" },
+    });
+
+    const { sessions, artefacts } = await store.read();
+    const mine = sessions.find((s) => s.id === opened.id)!;
+    expect(mine.startedAt).toBe("2026-09-11T09:00:00Z");
+    // not wrapped up yet, so no end time — null, never a stand-in
+    expect(mine.endedAt).toBeNull();
+    expect(mine.artefactIds).toHaveLength(1);
+    expect(artefacts.some((a) => a.id === mine.artefactIds[0])).toBe(true);
+
+    // a session created without times reads back null, not a date
+    const plain = await store.createSession({ date: "2026-09-11", summary: "x" });
+    const after = await store.read();
+    const p = after.sessions.find((s) => s.id === plain.id)!;
+    expect(p.startedAt).toBeNull();
+    expect(p.endedAt).toBeNull();
+  });
+
+  it("updateSession closes a live session without replacing the row", async () => {
+    const opened = await store.createSession({
+      date: "2026-09-11",
+      summary: "",
+      status: "in_progress",
+      startedAt: "2026-09-11T09:00:00Z",
+    });
+    await store.updateSession(opened.id, {
+      summary: "what I said",
+      status: "complete",
+      endedAt: "2026-09-11T09:30:00Z",
+    });
+    const { sessions } = await store.read();
+    const s = sessions.find((x) => x.id === opened.id)!;
+    expect(s.summary).toBe("what I said");
+    expect(s.status).toBe("complete");
+    expect(s.endedAt).toBe("2026-09-11T09:30:00Z");
+    expect(s.startedAt).toBe("2026-09-11T09:00:00Z"); // untouched
+  });
+});
+
 describe("goal ↔ metrics (many-to-many)", () => {
   it("backfills goal_metrics from a seeded goal's primary metric", async () => {
     store.seed(fixtureSnapshot());

@@ -26,6 +26,7 @@ import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Routine, RoutineStep, StepResponse, StepKind, RoutinePart } from "../routines";
+import type { SessionAnalysis } from "../session-analysis";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -70,6 +71,12 @@ export class SqliteStore implements Store {
     // v7: provenance links on insights (goal/metric a capture raised).
     addColumn("insights", "goal_id", "TEXT");
     addColumn("insights", "metric_id", "TEXT");
+
+    // v9: real start/end times on a session. Deliberately NOT backfilled —
+    // existing sessions have no true time of day and inventing one would be a
+    // fabrication. They stay NULL and the UI omits the line.
+    addColumn("sessions", "started_at", "TEXT");
+    addColumn("sessions", "ended_at", "TEXT");
 
     // v8: goal ↔ metrics is now many-to-many. Backfill the join from the old
     // single goals.metric_id ONCE, gated by a meta flag — running it every open
@@ -142,8 +149,8 @@ export class SqliteStore implements Store {
       put(
         `INSERT OR REPLACE INTO sessions
          (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
-          summary,transcript_status,agenda_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          summary,transcript_status,agenda_json,started_at,ended_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         data.sessions as (SessionLike & {
           interventionId?: string; phase?: string; agenda?: string[];
         })[],
@@ -151,6 +158,8 @@ export class SqliteStore implements Store {
           s.id, s.interventionId ?? "", s.ordinal, s.date, s.phase ?? "",
           s.status, s.moodBefore, s.moodAfter, s.summary,
           s.transcriptStatus, JSON.stringify(s.agenda ?? []),
+          // Seeded sessions have no real clock time. NULL, never invented.
+          s.startedAt ?? null, s.endedAt ?? null,
         ],
       );
 
@@ -308,6 +317,9 @@ export class SqliteStore implements Store {
       summary: str(r.summary),
       artefactIds: bySession.get(str(r.id)) ?? [],
       transcriptStatus: str(r.transcript_status) as SessionLike["transcriptStatus"],
+      // null stays null — a session with no recorded time shows no time
+      startedAt: r.started_at == null ? null : str(r.started_at),
+      endedAt: r.ended_at == null ? null : str(r.ended_at),
     }));
 
     const artefacts = artefactRows.map(
@@ -415,10 +427,36 @@ export class SqliteStore implements Store {
       text: str(r.text),
     }));
 
+    // One row per modality per run, folded into one record per session.
+    const analysisRows = q(
+      "SELECT * FROM session_analyses ORDER BY created_at",
+    );
+    const bySessionAnalysis = new Map<string, SessionAnalysis>();
+    for (const r of analysisRows) {
+      const sid = str(r.session_id);
+      const existing = bySessionAnalysis.get(sid);
+      const modality = {
+        ...(JSON.parse(str(r.body_json)) as Record<string, unknown>),
+        modalityId: str(r.modality_id),
+        model: str(r.model),
+        version: Number(r.version),
+        createdAt: str(r.created_at),
+      } as SessionAnalysis["modalities"][number];
+      if (existing) existing.modalities.push(modality);
+      else
+        bySessionAnalysis.set(sid, {
+          id: str(r.id),
+          sessionId: sid,
+          createdAt: str(r.created_at),
+          modalities: [modality],
+        });
+    }
+    const sessionAnalyses = [...bySessionAnalysis.values()];
+
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
       areas, goalAreas, metricAreas, goalMetrics, piemRatings, piemLogs, entryLogs, insights, sits,
-      routines, routineSteps, stepResponses,
+      routines, routineSteps, stepResponses, sessionAnalyses,
     };
   }
 
@@ -491,6 +529,8 @@ export class SqliteStore implements Store {
     transcriptStatus?: SessionLike["transcriptStatus"];
     moodBefore?: number | null;
     moodAfter?: number | null;
+    startedAt?: string | null;
+    endedAt?: string | null;
   }): Promise<SessionLike> {
     const id = newId("sess");
     const row = this.db
@@ -501,18 +541,84 @@ export class SqliteStore implements Store {
     const transcriptStatus = input.transcriptStatus ?? "none";
     const moodBefore = input.moodBefore ?? null;
     const moodAfter = input.moodAfter ?? null;
+    const startedAt = input.startedAt ?? null;
+    const endedAt = input.endedAt ?? null;
+    // phase: a live session is "open" until it is wrapped up. It is not
+    // "closed" the moment it is created any more — the row now exists from the
+    // moment the session opens, so things captured during it can link to it.
+    const phase = status === "in_progress" ? "open" : "closed";
     this.db
       .prepare(
         `INSERT INTO sessions
          (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
-          summary,transcript_status,agenda_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          summary,transcript_status,agenda_json,started_at,ended_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
-      .run(id, "live", ordinal, input.date, "closed", status, moodBefore, moodAfter, input.summary, transcriptStatus, "[]");
+      .run(
+        id, "live", ordinal, input.date, phase, status, moodBefore, moodAfter,
+        input.summary, transcriptStatus, "[]", startedAt, endedAt,
+      );
     return {
       id, ordinal, date: input.date, status, moodBefore, moodAfter,
       summary: input.summary, artefactIds: [], transcriptStatus,
+      startedAt, endedAt,
     };
+  }
+
+  async updateSession(
+    id: string,
+    patch: Partial<
+      Pick<
+        SessionLike,
+        "summary" | "status" | "transcriptStatus" | "moodBefore" | "moodAfter" | "endedAt"
+      >
+    >,
+  ): Promise<void> {
+    const col: Record<string, string> = {
+      summary: "summary", status: "status",
+      transcriptStatus: "transcript_status",
+      moodBefore: "mood_before", moodAfter: "mood_after",
+      endedAt: "ended_at",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    // Wrapping a session up also closes its phase.
+    if (patch.status && patch.status !== "in_progress") {
+      sets.push("phase = ?");
+      vals.push("closed");
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db
+      .prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ?`)
+      .run(...(vals as never[]));
+  }
+
+  async createArtefact(input: {
+    kind: string;
+    sessionId?: string | null;
+    createdAt: string;
+    body: unknown;
+  }): Promise<{ id: string }> {
+    const id = newId("art");
+    // The body is stored whole and read back as a CbtArtefact, so the id it
+    // carries must match the row's id or the two disagree on reload.
+    const body =
+      input.body && typeof input.body === "object"
+        ? { ...(input.body as Record<string, unknown>), id }
+        : input.body;
+    this.db
+      .prepare(
+        `INSERT INTO artefacts (id,kind,session_id,created_at,body_json)
+         VALUES (?,?,?,?,?)`,
+      )
+      .run(id, input.kind, input.sessionId ?? null, input.createdAt, JSON.stringify(body));
+    return { id };
   }
 
   async putPiem(

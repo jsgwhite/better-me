@@ -218,7 +218,7 @@ function RoutineCard({
               <span className="flex-1 text-sm text-neutral-200">
                 {KIND_LABEL[s.kind]}
                 {s.kind === "measure" && (
-                  <span className="ml-2 text-[11px] text-neutral-500">
+                  <span className="ml-2 text-[11px] text-neutral-400">
                     {s.metricId
                       ? (metrics.find((m) => m.id === s.metricId)?.name ??
                         "a habit")
@@ -226,7 +226,7 @@ function RoutineCard({
                   </span>
                 )}
                 {s.prompt && (
-                  <span className="ml-2 text-[11px] italic text-neutral-500">
+                  <span className="ml-2 text-[11px] italic text-neutral-400">
                     “{s.prompt}”
                   </span>
                 )}
@@ -318,7 +318,7 @@ function RoutineCard({
         <button
           type="button"
           onClick={() => setConfirmDel(true)}
-          className="text-xs text-neutral-500 underline hover:text-neutral-300"
+          className="text-xs text-neutral-400 underline hover:text-neutral-200"
         >
           Delete routine
         </button>

@@ -168,7 +168,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   mood_after        INTEGER,
   summary           TEXT NOT NULL DEFAULT '',
   transcript_status TEXT NOT NULL DEFAULT 'none',
-  agenda_json       TEXT NOT NULL DEFAULT '[]'
+  agenda_json       TEXT NOT NULL DEFAULT '[]',
+  -- Real timestamps, and only ever real ones. Nullable because the seeded
+  -- sessions genuinely have no time of day, and a backfill would be a
+  -- fabrication. A live session sets started_at when it opens and ended_at
+  -- when it is wrapped up; anything else leaves them NULL and the UI omits
+  -- the line rather than printing a dash.
+  started_at        TEXT,
+  ended_at          TEXT
 );
 CREATE INDEX IF NOT EXISTS sessions_by_date ON sessions(date);
 
@@ -180,6 +187,25 @@ CREATE TABLE IF NOT EXISTS artefacts (
   body_json  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS artefacts_by_created ON artefacts(created_at);
+
+-- A model's reading of one session through one therapeutic approach.
+--
+-- One row per modality per run, so adding a second approach is an INSERT and
+-- never a migration. Nothing writes this yet: the analysis screen reads it and
+-- says plainly that no analysis has been run, which is the truth. The model
+-- column is NOT NULL by design -- an analysis with no named model would be
+-- anonymous, and the app does not show findings it cannot attribute.
+CREATE TABLE IF NOT EXISTS session_analyses (
+  id          TEXT PRIMARY KEY,
+  session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  modality_id TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT NOT NULL,
+  body_json   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_analyses_by_session
+  ON session_analyses(session_id);
 
 CREATE TABLE IF NOT EXISTS transcripts (
   id            TEXT PRIMARY KEY,
@@ -255,4 +281,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "8";
+export const SCHEMA_VERSION = "9";

@@ -109,7 +109,7 @@ test("ES7 Habits lists what's tracked and can add a new habit", async ({
   // own added habit by name, not a total count.
   await page.goto("/goals");
   await expect(
-    page.getByRole("heading", { name: "What's tracked" }),
+    page.getByRole("heading", { name: "What you're tracking" }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Add a habit" }).click();

@@ -51,6 +51,8 @@ export function fixtureSnapshot(): Snapshot {
     routines,
     routineSteps,
     stepResponses: [],
+    // Nothing has been analysed; an empty list is the honest state.
+    sessionAnalyses: [],
   };
 }
 
@@ -135,6 +137,8 @@ export class FixtureStore implements Store {
     transcriptStatus?: SessionLike["transcriptStatus"];
     moodBefore?: number | null;
     moodAfter?: number | null;
+    startedAt?: string | null;
+    endedAt?: string | null;
   }): Promise<SessionLike> {
     return {
       id: newId("sess"),
@@ -146,7 +150,16 @@ export class FixtureStore implements Store {
       summary: input.summary,
       artefactIds: [],
       transcriptStatus: input.transcriptStatus ?? "none",
+      startedAt: input.startedAt ?? null,
+      endedAt: input.endedAt ?? null,
     };
+  }
+
+  async updateSession(): Promise<void> {}
+
+  async createArtefact(): Promise<{ id: string }> {
+    // Read-only: hand back a shaped id so callers type-check, persist nothing.
+    return { id: newId("art") };
   }
 
   async putPiem(_r: unknown): Promise<void> {

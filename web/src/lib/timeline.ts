@@ -29,6 +29,13 @@ export interface SessionLike {
   summary: string;
   artefactIds: string[];
   transcriptStatus: "none" | "recorded" | "transcribed";
+  /**
+   * Real clock times, or null. A seeded session has no true time of day, so it
+   * stays null and the UI omits it — never a dash standing in for a time that
+   * was never recorded.
+   */
+  startedAt?: string | null;
+  endedAt?: string | null;
 }
 
 /** Structural subset of a stored transcript. */

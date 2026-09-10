@@ -24,24 +24,15 @@ test("HP2 the days tile carries its denominator", async ({ page }) => {
   await expect(page.getByText(/of the last 30 days/i).first()).toBeVisible();
 });
 
-test("HP3 the topic block states its sample size before the list", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await expect(page.getByText(/n = \d+ of \d+ sessions analysed/)).toBeVisible();
-});
-
-test("HP4 recurring topics name sessions as ordinals, never as a fraction", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const section = page
-    .locator("section")
-    .filter({ hasText: "What keeps coming up" });
-  await expect(section.getByText(/sessions? \d+(, \d+)*/).first()).toBeVisible();
-  // a fraction of sessions would be a score
-  await expect(section.getByText(/\b\d+\s*\/\s*\d+\b/)).toHaveCount(0);
-});
+/*
+ * HP3 and HP4 covered the "What keeps coming up" topic block on Home. That
+ * block is hidden for now — it reads session topic analysis, which has nothing
+ * to show until there are real sessions, so Home was leading with an empty
+ * section. The claims themselves are not dropped: S4 in sessions.spec.ts still
+ * gates "every chart states its n and offers the raw numbers" on
+ * /sessions/analysis, which is where the topic reading now lives. Restore these
+ * two here if the block ever comes back to Home.
+ */
 
 test("HP5 the routines card links into /goals/routines", async ({ page }) => {
   // Home now leads with routines, not the fixed full flow (that CTA lives on

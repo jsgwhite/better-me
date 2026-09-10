@@ -65,7 +65,7 @@ export function RoutinesStrip({
               <li key={r.id} className="flex items-center gap-3 px-3 py-2">
                 <span className="flex-1">
                   <span className="text-sm text-neutral-200">{r.name}</span>
-                  <span className="ml-2 text-[11px] uppercase tracking-wide text-neutral-500">
+                  <span className="ml-2 text-[11px] uppercase tracking-wide text-neutral-400">
                     {PART_LABEL[r.part]} · {count} step{count === 1 ? "" : "s"}
                   </span>
                   <span className="mt-0.5 block text-[11px] text-neutral-400">

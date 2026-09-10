@@ -15,6 +15,7 @@ import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Routine, RoutineStep, StepResponse } from "../routines";
+import type { SessionAnalysis } from "../session-analysis";
 
 /** Everything a page needs in one round trip. */
 export interface Snapshot {
@@ -45,6 +46,8 @@ export interface Snapshot {
   routineSteps: RoutineStep[];
   /** free-text answers for intention/question/lookback steps, keyed by day */
   stepResponses: StepResponse[];
+  /** per-session model readings; empty until something actually runs one */
+  sessionAnalyses: SessionAnalysis[];
 }
 
 export type InsightSource = "meditation" | "session" | "routine" | "self";
@@ -151,7 +154,37 @@ export interface Store {
     transcriptStatus?: SessionLike["transcriptStatus"];
     moodBefore?: number | null;
     moodAfter?: number | null;
+    /** a real clock time, when there is one; omitted leaves it null */
+    startedAt?: string | null;
+    endedAt?: string | null;
   }): Promise<SessionLike>;
+
+  /**
+   * Patch a session in place — used to close out a live one (its summary and
+   * ended_at) without rewriting the row the rest of the app already links to.
+   */
+  updateSession(
+    id: string,
+    patch: Partial<
+      Pick<
+        SessionLike,
+        "summary" | "status" | "transcriptStatus" | "moodBefore" | "moodAfter" | "endedAt"
+      >
+    >,
+  ): Promise<void>;
+
+  /**
+   * Persist an artefact (a thought record and friends) against a session.
+   * Until this existed the thought-record form set a flag and told the person
+   * their record was stored, which was not true.
+   */
+  createArtefact(input: {
+    kind: string;
+    sessionId?: string | null;
+    createdAt: string;
+    /** the artefact itself; stored whole, read back as a CbtArtefact */
+    body: unknown;
+  }): Promise<{ id: string }>;
 
   /**
    * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —

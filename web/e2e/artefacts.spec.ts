@@ -47,19 +47,21 @@ test("AR3 a session mark reveals its detail and a link into the session", async 
   ).toHaveAttribute("href", "/sessions/sleep-session-4");
 });
 
-test("AR4 a logged day reveals a real sparkline, labelled with values", async ({
+test("AR4 a logged day names what was logged, with its own denominator", async ({
   page,
 }) => {
+  // The per-metric sparklines were removed from the day panel (the owner asked
+  // for the graph area to go). The claim that replaces the old one: the day
+  // still states plainly what was logged, counted against how many are tracked
+  // — a fact with its denominator, not a chart and not a bare number.
   await page.goto(CAL);
   // 5 Aug is a log-only day in the fixtures
   await page.getByRole("gridcell", { name: /^5 Aug/ }).click();
   const card = page.getByRole("region", { name: /What happened on 5 Aug/ });
   await expect(card).toBeVisible();
-  const chart = card.getByRole("img").first();
-  await expect(chart).toBeVisible();
-  const label = await chart.getAttribute("aria-label");
-  expect(label, "sparkline has no aria-label").toBeTruthy();
-  expect(label!, "aria-label carries no values").toMatch(/\d/);
+  await expect(card.getByText(/Logged \d+ of \d+ metrics/)).toBeVisible();
+  // the metrics are named, not just counted
+  expect(await card.locator("li").count()).toBeGreaterThan(0);
 });
 
 /**
