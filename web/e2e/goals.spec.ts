@@ -44,6 +44,39 @@ test("G1b habits and goals share one 'tracking' section", async ({ page }) => {
   await expect(page.getByText("Move most days").first()).toBeVisible();
 });
 
+// ── G1c ─────────────────────────────────────────────────────────────────────
+test("G1c a Routines tab and a routines strip, honest and gamification-free", async ({
+  page,
+}) => {
+  await page.goto("/goals");
+
+  // the 4th tab
+  const tab = page.getByRole("navigation", { name: "Step" }).getByRole("link", {
+    name: "Routines",
+  });
+  await expect(tab).toHaveAttribute("href", "/goals/routines");
+
+  // the strip: demo seeds two routines, each with a Start link, plus edit/add
+  const strip = page.locator("section", {
+    has: page.getByRole("heading", { name: "Routines" }),
+  });
+  await expect(strip.getByRole("link", { name: "Start" }).first()).toHaveAttribute(
+    "href",
+    /\/goals\/routines\/[\w-]+\/run$/,
+  );
+  await expect(strip.getByRole("link", { name: /Edit \/ add|Add a routine/ })).toHaveAttribute(
+    "href",
+    "/goals/routines",
+  );
+
+  // no fabricated shortfall, no gamification word
+  const text = (await strip.innerText()).toLowerCase();
+  expect(text).not.toMatch(/\b0 of \d+\b/);
+  for (const w of ["streak", "overdue", "well done", "keep it up"]) {
+    expect(text).not.toContain(w);
+  }
+});
+
 // ── G2 ──────────────────────────────────────────────────────────────────────
 test("G2 nav wiring and active state", async ({ page }) => {
   await page.goto("/");
