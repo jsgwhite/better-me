@@ -117,6 +117,10 @@ export function MeditationPlayer({
       typeof window !== "undefined" && "speechSynthesis" in window,
     );
     setRecentVoices(readRecentVoices());
+    // Clear an engine left wedged by a previous page/tab (Chrome can report
+    // speaking:true forever while firing no events and playing nothing, which
+    // would queue every cue of this sit behind a phantom).
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   }, []);
 
   useEffect(() => {
@@ -152,14 +156,17 @@ export function MeditationPlayer({
       if (v) u.voice = v;
       u.rate = rate;
       u.volume = voiceVol * masterVol;
-      // Only cancel a live utterance. cancel() then speak() on a COLD engine is
-      // a known Chrome bug that drops that first cue — which was making the
-      // chosen voice go silent for the whole sit. Hold the utterance in a ref
-      // so the engine can't drop it from its own queue either.
-      if (synth.speaking || synth.pending) synth.cancel();
-      synth.resume();
       utterRef.current = u;
-      synth.speak(u);
+      // Two Chrome bugs to dodge at once: cancel() followed synchronously by
+      // speak() silently drops the utterance, and a wedged engine reports
+      // speaking:true forever while playing nothing. So only clear when the
+      // engine claims to be busy, and give it a beat before speaking when we
+      // had to.
+      const wasBusy = synth.speaking || synth.pending;
+      if (wasBusy) synth.cancel();
+      synth.resume();
+      if (wasBusy) window.setTimeout(() => synth.speak(u), 120);
+      else synth.speak(u);
     },
     [hasSpeech, voiceOn, voices, voiceURI, rate, voiceVol, masterVol],
   );
@@ -175,13 +182,12 @@ export function MeditationPlayer({
     if (!hasSpeech || !voiceOn) return;
     const synth = window.speechSynthesis;
     try {
-      synth.cancel();
+      // No cancel() here: cancel-then-speak in the same tick is the very bug
+      // that drops the utterance, and the mount effect already cleared any
+      // inherited wedge. Real (short) text rather than whitespace, which can
+      // stick in Chrome's queue as permanently "speaking"; volume 0 keeps the
+      // warm-up silent while it unlocks the engine inside the click.
       synth.resume();
-      // Real (short) text, not whitespace: a whitespace-only utterance can stick
-      // in Chrome's queue as permanently "speaking", which would make the first
-      // real cue cancel it and hit the very cold-engine bug we are avoiding.
-      // volume 0 keeps this warm-up silent; it ends within a beat and leaves the
-      // engine unlocked and idle for the cues.
       const warm = new SpeechSynthesisUtterance("ok");
       warm.volume = 0;
       synth.speak(warm);

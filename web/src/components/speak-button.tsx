@@ -14,9 +14,11 @@
  * transcription — so a play triangle would imply a recording that does not
  * exist. This is `speechSynthesis` reading text.
  *
- * Speaking state is tracked from the utterance's own events AND a poll of
- * `speechSynthesis.speaking`: Chrome sometimes never fires `onstart`, and a
- * button stuck showing "Stop" over silence is worse than one that flickers.
+ * Speaking state is tracked from the utterance's own START EVENT, never from
+ * `speechSynthesis.speaking` — a wedged Chrome engine reports that flag true
+ * forever while firing no events and playing nothing, which left this button
+ * stuck on "Stop" over silence with no way to retry. A watchdog retries once
+ * and then says plainly that the voice did not play.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -44,6 +46,8 @@ export function SpeakButton({
 }) {
   const [speaking, setSpeaking] = useState(false);
   const [supported, setSupported] = useState(false);
+  /** the engine took the utterance but never started it — say so, don't pretend */
+  const [didNotPlay, setDidNotPlay] = useState(false);
   const pollRef = useRef<number | null>(null);
   // Keep the live utterance referenced: some engines drop an utterance that is
   // only reachable through their own queue, and it goes silent.
@@ -61,16 +65,30 @@ export function SpeakButton({
   }, []);
 
   const clearPoll = useCallback(() => {
-    if (pollRef.current) window.clearInterval(pollRef.current);
+    if (pollRef.current) window.clearTimeout(pollRef.current);
     pollRef.current = null;
   }, []);
 
   const stop = useCallback(() => {
     window.speechSynthesis?.cancel();
+    utterRef.current = null; // invalidate any in-flight attempt's handlers
     startedRef.current = false;
     clearPoll();
     setSpeaking(false);
   }, [clearPoll]);
+
+  /*
+   * Clear a wedged engine once on mount.
+   *
+   * Chrome's speechSynthesis can be left in a state where it reports
+   * `speaking: true` forever and fires NO events at all — not start, not end,
+   * not error — so every later utterance queues behind a phantom and is never
+   * heard. Observed directly in the field. A cancel() at mount clears anything
+   * inherited from a previous page or tab before we ever queue our own.
+   */
+  useEffect(() => {
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  }, []);
 
   // Never leave THIS button's voice running after it disappears — but only cancel
   // when it was actually the one speaking, or we cut off whatever started next
@@ -84,19 +102,27 @@ export function SpeakButton({
     };
   }, [clearPoll]);
 
-  function start() {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    onStart?.();
-    // Only cancel when something is actually speaking. Calling cancel() on a
-    // COLD engine and then speak() immediately is a known Chrome bug that
-    // silently drops that first utterance — which is exactly the sample voice,
-    // the first speech on the setup screen (by the time a sit begins the engine
-    // is warm, so that path was fine).
-    if (synth.speaking || synth.pending) synth.cancel();
-    synth.resume(); // Chrome parks the queue after a cancel()
-
+  /**
+   * Speak once, watching for the `start` event.
+   *
+   * The watchdog is the load-bearing part. `synth.speaking` is NOT trustworthy:
+   * a wedged Chrome engine reports true while firing no events and playing no
+   * audio, which used to leave this button stuck on "Stop" over silence with no
+   * way to retry. So we trust the START EVENT only. If it doesn't arrive, we
+   * cancel and try once more (deferring the re-speak a tick, because cancel()
+   * followed synchronously by speak() is itself a known Chrome dropped-utterance
+   * bug). If the second attempt is also silent, we stop pretending and say so.
+   */
+  function attempt(synth: SpeechSynthesis, tryNumber: number) {
     const u = new SpeechSynthesisUtterance(text);
+    /*
+     * Only the utterance currently held in utterRef may touch state. Cancelling
+     * attempt 0 to make way for attempt 1 fires a late `error: canceled` on the
+     * dead utterance, and without this guard that stale handler tore down the
+     * LIVE attempt's watchdog — which is why the honest not-played message never
+     * appeared. stop() nulls the ref, invalidating everything.
+     */
+    const live = () => utterRef.current === u;
     const voices = synth.getVoices();
     // An explicit voice wins (the meditation bench is auditioning one);
     // otherwise reuse whatever this browser last chose there.
@@ -106,12 +132,21 @@ export function SpeakButton({
     if (rate !== undefined) u.rate = rate;
     if (volume !== undefined) u.volume = volume;
 
+    let began = false;
+    u.onstart = () => {
+      if (!live()) return;
+      began = true;
+      clearPoll();
+    };
     u.onend = () => {
+      if (!live()) return;
       startedRef.current = false;
       clearPoll();
       setSpeaking(false);
     };
     u.onerror = () => {
+      // A stale utterance cancelled by the retry must not clear the live run.
+      if (!live()) return;
       startedRef.current = false;
       clearPoll();
       setSpeaking(false);
@@ -120,22 +155,40 @@ export function SpeakButton({
     setSpeaking(true);
     startedRef.current = true;
     utterRef.current = u;
-    synth.speak(u);
 
-    // Belt and braces: if the engine never actually starts (no voices, blocked,
-    // an engine that drops the utterance), fall back to idle rather than
-    // showing Stop over silence.
+    if (tryNumber === 0) {
+      if (synth.speaking || synth.pending) synth.cancel();
+      synth.resume();
+      synth.speak(u);
+    } else {
+      synth.cancel();
+      window.setTimeout(() => {
+        synth.resume();
+        synth.speak(u);
+      }, 250);
+    }
+
     clearPoll();
-    let ticks = 0;
-    pollRef.current = window.setInterval(() => {
-      ticks += 1;
-      const live = window.speechSynthesis?.speaking ?? false;
-      // give it ~1s to get going before believing "not speaking"
-      if (!live && ticks > 4) {
-        clearPoll();
-        setSpeaking(false);
+    pollRef.current = window.setTimeout(() => {
+      if (began || !live()) return;
+      if (tryNumber === 0) {
+        attempt(synth, 1);
+        return;
       }
-    }, 250);
+      // Two attempts, no start event: this voice is not going to be heard.
+      synth.cancel();
+      startedRef.current = false;
+      setSpeaking(false);
+      setDidNotPlay(true);
+    }, 2500);
+  }
+
+  function start() {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    onStart?.();
+    setDidNotPlay(false);
+    attempt(synth, 0);
   }
 
   if (!supported) {
@@ -147,18 +200,25 @@ export function SpeakButton({
   }
 
   return (
-    <button
-      type="button"
-      onClick={speaking ? stop : start}
-      aria-pressed={speaking}
-      aria-label={speaking ? "Stop reading aloud" : label}
-      className={
-        className ??
-        "rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:border-neutral-500"
-      }
-    >
-      <span aria-hidden="true">{speaking ? "■" : "▶"}</span>{" "}
-      {speaking ? "Stop" : label}
-    </button>
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={speaking ? stop : start}
+        aria-pressed={speaking}
+        aria-label={speaking ? "Stop reading aloud" : label}
+        className={
+          className ??
+          "rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:border-neutral-500"
+        }
+      >
+        <span aria-hidden="true">{speaking ? "■" : "▶"}</span>{" "}
+        {speaking ? "Stop" : label}
+      </button>
+      {didNotPlay && (
+        <span role="status" className="text-xs text-amber-400">
+          That voice didn&apos;t play — try another, or reload the page.
+        </span>
+      )}
+    </span>
   );
 }
