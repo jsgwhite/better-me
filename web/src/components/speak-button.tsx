@@ -48,6 +48,8 @@ export function SpeakButton({
   const [supported, setSupported] = useState(false);
   /** the engine took the utterance but never started it — say so, don't pretend */
   const [didNotPlay, setDidNotPlay] = useState(false);
+  /** the chosen voice was silent, so the browser's default spoke instead */
+  const [fellBack, setFellBack] = useState(false);
   const pollRef = useRef<number | null>(null);
   // Keep the live utterance referenced: some engines drop an utterance that is
   // only reachable through their own queue, and it goes silent.
@@ -123,12 +125,19 @@ export function SpeakButton({
      * appeared. stop() nulls the ref, invalidating everything.
      */
     const live = () => utterRef.current === u;
-    const voices = synth.getVoices();
-    // An explicit voice wins (the meditation bench is auditioning one);
-    // otherwise reuse whatever this browser last chose there.
-    const uri = voiceURI || preferredVoiceURI(voices, readRecentVoices());
-    const v = voices.find((x) => x.voiceURI === uri);
-    if (v) u.voice = v;
+    if (tryNumber === 0) {
+      const voices = synth.getVoices();
+      // An explicit voice wins (the meditation bench is auditioning one);
+      // otherwise reuse whatever this browser last chose there.
+      const uri = voiceURI || preferredVoiceURI(voices, readRecentVoices());
+      const v = voices.find((x) => x.voiceURI === uri);
+      if (v) u.voice = v;
+    }
+    // The retry deliberately leaves `voice` UNSET, so the browser picks its own
+    // default. macOS ships downloadable voices that enumerate happily but play
+    // nothing until installed; when the chosen one is silent this is what
+    // actually makes a sound — and it tells us the engine is fine and the voice
+    // is not, which is the distinction the person needs.
     if (rate !== undefined) u.rate = rate;
     if (volume !== undefined) u.volume = volume;
 
@@ -136,6 +145,7 @@ export function SpeakButton({
     u.onstart = () => {
       if (!live()) return;
       began = true;
+      if (tryNumber === 1) setFellBack(true);
       clearPoll();
     };
     u.onend = () => {
@@ -188,6 +198,7 @@ export function SpeakButton({
     if (!synth) return;
     onStart?.();
     setDidNotPlay(false);
+    setFellBack(false);
     attempt(synth, 0);
   }
 
@@ -216,7 +227,15 @@ export function SpeakButton({
       </button>
       {didNotPlay && (
         <span role="status" className="text-xs text-amber-400">
-          That voice didn&apos;t play — try another, or reload the page.
+          No voice played — the browser&apos;s speech engine is not responding.
+          Reload the page, or restart the browser.
+        </span>
+      )}
+      {fellBack && (
+        <span role="status" className="text-xs text-amber-400">
+          That voice stayed silent, so the browser&apos;s default voice read it
+          instead. On a Mac, some voices need downloading in System Settings →
+          Accessibility → Spoken Content.
         </span>
       )}
     </span>

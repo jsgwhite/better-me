@@ -147,26 +147,66 @@ export function MeditationPlayer({
   const voiceGroups = groupVoices(voices, recentVoices, uiLang());
 
   const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
+  /*
+   * Once the chosen voice has proved silent, stop asking for it.
+   *
+   * macOS ships downloadable voices that enumerate but never play a sound —
+   * they fire no start, no end, no error, so nothing in the API reports the
+   * problem. If a cue never starts we fall back to the browser's own default
+   * voice for the rest of the sit and say so on screen, rather than letting the
+   * whole meditation run in silence.
+   */
+  const useDefaultVoiceRef = useRef(false);
+  const cueWatchRef = useRef<number | null>(null);
+  const [voiceFellBack, setVoiceFellBack] = useState(false);
+
   const speak = useCallback(
     (text: string) => {
       if (!hasSpeech || !voiceOn) return;
       const synth = window.speechSynthesis;
-      const u = new SpeechSynthesisUtterance(text);
-      const v = voices.find((x) => x.voiceURI === voiceURI);
-      if (v) u.voice = v;
-      u.rate = rate;
-      u.volume = voiceVol * masterVol;
-      utterRef.current = u;
-      // Two Chrome bugs to dodge at once: cancel() followed synchronously by
-      // speak() silently drops the utterance, and a wedged engine reports
-      // speaking:true forever while playing nothing. So only clear when the
-      // engine claims to be busy, and give it a beat before speaking when we
-      // had to.
-      const wasBusy = synth.speaking || synth.pending;
-      if (wasBusy) synth.cancel();
-      synth.resume();
-      if (wasBusy) window.setTimeout(() => synth.speak(u), 120);
-      else synth.speak(u);
+
+      const say = (withChosenVoice: boolean) => {
+        const u = new SpeechSynthesisUtterance(text);
+        if (withChosenVoice) {
+          const v = voices.find((x) => x.voiceURI === voiceURI);
+          if (v) u.voice = v;
+        }
+        u.rate = rate;
+        u.volume = voiceVol * masterVol;
+        utterRef.current = u;
+
+        let began = false;
+        u.onstart = () => {
+          began = true;
+          if (cueWatchRef.current) window.clearTimeout(cueWatchRef.current);
+          cueWatchRef.current = null;
+        };
+
+        // Two Chrome bugs to dodge at once: cancel() followed synchronously by
+        // speak() silently drops the utterance, and a wedged engine reports
+        // speaking:true forever while playing nothing. So only clear when the
+        // engine claims to be busy, and give it a beat before speaking when we
+        // had to.
+        const wasBusy = synth.speaking || synth.pending;
+        if (wasBusy) synth.cancel();
+        synth.resume();
+        if (wasBusy) window.setTimeout(() => synth.speak(u), 120);
+        else synth.speak(u);
+
+        // Only the chosen voice gets a watchdog; if the default is silent too
+        // the engine itself is gone and there is nothing left to fall back to.
+        if (!withChosenVoice) return;
+        if (cueWatchRef.current) window.clearTimeout(cueWatchRef.current);
+        cueWatchRef.current = window.setTimeout(() => {
+          if (began || utterRef.current !== u) return;
+          useDefaultVoiceRef.current = true;
+          setVoiceFellBack(true);
+          synth.cancel();
+          window.setTimeout(() => say(false), 150);
+        }, 2500);
+      };
+
+      say(!useDefaultVoiceRef.current);
     },
     [hasSpeech, voiceOn, voices, voiceURI, rate, voiceVol, masterVol],
   );
@@ -225,6 +265,8 @@ export function MeditationPlayer({
   const teardown = useCallback(() => {
     if (timerRef.current) window.clearInterval(timerRef.current);
     timerRef.current = null;
+    if (cueWatchRef.current) window.clearTimeout(cueWatchRef.current);
+    cueWatchRef.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
     void audioRef.current?.close();
     audioRef.current = null;
@@ -636,6 +678,12 @@ export function MeditationPlayer({
           {!hideTime && (
             <p className="text-xs tabular-nums text-neutral-400">
               {aboutMinutesLeft(remaining)}
+            </p>
+          )}
+          {voiceFellBack && (
+            <p role="status" className="max-w-sm text-xs text-amber-400">
+              The voice you chose stayed silent, so the browser&apos;s default
+              voice is reading the cues.
             </p>
           )}
           <div className="flex gap-2">
