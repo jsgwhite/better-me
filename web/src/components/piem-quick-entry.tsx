@@ -19,7 +19,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { savePiem, clearPiem } from "@/app/piem-actions";
+import { savePiemReading } from "@/app/piem-actions";
 import type { Area } from "@/lib/piem";
 import type { PiemRating } from "@/lib/store/types";
 
@@ -42,7 +42,8 @@ export function PiemQuickEntry({
   });
   const [skipped, setSkipped] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
   if (areas.length === 0) {
     return (
@@ -78,20 +79,33 @@ export function PiemQuickEntry({
     );
   }
 
-  /**
-   * Update one area. Local state first (a digit must not wait on a disk); the
-   * save follows. A refused save is shown rather than rolling the number back.
-   * An empty or out-of-range field clears the reading — absent, not zero.
-   */
+  // Typing only updates local state now — nothing is written until Save. A read
+  // is a deliberate act you can repeat through the day, so it should not autosave
+  // a half-typed digit.
   function set(areaId: string, raw: string) {
     setValues((v) => ({ ...v, [areaId]: raw }));
-    const n = Number(raw);
-    const valid = raw !== "" && Number.isInteger(n) && n >= 1 && n <= 10;
+    setSavedAt(null);
+  }
+
+  const filled = areas
+    .map((a) => ({ areaId: a.id, raw: values[a.id] ?? "" }))
+    .map(({ areaId, raw }) => ({ areaId, n: Number(raw), raw }))
+    .filter(({ raw, n }) => raw !== "" && Number.isInteger(n) && n >= 1 && n <= 10)
+    .map(({ areaId, n }) => ({ areaId, value: n }));
+
+  function save() {
+    if (filled.length === 0) return;
+    setSaveProblem(null);
     startTransition(async () => {
-      const res = valid
-        ? await savePiem({ observedOn: today, areaId, value: n })
-        : await clearPiem(today, areaId);
-      setSaveProblem(res.saved ? null : (res.reason ?? "the write did not complete"));
+      const res = await savePiemReading(today, filled);
+      if (!res.saved) {
+        setSaveProblem(res.reason ?? "the write did not complete");
+        return;
+      }
+      const at = res.loggedAt ? new Date(res.loggedAt) : new Date();
+      setSavedAt(
+        at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+      );
     });
   }
 
@@ -130,6 +144,24 @@ export function PiemQuickEntry({
           >
             Skip today&apos;s read
           </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={save}
+            disabled={pending || filled.length === 0}
+            className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+          >
+            Save reading
+          </button>
+          <span className="text-xs text-neutral-400">
+            You can save a reading more than once a day — each is kept.
+          </span>
+          {savedAt && (
+            <span className="text-xs text-neutral-400" role="status">
+              Saved at {savedAt}.
+            </span>
+          )}
         </div>
         {saveProblem && (
           <p className="mt-3 text-xs text-amber-400" role="status">

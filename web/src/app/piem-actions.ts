@@ -45,6 +45,40 @@ export async function savePiem(r: PiemRating): Promise<SaveResult> {
   }
 }
 
+/**
+ * Save a whole reading at once — the explicit Save button. Each filled area is
+ * appended to the timestamped history (piem_logs) AND upserts piem_ratings to
+ * this latest value (the one-per-day view analysis reads). Called on Save, not
+ * per keystroke, and may be called many times a day — every call is kept.
+ * Returns the timestamp it recorded so the UI can show "saved HH:MM".
+ */
+export async function savePiemReading(
+  observedOn: string,
+  readings: { areaId: string; value: number }[],
+): Promise<SaveResult & { loggedAt?: string }> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  if (readings.length === 0) {
+    return { saved: false, reason: "nothing was filled in" };
+  }
+  const loggedAt = new Date().toISOString();
+  try {
+    for (const r of readings) {
+      await store.addPiemLog({ areaId: r.areaId, observedOn, value: r.value, loggedAt });
+      await store.putPiem({ observedOn, areaId: r.areaId, value: r.value });
+    }
+    refresh();
+    return { saved: true, loggedAt };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
 /** Remove one area's reading for a day — "not recorded" is a state, not a low number. */
 export async function clearPiem(
   observedOn: string,

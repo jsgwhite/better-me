@@ -29,18 +29,27 @@ test("P1 the log shows a quick-read fieldset with one 1-10 input per area", asyn
   }
 });
 
-test("P2 a recorded value persists across a reload", async ({ page }) => {
+test("P2 a value persists across a reload after an explicit Save", async ({ page }) => {
   await page.goto(ROUTE);
   const physical = page.getByRole("spinbutton", { name: /Physical, 1 to 10/i });
   await physical.fill("8");
-  // let the optimistic save reach the store before we throw the page away
-  await expect(physical).toHaveValue("8");
-  await page.waitForTimeout(700);
+  // No autosave: typing alone must NOT persist — Save is a deliberate act.
+  await page.getByRole("button", { name: "Save reading" }).click();
+  await expect(page.getByRole("status")).toContainText(/Saved at/);
 
   await page.reload();
   await expect(
     page.getByRole("spinbutton", { name: /Physical, 1 to 10/i }),
   ).toHaveValue("8");
+
+  // A reading can be saved again the same day — the second Save is also kept.
+  await page.getByRole("spinbutton", { name: /Physical, 1 to 10/i }).fill("6");
+  await page.getByRole("button", { name: "Save reading" }).click();
+  await expect(page.getByRole("status")).toContainText(/Saved at/);
+  await page.reload();
+  await expect(
+    page.getByRole("spinbutton", { name: /Physical, 1 to 10/i }),
+  ).toHaveValue("6");
 });
 
 test("P3 an untouched area is blank — a placeholder, never a fabricated 0", async ({
