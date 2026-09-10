@@ -99,6 +99,16 @@ CREATE TABLE IF NOT EXISTS metric_areas (
   PRIMARY KEY (metric_id, area_id)
 );
 
+-- A goal may be measured by more than one thing ("lose weight" → weight,
+-- steps, …). goals.metric_id stays as the PRIMARY measure (the sparkline and
+-- correlation still read it); this join carries the full set. migrate()
+-- backfills it once from goals.metric_id so existing goals keep their measure.
+CREATE TABLE IF NOT EXISTS goal_metrics (
+  goal_id   TEXT NOT NULL REFERENCES goals(id)   ON DELETE CASCADE,
+  metric_id TEXT NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+  PRIMARY KEY (goal_id, metric_id)
+);
+
 -- The self-recorded daily reading: one 1-10 value per area per day. This is a
 -- first-class metric of its own, kept deliberately apart from metrics/entries
 -- so the four values are never blended into one number and an ordinary habit

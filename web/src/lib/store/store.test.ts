@@ -522,6 +522,33 @@ describe("additive migration of an existing database", () => {
   });
 });
 
+describe("goal ↔ metrics (many-to-many)", () => {
+  it("backfills goal_metrics from a seeded goal's primary metric", async () => {
+    store.seed(fixtureSnapshot());
+    const { goalMetrics } = await store.read();
+    // g_sleep is seeded with metricId m_sleep
+    expect(goalMetrics).toContainEqual({ goalId: "g_sleep", metricId: "m_sleep" });
+  });
+
+  it("setGoalMetrics replaces the whole set and adopts a primary when none", async () => {
+    const g = await store.createGoal({ statement: "Lose weight", metricId: null });
+    const a = await store.createMetric({ name: "Weight", valueKind: "quantity", evaluation: "at_most" });
+    const b = await store.createMetric({ name: "Steps", valueKind: "count", evaluation: "at_least" });
+
+    await store.setGoalMetrics(g.id, [a.id, b.id]);
+    let snap = await store.read();
+    expect(snap.goalMetrics.filter((x) => x.goalId === g.id).map((x) => x.metricId).sort())
+      .toEqual([a.id, b.id].sort());
+    // primary adopted since the goal had none
+    expect(snap.goals.find((x) => x.id === g.id)?.metricId).toBe(a.id);
+
+    // replacing narrows the set
+    await store.setGoalMetrics(g.id, [b.id]);
+    snap = await store.read();
+    expect(snap.goalMetrics.filter((x) => x.goalId === g.id).map((x) => x.metricId)).toEqual([b.id]);
+  });
+});
+
 describe("piem logs (append-only history)", () => {
   it("keeps every save, including two the same day and area", async () => {
     store.seed(fixtureSnapshot());

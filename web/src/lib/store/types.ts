@@ -29,6 +29,8 @@ export interface Snapshot {
   /** plain pairs rather than a Map, so a Snapshot stays trivially serialisable */
   goalAreas: { goalId: string; areaId: string }[];
   metricAreas: { metricId: string; areaId: string }[];
+  /** goal ↔ measures, many-to-many; goals.metricId stays the primary measure */
+  goalMetrics: { goalId: string; metricId: string }[];
   /** the self-recorded daily reading — one 1-10 value per area per day (latest) */
   piemRatings: PiemRating[];
   /** every PIEM save kept with its timestamp — history, additive to piemRatings */
@@ -196,6 +198,8 @@ export interface Store {
   updateGoal(id: string, patch: Partial<Omit<Goal, "id">>): Promise<void>;
   deleteGoal(id: string): Promise<void>;
   setGoalAreas(goalId: string, areaIds: AreaId[]): Promise<void>;
+  /** Replace a goal's associated measures wholesale. Empty = not measured. */
+  setGoalMetrics(goalId: string, metricIds: string[]): Promise<void>;
 
   /** Replace the whole set of areas — FirstRun's "use four / own / none". */
   setAreas(areas: Area[]): Promise<void>;

@@ -70,6 +70,22 @@ export class SqliteStore implements Store {
     // v7: provenance links on insights (goal/metric a capture raised).
     addColumn("insights", "goal_id", "TEXT");
     addColumn("insights", "metric_id", "TEXT");
+
+    // v8: goal ↔ metrics is now many-to-many. Backfill the join from the old
+    // single goals.metric_id ONCE, gated by a meta flag — running it every open
+    // would resurrect a link the person later removed via setGoalMetrics.
+    const flag = this.db
+      .prepare("SELECT value FROM meta WHERE key = ?")
+      .get("goal_metrics_backfilled") as Row | undefined;
+    if (!flag) {
+      this.db.exec(
+        `INSERT OR IGNORE INTO goal_metrics (goal_id, metric_id)
+         SELECT id, metric_id FROM goals WHERE metric_id IS NOT NULL`,
+      );
+      this.db
+        .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
+        .run("goal_metrics_backfilled", "1");
+    }
   }
 
   /** Has this database ever been seeded? */
@@ -174,6 +190,11 @@ export class SqliteStore implements Store {
         `INSERT OR REPLACE INTO metric_areas (metric_id,area_id) VALUES (?,?)`,
         data.metricAreas,
         (x) => [x.metricId, x.areaId],
+      );
+      put(
+        `INSERT OR REPLACE INTO goal_metrics (goal_id,metric_id) VALUES (?,?)`,
+        data.goalMetrics ?? [],
+        (x) => [x.goalId, x.metricId],
       );
       put(
         `INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`,
@@ -319,6 +340,10 @@ export class SqliteStore implements Store {
       metricId: str(r.metric_id),
       areaId: str(r.area_id),
     }));
+    const goalMetrics = q("SELECT * FROM goal_metrics").map((r) => ({
+      goalId: str(r.goal_id),
+      metricId: str(r.metric_id),
+    }));
     const piemRatings = q(
       "SELECT * FROM piem_ratings ORDER BY observed_on",
     ).map((r) => ({
@@ -392,7 +417,7 @@ export class SqliteStore implements Store {
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, piemRatings, piemLogs, entryLogs, insights, sits,
+      areas, goalAreas, metricAreas, goalMetrics, piemRatings, piemLogs, entryLogs, insights, sits,
       routines, routineSteps, stepResponses,
     };
   }
@@ -653,6 +678,32 @@ export class SqliteStore implements Store {
         "INSERT OR IGNORE INTO goal_areas (goal_id,area_id) VALUES (?,?)",
       );
       for (const a of areaIds) stmt.run(goalId, a);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async setGoalMetrics(goalId: string, metricIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM goal_metrics WHERE goal_id = ?").run(goalId);
+      const stmt = this.db.prepare(
+        "INSERT OR IGNORE INTO goal_metrics (goal_id,metric_id) VALUES (?,?)",
+      );
+      for (const m of metricIds) stmt.run(goalId, m);
+      // Keep goals.metric_id meaningful as the PRIMARY measure: if the goal had
+      // none and now has associations, adopt the first as primary (never clear
+      // an existing primary).
+      const row = this.db
+        .prepare("SELECT metric_id FROM goals WHERE id = ?")
+        .get(goalId) as Row | undefined;
+      if (row && row.metric_id == null && metricIds.length > 0) {
+        this.db
+          .prepare("UPDATE goals SET metric_id = ? WHERE id = ?")
+          .run(metricIds[0], goalId);
+      }
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

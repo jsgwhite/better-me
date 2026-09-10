@@ -39,6 +39,10 @@ export function fixtureSnapshot(): Snapshot {
     areas: DEFAULT_AREAS.map((a) => ({ ...a })),
     goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
+    // the demo's goal↔measure links, mirroring the backfill from goals.metricId
+    goalMetrics: goals
+      .filter((g) => g.metricId)
+      .map((g) => ({ goalId: g.id, metricId: g.metricId as string })),
     piemRatings: piemRatings.map((r) => ({ ...r })),
     piemLogs: [],
     entryLogs: [],
@@ -87,6 +91,9 @@ export class FixtureStore implements Store {
   async deleteGoal(): Promise<void> {}
   async setGoalAreas(_g: string, _a: AreaId[]): Promise<void> {
     void _g; void _a;
+  }
+  async setGoalMetrics(_g: string, _m: string[]): Promise<void> {
+    void _g; void _m;
   }
   async setAreas(_areas: Area[]): Promise<void> {
     void _areas;
