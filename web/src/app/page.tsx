@@ -18,6 +18,7 @@ import { aggregateTopics } from "@/lib/topic-analysis";
 import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
 import { PiemHomePanel } from "@/components/piem-home-panel";
+import { InsightCaptureFor } from "@/components/insight-capture-for";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
 
@@ -173,6 +174,33 @@ export default async function Home() {
         </h2>
         <p className="text-xs text-neutral-400">{s.caption}</p>
         <TopicList summary={s} sessionsTotal={s.sessions.total} />
+      </section>
+
+      {/* anything worth keeping an eye on — add one on your own volition, and
+          see the recent ones. Kept notes, never scored or counted. */}
+      <section className="space-y-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          Worth an eye
+        </h2>
+        <InsightCaptureFor source="self" />
+        {snap.insights.length > 0 && (
+          <ul className="space-y-2">
+            {[...snap.insights]
+              .reverse()
+              .slice(0, 5)
+              .map((i) => (
+                <li
+                  key={i.id}
+                  className="rounded border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-200"
+                >
+                  {i.text}
+                  <span className="ml-2 text-[11px] text-neutral-400">
+                    · {i.observedOn}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        )}
       </section>
 
       {/* activity */}

@@ -15,13 +15,7 @@ import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
 import { coverage, type Entry, type Goal, type Metric, type Task } from "@/lib/measurements";
-import {
-  parseAreaParam,
-  toAreaParam,
-  toggleArea,
-  type Area,
-  type AreaId,
-} from "@/lib/piem";
+import { type Area, type AreaId } from "@/lib/piem";
 import { readAreas, areaCaption, type AreaReading } from "@/lib/piem-summary";
 import { StepTabs } from "@/components/step-tabs";
 import { ManageHabits } from "@/components/manage-habits";
@@ -33,17 +27,11 @@ import { ManageHabits } from "@/components/manage-habits";
  */
 export const dynamic = "force-dynamic";
 
-export default async function GoalsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ areas?: string }>;
-}) {
-  const sp = await searchParams;
+export default async function GoalsPage() {
   const {
     entries, goals, metrics, tasks, areas, goalAreas, metricAreas,
   } = await getStore().read();
 
-  const selected = parseAreaParam(sp.areas, areas);
   const metricAreaMap = new Map<string, AreaId[]>();
   for (const { metricId, areaId } of metricAreas) {
     metricAreaMap.set(metricId, [...(metricAreaMap.get(metricId) ?? []), areaId]);
@@ -58,7 +46,6 @@ export default async function GoalsPage({
     metricAreas: metricAreaMap,
     goalAreas: goalAreaMap,
   });
-  const shown = readings.filter((r) => selected.includes(r.area.id));
 
   // A blank store: no areas chosen, nothing tracked. Say so plainly rather than
   // rendering a "four areas" screen with no areas in it.
@@ -100,8 +87,8 @@ export default async function GoalsPage({
         Habits
       </h1>
       <p className="mb-6 max-w-prose text-sm text-neutral-400">
-        Four areas. Select one or more to look inside — nothing is blended into
-        a single score.
+        Four areas, read separately — nothing is blended into a single score.
+        Open one to look inside it, over on the Analyse tab.
       </p>
 
       <StepTabs
@@ -118,8 +105,7 @@ export default async function GoalsPage({
           <AreaCard
             key={r.area.id}
             reading={r}
-            on={selected.includes(r.area.id)}
-            href={`/goals?areas=${toAreaParam(toggleArea(selected, r.area.id))}`}
+            href={`/goals/analysis?area=${r.area.id}`}
           />
         ))}
       </div>
@@ -129,45 +115,6 @@ export default async function GoalsPage({
         area with nothing to read shows no face at all.
       </p>
 
-      {/* what was selected */}
-      {shown.length > 0 && (
-        <section className="mb-8">
-          <div className="mb-3 flex flex-wrap items-baseline gap-3">
-            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-              {shown.map((r) => r.area.name).join(" and ")}
-            </h2>
-            <span className="text-xs text-neutral-400">
-              {shown.length} of {readings.length} areas selected
-            </span>
-            <Link
-              href="/goals"
-              className="ml-auto rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-300 hover:border-neutral-500"
-            >
-              Clear selection
-            </Link>
-          </div>
-
-          <ul className="space-y-3">
-            {shown.map((r) => (
-              <li key={r.area.id}>
-                <AreaDetail
-                  reading={r}
-                  goals={goals}
-                  goalAreaMap={goalAreaMap}
-                  metricAreaMap={metricAreaMap}
-                />
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-neutral-400">
-            A mark near the right end means that measure is going the way you
-            said you wanted. It is a position, not a percentage — a yes/no habit
-            and a number of hours cannot share a scale, so they share a
-            direction instead.
-          </p>
-        </section>
-      )}
-
       {/* what's tracked, and the way to add or remove */}
       <ManageHabits
         metrics={metrics}
@@ -175,9 +122,17 @@ export default async function GoalsPage({
         metricAreaMap={metricAreaMap}
       />
 
-      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-        All goals
-      </h2>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          All goals
+        </h2>
+        <Link
+          href="/goals/new"
+          className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-200 hover:border-neutral-500"
+        >
+          + Start something new
+        </Link>
+      </div>
       <ul className="space-y-3">
         {goals.map((g) => (
           <li key={g.id}>
@@ -202,25 +157,18 @@ export default async function GoalsPage({
 
 function AreaCard({
   reading: r,
-  on,
   href,
 }: {
   reading: AreaReading;
-  on: boolean;
   href: string;
 }) {
   return (
     <Link
       href={href}
-      // aria-pressed is invalid on a link; aria-current is the allowed
-      // "this one is selected" state for an anchor.
-      aria-current={on ? "true" : undefined}
       className={`block rounded-lg border bg-neutral-950 p-4 transition-colors ${
-        on
-          ? "border-amber-600 ring-1 ring-amber-600"
-          : r.metricCount === 0
-            ? "border-dashed border-neutral-800 hover:border-neutral-700"
-            : "border-neutral-800 hover:border-neutral-700"
+        r.metricCount === 0
+          ? "border-dashed border-neutral-800 hover:border-neutral-700"
+          : "border-neutral-800 hover:border-neutral-700"
       }`}
     >
       <div className="mb-2.5 flex items-center justify-between">
@@ -260,74 +208,6 @@ function AreaCard({
   );
 }
 
-function AreaDetail({
-  reading: r,
-  goals,
-  goalAreaMap,
-  metricAreaMap,
-}: {
-  reading: AreaReading;
-  goals: Goal[];
-  goalAreaMap: Map<string, AreaId[]>;
-  metricAreaMap: Map<string, AreaId[]>;
-}) {
-  const mine = goals.filter((g) =>
-    (goalAreaMap.get(g.id) ?? []).includes(r.area.id),
-  );
-  return (
-    <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-      <div className="mb-3 flex items-center gap-2.5">
-        <AreaIcon area={r.area} size={20} />
-        <span className="text-sm font-medium text-neutral-100">
-          {r.area.name}
-        </span>
-        <Face verdict={r.verdict} colour={r.area.colour} size={19} />
-      </div>
-
-      {r.measures.length === 0 ? (
-        <p className="text-sm text-neutral-400">
-          Nothing is measuring this area yet.
-          {mine.length > 0 &&
-            ` ${mine.length} goal${mine.length === 1 ? " sits" : "s sit"} here without one.`}
-        </p>
-      ) : (
-        <ul className="space-y-2 border-l-2 border-neutral-800 pl-3.5">
-          {r.measures.map((m) => (
-            <li key={m.metricId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="w-24 shrink-0 truncate text-xs text-neutral-300">
-                {m.name}
-              </span>
-              <Gauge position={m.position} label={`${m.name}: ${m.detail}`} width={110} />
-              <span className="text-xs tabular-nums text-neutral-400">
-                {m.detail}
-              </span>
-              {/* a measure with no target is read by direction only, and says so */}
-              {m.basis === "direction" && (
-                <span className="rounded border border-neutral-700 px-1.5 text-[10px] text-neutral-400">
-                  no target
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {mine.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t border-neutral-900 pt-3">
-          {mine.map((g) => (
-            <li key={g.id} className="text-xs text-neutral-400">
-              {g.statement}
-              {!g.metricId && (
-                <span className="ml-2 italic">not measured — deliberately</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 function GoalCard({
   goal,
   areas,
@@ -357,7 +237,14 @@ function GoalCard({
           ))}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-medium">{goal.statement}</h3>
+          <h3 className="text-[15px] font-medium">
+            <Link
+              href={`/goals/${goal.id}`}
+              className="hover:text-amber-400 hover:underline"
+            >
+              {goal.statement}
+            </Link>
+          </h3>
           {metric ? (
             <p className="mt-1 text-[11px] text-neutral-400">
               {metric.name} · logged {coverage(entries, metric.id, 30, today())} of

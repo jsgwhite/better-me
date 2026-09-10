@@ -25,6 +25,7 @@ import {
   rememberVoice,
 } from "@/lib/meditation-voices";
 import { SpeakButton } from "@/components/speak-button";
+import { InsightCaptureFor } from "@/components/insight-capture-for";
 
 type RunPhase = "setup" | "running" | "paused" | "done";
 
@@ -606,6 +607,12 @@ export function MeditationPlayer({
               Stop
             </button>
           </div>
+
+          {phase === "paused" && (
+            <div className="w-full max-w-sm text-left">
+              <InsightCaptureFor source="meditation" />
+            </div>
+          )}
         </div>
       )}
 

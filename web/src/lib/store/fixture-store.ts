@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight } from "./types";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
 import { newId } from "../ids";
@@ -33,6 +33,7 @@ export function fixtureSnapshot(): Snapshot {
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
     piemRatings: piemRatings.map((r) => ({ ...r })),
     entryLogs: [],
+    insights: [],
   };
 }
 
@@ -92,6 +93,11 @@ export class FixtureStore implements Store {
 
   async addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog> {
     return { ...e, id: newId("el") };
+  }
+
+  async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
+    // Read-only: hand back a shaped row so callers type-check, persist nothing.
+    return { ...e, id: newId("in") };
   }
 
   async putPiem(_r: unknown): Promise<void> {

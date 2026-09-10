@@ -201,7 +201,21 @@ CREATE TABLE IF NOT EXISTS step_responses (
   PRIMARY KEY (step_id, observed_on)
 );
 CREATE INDEX IF NOT EXISTS step_responses_by_day ON step_responses(observed_on);
+
+-- "Anything worth keeping an eye on" — a short note captured at the end of a
+-- practice, during a session, or on the person's own volition. Plain kept
+-- text, never scored or counted; source records where it came from so the
+-- record can show it honestly. session_id is set only for a session note.
+CREATE TABLE IF NOT EXISTS insights (
+  id          TEXT PRIMARY KEY,
+  text        TEXT NOT NULL,
+  source      TEXT NOT NULL CHECK (source IN ('meditation','session','routine','self')),
+  session_id  TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+  created_at  TEXT NOT NULL,
+  observed_on TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS insights_by_day ON insights(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "5";
+export const SCHEMA_VERSION = "6";

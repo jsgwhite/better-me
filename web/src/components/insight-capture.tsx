@@ -18,7 +18,14 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { captureText } from "@/lib/capture";
 
-export type CaptureContext = "meditation" | "session" | "routine";
+export type CaptureContext = "meditation" | "session" | "routine" | "self";
+
+/** The heading each context asks under. */
+function promptFor(context: CaptureContext): string {
+  return context === "self"
+    ? "Anything worth keeping an eye on?"
+    : `Anything worth keeping from this ${context}?`;
+}
 
 /** Everything the island remembers: the draft, the outcome, any refusal. */
 export type CaptureState = {
@@ -57,19 +64,42 @@ const INITIAL: CaptureState = { text: "", saved: false, problem: null };
 
 export function InsightCapture({
   context,
+  onSave,
   onDone,
 }: {
   context: CaptureContext;
+  /** persists the kept text; when omitted the island keeps it in memory only
+   *  (the unit tests drive the pure transition directly, without this) */
+  onSave?: (text: string) => Promise<{ saved: boolean; reason?: string }>;
   /** called once the moment is over — saved or skipped */
   onDone?: () => void;
 }) {
   const [state, setState] = useState<CaptureState>(INITIAL);
+  const [saving, setSaving] = useState(false);
   const id = useId();
 
-  const save = () => {
-    const next = nextCaptureState(state, "save");
-    setState(next);
-    if (next.saved) onDone?.();
+  const save = async () => {
+    const verdict = captureText(state.text);
+    if (!verdict.ok) {
+      setState({ ...state, saved: false, problem: verdict.reason });
+      return;
+    }
+    if (onSave) {
+      setSaving(true);
+      const res = await onSave(verdict.text);
+      setSaving(false);
+      if (!res.saved) {
+        // keep what was typed; say why it did not stick
+        setState({
+          text: verdict.text,
+          saved: false,
+          problem: res.reason ?? "the write did not complete",
+        });
+        return;
+      }
+    }
+    setState({ text: verdict.text, saved: true, problem: null });
+    onDone?.();
   };
 
   const skip = () => {
@@ -88,7 +118,7 @@ export function InsightCapture({
   return (
     <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
       <h2 className="mb-2 text-sm font-medium text-neutral-200">
-        Anything worth keeping from this {context}?
+        {promptFor(context)}
       </h2>
       <textarea
         id={id}
@@ -109,9 +139,10 @@ export function InsightCapture({
       <div className="flex items-center gap-2">
         <button
           onClick={save}
-          className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+          disabled={saving}
+          className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-40"
         >
-          Save
+          {saving ? "Saving…" : "Save"}
         </button>
         <button
           onClick={skip}
@@ -128,9 +159,10 @@ export function InsightCapture({
 export function SavedNote({ context }: { context: CaptureContext }) {
   return (
     <p role="status" className="text-sm text-neutral-300">
-      Saved — it will sit in the day’s record for this {context}.{" "}
+      Saved — it will sit in the day’s record
+      {context === "self" ? "" : ` for this ${context}`}.{" "}
       <Link
-        href="/goals/add"
+        href="/goals/new"
         className="text-neutral-200 underline hover:text-amber-200"
       >
         Add it as something to track

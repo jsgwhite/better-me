@@ -100,6 +100,33 @@ export async function createGoal(
   );
 }
 
+/**
+ * Create a goal from the /goals/new form, optionally with its own measure in
+ * one go. A measure (metric) is created first so the goal can carry its id;
+ * both are linked to the chosen areas. "Not measured" is a real choice — pass
+ * measure: null and the goal is tracked with steps and notes alone.
+ */
+export async function createGoalWithMeasure(
+  goal: Omit<Goal, "id" | "metricId">,
+  measure: Omit<Metric, "id"> | null,
+  areaIds: AreaId[] = [],
+): Promise<WriteResult> {
+  return guard(
+    async () => {
+      let metricId: string | null = null;
+      if (measure) {
+        const m = await getStore().createMetric(measure);
+        metricId = m.id;
+        if (areaIds.length) await getStore().setMetricAreas(m.id, areaIds);
+      }
+      const g = await getStore().createGoal({ ...goal, metricId });
+      if (areaIds.length) await getStore().setGoalAreas(g.id, areaIds);
+      return g;
+    },
+    (g) => ({ saved: true, id: g.id }),
+  );
+}
+
 export async function updateGoal(
   id: string,
   patch: Partial<Omit<Goal, "id">>,

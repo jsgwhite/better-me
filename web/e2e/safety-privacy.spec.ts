@@ -43,6 +43,8 @@ const ROUTES = [
   "/goals",
   "/goals/log",
   "/goals/analysis",
+  "/goals/new",
+  "/goals/g_sleep",
   "/first-run",
   "/do",
   "/meditate/analysis",

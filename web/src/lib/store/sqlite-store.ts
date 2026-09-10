@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog } from "./types";
+import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog, Insight } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -274,10 +274,20 @@ export class SqliteStore implements Store {
       value: numOrUndef(r.value),
       loggedAt: str(r.logged_at),
     }));
+    const insights = q(
+      "SELECT * FROM insights ORDER BY created_at",
+    ).map((r) => ({
+      id: str(r.id),
+      text: str(r.text),
+      source: str(r.source) as Insight["source"],
+      sessionId: r.session_id === null ? null : str(r.session_id),
+      createdAt: str(r.created_at),
+      observedOn: str(r.observed_on),
+    }));
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, piemRatings, entryLogs,
+      areas, goalAreas, metricAreas, piemRatings, entryLogs, insights,
     };
   }
 
@@ -308,6 +318,17 @@ export class SqliteStore implements Store {
          VALUES (?,?,?,?,?)`,
       )
       .run(id, e.metricId, e.observedOn, e.value ?? null, e.loggedAt);
+    return { id, ...e };
+  }
+
+  async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
+    const id = newId("in");
+    this.db
+      .prepare(
+        `INSERT INTO insights (id,text,source,session_id,created_at,observed_on)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(id, e.text, e.source, e.sessionId ?? null, e.createdAt, e.observedOn);
     return { id, ...e };
   }
 

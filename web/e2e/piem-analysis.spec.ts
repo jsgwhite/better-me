@@ -14,9 +14,11 @@ const physical = 'section[aria-labelledby="area-physical"]';
 test("PA1 the route renders with its heading", async ({ page }) => {
   const res = await page.goto(ROUTE);
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "What moves with your read of the day",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your areas");
+  // the correlation stack is still here, now as a section within the page
+  await expect(
+    page.getByRole("heading", { name: "What moves with your read of the day" }),
+  ).toBeVisible();
 });
 
 test("PA2 each area states its n, and nothing is rendered as a percentage", async ({
