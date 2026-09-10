@@ -48,6 +48,11 @@ export function SpeakButton({
   // Keep the live utterance referenced: some engines drop an utterance that is
   // only reachable through their own queue, and it goes silent.
   const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
+  // True only while THIS button is the one speaking. cancel() is a global engine
+  // operation, so cancelling on unmount unconditionally would silence anyone
+  // else's speech — most damagingly the meditation cues, which start at the very
+  // moment this button unmounts (the setup screen gives way to the running sit).
+  const startedRef = useRef(false);
 
   // Resolved on the client only — reading `window` during render would make the
   // server and first client paint disagree (a hydration error).
@@ -62,15 +67,20 @@ export function SpeakButton({
 
   const stop = useCallback(() => {
     window.speechSynthesis?.cancel();
+    startedRef.current = false;
     clearPoll();
     setSpeaking(false);
   }, [clearPoll]);
 
-  // Never leave a voice running after this control disappears.
+  // Never leave THIS button's voice running after it disappears — but only cancel
+  // when it was actually the one speaking, or we cut off whatever started next
+  // (e.g. the sit's opening cue as Begin unmounts us).
   useEffect(() => {
     return () => {
       clearPoll();
-      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+      if (startedRef.current && typeof window !== "undefined") {
+        window.speechSynthesis?.cancel();
+      }
     };
   }, [clearPoll]);
 
@@ -97,15 +107,18 @@ export function SpeakButton({
     if (volume !== undefined) u.volume = volume;
 
     u.onend = () => {
+      startedRef.current = false;
       clearPoll();
       setSpeaking(false);
     };
     u.onerror = () => {
+      startedRef.current = false;
       clearPoll();
       setSpeaking(false);
     };
 
     setSpeaking(true);
+    startedRef.current = true;
     utterRef.current = u;
     synth.speak(u);
 
