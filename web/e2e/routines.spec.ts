@@ -41,3 +41,27 @@ test("R2 the builder has no critical or serious a11y violations", async ({ page 
   }
   expect(bad).toHaveLength(0);
 });
+
+test("R3 the runner walks a routine to a recap that scores nothing", async ({ page }) => {
+  await page.goto("/goals/routines");
+  await page.getByRole("link", { name: "Run" }).first().click();
+  await expect(page).toHaveURL(/\/goals\/routines\/[\w-]+\/run(\?.*)?$/);
+
+  // a step header for the routine's steps
+  await expect(page.getByRole("navigation", { name: "Routine steps" })).toBeVisible();
+
+  // every step is skippable — skip through to the recap
+  for (let i = 0; i < 8; i++) {
+    if (await page.getByText("That is the routine.").count()) break;
+    await page.getByRole("button", { name: "Skip" }).first().click();
+  }
+  await expect(page.getByText("That is the routine.")).toBeVisible();
+
+  // the recap scores nothing: no gamification word, no "n / m" fraction
+  const recap = (await page.locator("main, body").first().innerText()).toLowerCase();
+  for (const w of ["well done", "keep it up", "streak", "score"]) {
+    expect(recap).not.toContain(w);
+  }
+  expect(recap).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
+  await expect(page.getByRole("link", { name: "Back to routines" })).toBeVisible();
+});
