@@ -82,8 +82,12 @@ export function MeditationPlayer({
   const [minutes, setMinutes] = useState(initialMinutes);
   const [bed, setBed] = useState<SoundBed>("brown");
   const [rate, setRate] = useState(DEFAULT_RATE);
-  const [voiceVol, setVoiceVol] = useState(1);
-  const [bedVol, setBedVol] = useState(0.25);
+  // One master volume for the whole sit, plus a toggle each for the voice and
+  // the background sound so either can be silenced without leaving.
+  const [masterVol, setMasterVol] = useState(0.7);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
+  const bedLevel = soundOn ? masterVol * 0.4 : 0;
   const [hideTime, setHideTime] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceURI, setVoiceURI] = useState("");
@@ -134,20 +138,26 @@ export function MeditationPlayer({
 
   const voiceGroups = groupVoices(voices, recentVoices, uiLang());
 
+  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
   const speak = useCallback(
     (text: string) => {
-      if (!hasSpeech) return;
+      if (!hasSpeech || !voiceOn) return;
       const synth = window.speechSynthesis;
       const u = new SpeechSynthesisUtterance(text);
       const v = voices.find((x) => x.voiceURI === voiceURI);
       if (v) u.voice = v;
       u.rate = rate;
-      u.volume = voiceVol;
-      synth.cancel();
-      synth.resume(); // Chrome sometimes parks the queue after cancel()
+      u.volume = masterVol;
+      // Only cancel a live utterance. cancel() then speak() on a COLD engine is
+      // a known Chrome bug that drops that first cue — which was making the
+      // chosen voice go silent for the whole sit. Hold the utterance in a ref
+      // so the engine can't drop it from its own queue either.
+      if (synth.speaking || synth.pending) synth.cancel();
+      synth.resume();
+      utterRef.current = u;
       synth.speak(u);
     },
-    [hasSpeech, voices, voiceURI, rate, voiceVol],
+    [hasSpeech, voiceOn, voices, voiceURI, rate, masterVol],
   );
 
   // The clock reads the current speak() through a ref, so moving the pace or
@@ -157,6 +167,11 @@ export function MeditationPlayer({
   useEffect(() => {
     speakRef.current = speak;
   }, [speak]);
+
+  // Master volume or the sound toggle changing mid-sit glides the bed now.
+  useEffect(() => {
+    audioRef.current?.setBedVolume(bedLevel);
+  }, [bedLevel]);
 
   const releaseWake = useCallback(() => {
     void wakeRef.current?.release().catch(() => {});
@@ -288,7 +303,7 @@ export function MeditationPlayer({
     setCurCue("");
     setRecentVoices((r) => rememberVoice(voiceURI, r));
     const audio = new MeditationAudio();
-    audio.setBedVolume(bedVol);
+    audio.setBedVolume(bedLevel);
     audioRef.current = audio;
     await audio.start(bed); // user gesture unlocks audio
     audio.bell(220);
@@ -299,7 +314,7 @@ export function MeditationPlayer({
   async function resumeSit() {
     await audioRef.current?.resume();
     await audioRef.current?.start(bed);
-    audioRef.current?.setBedVolume(bedVol);
+    audioRef.current?.setBedVolume(bedLevel);
     await acquireWake();
     setPhase("running");
   }
@@ -414,7 +429,7 @@ export function MeditationPlayer({
                     label="Hear a sample"
                     voiceURI={voiceURI}
                     rate={rate}
-                    volume={voiceVol}
+                    volume={masterVol}
                     onStart={() => pickVoice(voiceURI)}
                     className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
                   />
@@ -495,40 +510,48 @@ export function MeditationPlayer({
 
           <fieldset className="space-y-2">
             <legend className="text-[11px] uppercase tracking-widest text-neutral-400">
-              Volume
+              Sound
             </legend>
             <label className="flex items-center gap-3 text-sm text-neutral-400">
-              <span className="w-24">Voice</span>
+              <span className="w-16">Volume</span>
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.05}
-                value={voiceVol}
-                onChange={(e) => setVoiceVol(Number(e.target.value))}
-                aria-label="Voice volume"
+                value={masterVol}
+                onChange={(e) => setMasterVol(Number(e.target.value))}
+                aria-label="Volume"
                 className="w-40 accent-amber-600"
               />
-              <span className="tabular-nums">{voiceVol.toFixed(2)}</span>
+              <span className="tabular-nums">{masterVol.toFixed(2)}</span>
             </label>
-            <label className="flex items-center gap-3 text-sm text-neutral-400">
-              <span className="w-24">Background</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={bedVol}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  setBedVol(v);
-                  audioRef.current?.setBedVolume(v);
-                }}
-                aria-label="Background volume"
-                className="w-40 accent-amber-600"
-              />
-              <span className="tabular-nums">{bedVol.toFixed(2)}</span>
-            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setVoiceOn((v) => !v)}
+                aria-pressed={voiceOn}
+                className={`rounded border px-3 py-1 text-sm ${
+                  voiceOn
+                    ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                    : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                }`}
+              >
+                Voice {voiceOn ? "on" : "off"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSoundOn((v) => !v)}
+                aria-pressed={soundOn}
+                className={`rounded border px-3 py-1 text-sm ${
+                  soundOn
+                    ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                    : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                }`}
+              >
+                Sound {soundOn ? "on" : "off"}
+              </button>
+            </div>
           </fieldset>
 
           <label className="flex items-center gap-2 text-sm text-neutral-300">
@@ -606,6 +629,47 @@ export function MeditationPlayer({
               className="rounded border border-neutral-700 px-4 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
             >
               Stop
+            </button>
+          </div>
+
+          {/* Adjust the sound without leaving the sit. */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <label className="flex items-center gap-2 text-xs text-neutral-400">
+              <span aria-hidden="true">🔊</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={masterVol}
+                onChange={(e) => setMasterVol(Number(e.target.value))}
+                aria-label="Volume"
+                className="w-28 accent-amber-600"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setVoiceOn((v) => !v)}
+              aria-pressed={voiceOn}
+              className={`rounded border px-2.5 py-1 text-xs ${
+                voiceOn
+                  ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+              }`}
+            >
+              Voice {voiceOn ? "on" : "off"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundOn((v) => !v)}
+              aria-pressed={soundOn}
+              className={`rounded border px-2.5 py-1 text-xs ${
+                soundOn
+                  ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+              }`}
+            >
+              Sound {soundOn ? "on" : "off"}
             </button>
           </div>
 
