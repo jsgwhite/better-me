@@ -13,10 +13,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createGoalWithMeasure } from "@/app/goals/actions";
+import { createGoalWithMeasure, updateGoal } from "@/app/goals/actions";
 import { AreaIcon } from "@/components/piem";
 import type { Area, AreaId } from "@/lib/piem";
-import type { Evaluation, Metric, ValueKind } from "@/lib/measurements";
+import type { Evaluation, Goal, Metric, ValueKind } from "@/lib/measurements";
 
 const KINDS: { id: ValueKind; label: string }[] = [
   { id: "bool", label: "Yes / no" },
@@ -39,15 +39,36 @@ function aimsFor(kind: ValueKind): { id: Evaluation; label: string }[] {
 
 type Track = "steps" | "measure";
 
-export function NewGoalForm({ areas }: { areas: Area[] }) {
+export function NewGoalForm({
+  areas,
+  goal,
+  allMetrics = [],
+  initialAreaIds = [],
+  initialMetricIds = [],
+}: {
+  areas: Area[];
+  /** present in edit mode — prefills and switches to "Save changes" */
+  goal?: Goal;
+  /** existing measures offered for association */
+  allMetrics?: Metric[];
+  initialAreaIds?: AreaId[];
+  initialMetricIds?: string[];
+}) {
   const router = useRouter();
+  const editing = !!goal;
   const [pending, start] = useTransition();
   const [result, setResult] = useState<string | null>(null);
 
-  const [statement, setStatement] = useState("");
-  const [note, setNote] = useState("");
-  const [chosen, setChosen] = useState<AreaId[]>([]);
+  const [statement, setStatement] = useState(goal?.statement ?? "");
+  const [note, setNote] = useState(goal?.note ?? "");
+  const [chosen, setChosen] = useState<AreaId[]>(initialAreaIds);
   const [track, setTrack] = useState<Track>("steps");
+  // existing measures associated with this goal (checkbox multi-select)
+  const [associated, setAssociated] = useState<string[]>(initialMetricIds);
+
+  function toggleMetric(id: string) {
+    setAssociated((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  }
 
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ValueKind>("quantity");
@@ -87,10 +108,22 @@ export function NewGoalForm({ areas }: { areas: Area[] }) {
       };
     }
     start(async () => {
+      if (editing && goal) {
+        const res = await updateGoal(
+          goal.id,
+          { statement: s, note: note.trim() || undefined },
+          chosen,
+          associated,
+        );
+        if (res.saved) router.push(`/goals/${goal.id}`);
+        else setResult(res.reason ?? "the write did not complete");
+        return;
+      }
       const res = await createGoalWithMeasure(
         { statement: s, note: note.trim() || undefined },
         measure,
         chosen,
+        associated,
       );
       if (res.saved && res.id) {
         router.push(`/goals/${res.id}`);
@@ -144,6 +177,7 @@ export function NewGoalForm({ areas }: { areas: Area[] }) {
         </div>
       </fieldset>
 
+      {!editing && (
       <fieldset>
         <legend className={label}>How will you know?</legend>
         <div className="mb-3 flex flex-wrap gap-2">
@@ -250,6 +284,39 @@ export function NewGoalForm({ areas }: { areas: Area[] }) {
           </div>
         )}
       </fieldset>
+      )}
+
+      {allMetrics.length > 0 && (
+        <fieldset>
+          <legend className={label}>
+            {editing ? "Measures for this goal" : "Also record with existing measures (optional)"}
+          </legend>
+          <p className="mb-2 text-xs text-neutral-400">
+            A goal can be measured by more than one thing — pick any that apply.
+            None is fine; it stays tracked with steps and notes.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {allMetrics.map((m) => {
+              const on = associated.includes(m.id);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => toggleMetric(m.id)}
+                  aria-pressed={on}
+                  className={`rounded border px-2.5 py-1 text-sm ${
+                    on
+                      ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                      : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+                  }`}
+                >
+                  {m.name}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       <div>
         <label htmlFor="goal-note" className={label}>
@@ -271,7 +338,7 @@ export function NewGoalForm({ areas }: { areas: Area[] }) {
           disabled={pending || statement.trim().length === 0}
           className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {pending ? "Saving…" : "Create goal"}
+          {pending ? "Saving…" : editing ? "Save changes" : "Create goal"}
         </button>
         {result && (
           <p className="text-xs text-amber-400" role="status">

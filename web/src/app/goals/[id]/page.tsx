@@ -11,6 +11,7 @@ import { notFound } from "next/navigation";
 import { AreaIcon } from "@/components/piem";
 import { Sparkline } from "@/components/sparkline";
 import { CloseGoalButton } from "@/components/close-goal-button";
+import { GoalMeasures } from "@/components/goal-measures";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
 import { coverage } from "@/lib/measurements";
@@ -24,19 +25,24 @@ export default async function GoalDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { goals, metrics, entries, tasks, areas, goalAreas } =
+  const { goals, metrics, entries, tasks, areas, goalAreas, goalMetrics } =
     await getStore().read();
 
   const goal = goals.find((g) => g.id === id);
   if (!goal) notFound();
 
-  const metric = metrics.find((m) => m.id === goal.metricId);
   const myAreaIds = goalAreas
     .filter((x) => x.goalId === goal.id)
     .map((x) => x.areaId as AreaId);
   const myAreas = areas.filter((a) => myAreaIds.includes(a.id));
   const steps = tasks.filter((t) => t.goalId === goal.id);
   const done = steps.filter((t) => t.doneOn).length;
+
+  // Every measure associated with the goal (many-to-many), not just the primary.
+  const associatedIds = (goalMetrics ?? [])
+    .filter((x) => x.goalId === goal.id)
+    .map((x) => x.metricId);
+  const measures = metrics.filter((m) => associatedIds.includes(m.id));
 
   return (
     <div className="mx-auto max-w-2xl p-8">
@@ -61,20 +67,22 @@ export default async function GoalDetailPage({
         </p>
       )}
 
-      <section className="mb-8 mt-6 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
-        {metric ? (
-          <>
-            <div className="mb-2 flex flex-wrap items-baseline gap-3">
-              <h2 className="text-base font-medium text-neutral-100">
-                {metric.name}
-              </h2>
-              <span className="text-xs text-neutral-400">
-                logged {coverage(entries, metric.id, 30, today())} of the last 30
-                days
-              </span>
+      <section className="mb-8 mt-6 space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+        {measures.length > 0 ? (
+          measures.map((metric) => (
+            <div key={metric.id}>
+              <div className="mb-2 flex flex-wrap items-baseline gap-3">
+                <h2 className="text-base font-medium text-neutral-100">
+                  {metric.name}
+                </h2>
+                <span className="text-xs text-neutral-400">
+                  logged {coverage(entries, metric.id, 30, today())} of the last
+                  30 days
+                </span>
+              </div>
+              <Sparkline metric={metric} entries={entries} />
             </div>
-            <Sparkline metric={metric} entries={entries} />
-          </>
+          ))
         ) : (
           <p className="text-sm italic text-neutral-400">
             Not measured — tracked with steps and notes. That is a deliberate
@@ -82,6 +90,13 @@ export default async function GoalDetailPage({
           </p>
         )}
       </section>
+
+      <GoalMeasures
+        goalId={goal.id}
+        areas={areas}
+        allMetrics={metrics}
+        associatedIds={associatedIds}
+      />
 
       {steps.length > 0 && (
         <section className="mb-8">
@@ -107,7 +122,7 @@ export default async function GoalDetailPage({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        {metric && (
+        {measures.length > 0 && (
           <Link
             href="/goals/log"
             className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
@@ -115,6 +130,12 @@ export default async function GoalDetailPage({
             Log today
           </Link>
         )}
+        <Link
+          href={`/goals/${goal.id}/edit`}
+          className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-200 hover:border-neutral-500"
+        >
+          Edit goal
+        </Link>
         <CloseGoalButton id={goal.id} />
       </div>
     </div>

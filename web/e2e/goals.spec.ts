@@ -77,6 +77,25 @@ test("G1c a Routines tab and a routines strip, honest and gamification-free", as
   }
 });
 
+// ── G1d ─────────────────────────────────────────────────────────────────────
+test("G1d a goal can be edited in the create form and it persists", async ({ page }) => {
+  await page.goto("/goals");
+  // open a seeded goal's detail, then its edit form
+  await page.getByText("Move most days").first().click();
+  await expect(page).toHaveURL(/\/goals\/[\w-]+$/);
+  await page.getByRole("link", { name: "Edit goal" }).click();
+  await expect(page).toHaveURL(/\/goals\/[\w-]+\/edit$/);
+
+  const statement = page.getByRole("textbox").first();
+  await statement.fill("Move most days (edited)");
+  await page.getByRole("button", { name: "Save changes" }).click();
+
+  await expect(page).toHaveURL(/\/goals\/[\w-]+$/);
+  await expect(
+    page.getByRole("heading", { name: "Move most days (edited)" }),
+  ).toBeVisible();
+});
+
 // ── G2 ──────────────────────────────────────────────────────────────────────
 test("G2 nav wiring and active state", async ({ page }) => {
   await page.goto("/");

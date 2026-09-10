@@ -110,6 +110,7 @@ export async function createGoalWithMeasure(
   goal: Omit<Goal, "id" | "metricId">,
   measure: Omit<Metric, "id"> | null,
   areaIds: AreaId[] = [],
+  associateMetricIds: string[] = [],
 ): Promise<WriteResult> {
   return guard(
     async () => {
@@ -121,6 +122,9 @@ export async function createGoalWithMeasure(
       }
       const g = await getStore().createGoal({ ...goal, metricId });
       if (areaIds.length) await getStore().setGoalAreas(g.id, areaIds);
+      // Associate every chosen measure (the new one plus any existing picks).
+      const all = [...new Set([metricId, ...associateMetricIds].filter(Boolean))] as string[];
+      if (all.length) await getStore().setGoalMetrics(g.id, all);
       return g;
     },
     (g) => ({ saved: true, id: g.id }),
@@ -131,15 +135,25 @@ export async function updateGoal(
   id: string,
   patch: Partial<Omit<Goal, "id">>,
   areaIds?: AreaId[],
+  metricIds?: string[],
 ): Promise<WriteResult> {
   return guard(async () => {
     await getStore().updateGoal(id, patch);
     if (areaIds) await getStore().setGoalAreas(id, areaIds);
+    if (metricIds) await getStore().setGoalMetrics(id, metricIds);
   });
 }
 
 export async function deleteGoal(id: string): Promise<WriteResult> {
   return guard(() => getStore().deleteGoal(id));
+}
+
+/** Replace a goal's associated measures — used from the goal detail screen. */
+export async function setGoalMeasures(
+  goalId: string,
+  metricIds: string[],
+): Promise<WriteResult> {
+  return guard(() => getStore().setGoalMetrics(goalId, metricIds));
 }
 
 // ---- areas ("use four / name my own / none") ------------------------------
