@@ -44,9 +44,9 @@ test("a metric already logged today can be logged again", async ({
   // Scope to Gym's own row. Other metrics may also have today's entry (and so
   // their own "log again"), which made a page-wide locator ambiguous — the
   // claim here is about one metric, so the assertion should be too.
-  const gymRow = page.locator("li,tr,div").filter({
+  const gymRow = page.locator("li").filter({
     has: page.getByRole("spinbutton", { name: "Gym value" }),
-  }).last();
+  });
   await page.getByRole("spinbutton", { name: "Gym value" }).fill("30");
   await expect(gymRow.getByRole("button", { name: /log again/i })).toBeVisible();
 
