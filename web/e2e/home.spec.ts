@@ -43,11 +43,25 @@ test("HP4 recurring topics name sessions as ordinals, never as a fraction", asyn
   await expect(section.getByText(/\b\d+\s*\/\s*\d+\b/)).toHaveCount(0);
 });
 
-test("HP5 the full-flow call to action links to /flow", async ({ page }) => {
+test("HP5 the routines card links into /goals/routines", async ({ page }) => {
+  // Home now leads with routines, not the fixed full flow (that CTA lives on
+  // /do, covered by HP6). The demo world seeds two routines, so the card offers
+  // a Run link for the next one and an Edit/add link — both under /goals/routines.
   await page.goto("/");
+  const card = page.locator("section", {
+    has: page.getByRole("heading", { name: "Routines" }),
+  });
   await expect(
-    page.getByRole("link", { name: "Start the full flow" }),
-  ).toHaveAttribute("href", "/flow");
+    card.getByRole("link", { name: /^Run / }),
+  ).toHaveAttribute("href", /\/goals\/routines\/[\w-]+\/run$/);
+  await expect(
+    card.getByRole("link", { name: "Edit / add" }),
+  ).toHaveAttribute("href", "/goals/routines");
+
+  // "Worth an eye" is folded away by default (a collapsed <details>)
+  await expect(
+    page.locator("details:not([open])").filter({ hasText: "Worth an eye" }),
+  ).toHaveCount(1);
 });
 
 test("HP6 /do is still reachable and the flow is one click from there", async ({

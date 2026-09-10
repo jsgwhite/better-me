@@ -18,7 +18,8 @@ import { aggregateTopics } from "@/lib/topic-analysis";
 import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
 import { PiemHomePanel } from "@/components/piem-home-panel";
-import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { AddNote } from "@/components/add-note";
+import { nextToRun } from "@/lib/routine-coverage";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
 
@@ -38,6 +39,9 @@ export default async function Home() {
   const store = getStore();
   const snap = await store.read();
   const { entries, goals, sessions, areas, piemRatings, metrics, goalAreas, metricAreas } = snap;
+  const routines = snap.routines ?? [];
+  const routineSteps = snap.routineSteps ?? [];
+  const stepResponses = snap.stepResponses ?? [];
 
   // A blank, writable store means a fresh tester: send them to the guided
   // first-run rather than a Home full of "nothing yet". A read-only fixture
@@ -72,6 +76,12 @@ export default async function Home() {
     areas, metrics, entries,
     metricAreas: metricAreaMap,
     goalAreas: goalAreaMap,
+  });
+
+  // the routine to run next: the first not covered by today's rows — a fact,
+  // never a deadline. Null when there are none, or all are covered.
+  const nextRoutine = nextToRun(routines, routineSteps, {
+    entries, piemRatings, stepResponses, today: today(),
   });
 
   return (
@@ -125,28 +135,61 @@ export default async function Home() {
         />
       </div>
 
-      {/* the full flow */}
+      {/* routines: the one to run next, and the way to build/edit them */}
       <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-5">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-            The full flow
+            Routines
           </h2>
-          <span className="text-xs text-neutral-400">~20 min</span>
+          <Link
+            href="/goals/routines"
+            className="text-xs text-neutral-400 underline hover:text-neutral-200"
+          >
+            {routines.length === 0 ? "Build one" : "Edit / add"}
+          </Link>
         </div>
-        <ol className="mb-4 space-y-1 text-sm text-neutral-200">
-          <li>1&nbsp;&nbsp;Log today, and pick something to carry</li>
-          <li>2&nbsp;&nbsp;Sit for ten minutes</li>
-          <li>3&nbsp;&nbsp;Say what came up, for about five</li>
-        </ol>
-        <Link
-          href="/flow"
-          className="inline-block rounded bg-amber-700 px-5 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
-        >
-          Start the full flow
-        </Link>
-        <p className="mt-3 text-xs text-neutral-400">
-          You can skip a step or stop at any point. Nothing is saved.
-        </p>
+        {routines.length === 0 ? (
+          <p className="text-sm text-neutral-400">
+            You haven&apos;t built any routines yet. A routine is a short set of
+            steps you can run together — an aspiration for the day, never a
+            rule.{" "}
+            <Link
+              href="/goals/routines"
+              className="text-neutral-200 underline hover:text-neutral-100"
+            >
+              Build a routine
+            </Link>
+            .
+          </p>
+        ) : nextRoutine ? (
+          <>
+            <p className="mb-3 text-sm text-neutral-200">
+              Next up:{" "}
+              <span className="font-medium">{nextRoutine.name}</span>
+              <span className="ml-2 text-xs text-neutral-400">
+                not done today
+              </span>
+            </p>
+            <Link
+              href={`/goals/routines/${nextRoutine.id}/run`}
+              className="inline-block rounded bg-amber-700 px-5 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+            >
+              Run {nextRoutine.name}
+            </Link>
+          </>
+        ) : (
+          <p className="text-sm text-neutral-400">
+            Every routine you&apos;ve built is already covered by today&apos;s
+            entries. Run one again any time from{" "}
+            <Link
+              href="/goals/routines"
+              className="text-neutral-200 underline hover:text-neutral-100"
+            >
+              your routines
+            </Link>
+            .
+          </p>
+        )}
       </section>
 
       <p className="text-sm text-neutral-400">
@@ -176,13 +219,10 @@ export default async function Home() {
         <TopicList summary={s} sessionsTotal={s.sessions.total} />
       </section>
 
-      {/* anything worth keeping an eye on — add one on your own volition, and
-          see the recent ones. Kept notes, never scored or counted. */}
+      {/* anything worth keeping an eye on — a common capture, folded away until
+          you want it. Kept notes, never scored or counted. */}
       <section className="space-y-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          Worth an eye
-        </h2>
-        <InsightCaptureFor source="self" />
+        <AddNote source="self" collapsible summary="Worth an eye" />
         {snap.insights.length > 0 && (
           <ul className="space-y-2">
             {[...snap.insights]
