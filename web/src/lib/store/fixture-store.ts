@@ -13,14 +13,21 @@ import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
+import type { Routine, RoutineStep, StepResponse } from "../routines";
 import { newId } from "../ids";
 import { metrics, entries, goals, tasks, piemRatings } from "../fixtures";
 import { sessions, artefacts } from "../cbt-fixtures";
 import { transcripts } from "../transcript-fixtures";
 import { DEFAULT_AREAS } from "../piem";
 import { DEFAULT_GOAL_AREAS, DEFAULT_METRIC_AREAS } from "../piem-seed";
+import { materialiseDefaults } from "../routine-defaults";
 
 export function fixtureSnapshot(): Snapshot {
+  // The demo world's two routines: materialised here so the demo seed (which
+  // reads fixtureSnapshot) gets them, while an empty SQLite store — never
+  // seeded — stays blank. Defaults are a demo/prefill source, never an implicit
+  // seed of a real store.
+  const { routines, routineSteps } = materialiseDefaults();
   return {
     metrics: [...metrics],
     entries: [...entries],
@@ -36,6 +43,9 @@ export function fixtureSnapshot(): Snapshot {
     entryLogs: [],
     insights: [],
     sits: [],
+    routines,
+    routineSteps,
+    stepResponses: [],
   };
 }
 
@@ -130,5 +140,29 @@ export class FixtureStore implements Store {
   async putPiem(_r: unknown): Promise<void> {
     void _r;
     // No-op for the same reason as putEntry: read-only, and the UI honours it.
+  }
+
+  // Routines — read-only no-ops; create methods hand back a shaped row.
+  async createRoutine(input: Omit<Routine, "id">): Promise<Routine> {
+    return { ...input, id: newId("r") };
+  }
+  async updateRoutine(): Promise<void> {}
+  async deleteRoutine(): Promise<void> {}
+  async reorderRoutines(_ids: string[]): Promise<void> {
+    void _ids;
+  }
+  async addStep(
+    routineId: string,
+    input: Omit<RoutineStep, "id" | "routineId">,
+  ): Promise<RoutineStep> {
+    return { ...input, id: newId("rs"), routineId };
+  }
+  async updateStep(): Promise<void> {}
+  async deleteStep(): Promise<void> {}
+  async reorderSteps(_r: string, _ids: string[]): Promise<void> {
+    void _r; void _ids;
+  }
+  async putStepResponse(_r: StepResponse | unknown): Promise<void> {
+    void _r;
   }
 }

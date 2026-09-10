@@ -11,7 +11,8 @@
  * track (QuickLog + the daily reading) and talk, with a look-back that closes
  * the intention loop.
  */
-import type { RoutinePart, StepKind } from "./routines";
+import type { Routine, RoutineStep, RoutinePart, StepKind } from "./routines";
+import { newId } from "./ids";
 
 export interface DefaultStep {
   kind: StepKind;
@@ -49,3 +50,37 @@ export const DEFAULT_ROUTINES: readonly DefaultRoutine[] = [
     ],
   },
 ] as const;
+
+/**
+ * Turn the pure defaults into concrete rows with ids. Used ONLY by the demo
+ * seed (through `fixtureSnapshot()`) and, later, by the builder's "start from
+ * this" prefill. Calling it creates rows — it never runs at import time, so an
+ * empty store stays empty until someone taps.
+ */
+export function materialiseDefaults(): {
+  routines: Routine[];
+  routineSteps: RoutineStep[];
+} {
+  const routines: Routine[] = [];
+  const routineSteps: RoutineStep[] = [];
+  for (const def of DEFAULT_ROUTINES) {
+    const routineId = newId("r");
+    routines.push({
+      id: routineId,
+      name: def.name,
+      part: def.part,
+      timeOfDay: def.timeOfDay,
+      remind: false,
+    });
+    for (const step of def.steps) {
+      routineSteps.push({
+        id: newId("rs"),
+        routineId,
+        kind: step.kind,
+        metricId: step.metricId ?? null,
+        prompt: step.prompt,
+      });
+    }
+  }
+  return { routines, routineSteps };
+}

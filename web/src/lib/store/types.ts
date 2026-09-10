@@ -14,6 +14,7 @@ import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
+import type { Routine, RoutineStep, StepResponse } from "../routines";
 
 /** Everything a page needs in one round trip. */
 export interface Snapshot {
@@ -35,6 +36,11 @@ export interface Snapshot {
   /** kept notes — "anything worth keeping an eye on", never scored */
   insights: Insight[];
   sits: Sit[];
+  /** configurable daily check-ins — an aspiration, never a schedule */
+  routines: Routine[];
+  routineSteps: RoutineStep[];
+  /** free-text answers for intention/question/lookback steps, keyed by day */
+  stepResponses: StepResponse[];
 }
 
 export type InsightSource = "meditation" | "session" | "routine" | "self";
@@ -175,4 +181,35 @@ export interface Store {
   createTask(input: Omit<Task, "id">): Promise<Task>;
   updateTask(id: string, patch: Partial<Omit<Task, "id">>): Promise<void>;
   deleteTask(id: string): Promise<void>;
+
+  // ---- routines / check-ins ----------------------------------------------
+  //
+  // A routine is an ordered set of steps. There is deliberately NO run or
+  // completion record: whether a routine was "done today" is derived from the
+  // day's real rows (entries / piem_ratings / step_responses), never tallied.
+
+  createRoutine(input: Omit<Routine, "id">): Promise<Routine>;
+  updateRoutine(id: string, patch: Partial<Omit<Routine, "id">>): Promise<void>;
+  /** Cascades its steps and their step_responses (FK ON DELETE CASCADE). */
+  deleteRoutine(id: string): Promise<void>;
+  reorderRoutines(orderedIds: string[]): Promise<void>;
+
+  addStep(
+    routineId: string,
+    input: Omit<RoutineStep, "id" | "routineId">,
+  ): Promise<RoutineStep>;
+  updateStep(
+    id: string,
+    patch: Partial<Omit<RoutineStep, "id" | "routineId">>,
+  ): Promise<void>;
+  deleteStep(id: string): Promise<void>;
+  reorderSteps(routineId: string, orderedIds: string[]): Promise<void>;
+
+  /**
+   * Record (or clear) one text step's answer for one day. `clear` removes it —
+   * absent is a real state, distinct from an empty string.
+   */
+  putStepResponse(
+    r: StepResponse | { stepId: string; observedOn: string; clear: true },
+  ): Promise<void>;
 }

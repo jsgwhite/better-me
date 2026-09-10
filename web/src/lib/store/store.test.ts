@@ -521,3 +521,61 @@ describe("additive migration of an existing database", () => {
     s.close();
   });
 });
+
+describe("routines", () => {
+  it("createRoutine + addStep round-trip through read()", async () => {
+    const r = await store.createRoutine({
+      name: "Morning",
+      part: "morning",
+      remind: false,
+    });
+    await store.addStep(r.id, { kind: "intention", prompt: "Point the day" });
+    await store.addStep(r.id, { kind: "sit", prompt: "Sit" });
+
+    const { routines, routineSteps } = await store.read();
+    expect(routines.find((x) => x.id === r.id)?.name).toBe("Morning");
+    const mine = routineSteps.filter((s) => s.routineId === r.id);
+    expect(mine.map((s) => s.kind)).toEqual(["intention", "sit"]);
+  });
+
+  it("deleteRoutine cascades its steps and their responses", async () => {
+    const r = await store.createRoutine({ name: "R", part: "other", remind: false });
+    const step = await store.addStep(r.id, { kind: "intention", prompt: "x" });
+    await store.putStepResponse({
+      stepId: step.id,
+      observedOn: "2026-09-10",
+      text: "hello",
+    });
+
+    await store.deleteRoutine(r.id);
+    const { routineSteps, stepResponses } = await store.read();
+    expect(routineSteps.some((s) => s.routineId === r.id)).toBe(false);
+    expect(stepResponses.some((x) => x.stepId === step.id)).toBe(false);
+  });
+
+  it("putStepResponse upserts, and {clear:true} removes it", async () => {
+    const r = await store.createRoutine({ name: "R", part: "other", remind: false });
+    const step = await store.addStep(r.id, { kind: "question", prompt: "q" });
+
+    await store.putStepResponse({ stepId: step.id, observedOn: "2026-09-10", text: "a" });
+    await store.putStepResponse({ stepId: step.id, observedOn: "2026-09-10", text: "b" });
+    let { stepResponses } = await store.read();
+    const row = stepResponses.filter((x) => x.stepId === step.id);
+    expect(row).toHaveLength(1);
+    expect(row[0].text).toBe("b");
+
+    await store.putStepResponse({ stepId: step.id, observedOn: "2026-09-10", clear: true });
+    ({ stepResponses } = await store.read());
+    expect(stepResponses.some((x) => x.stepId === step.id)).toBe(false);
+  });
+
+  it("the demo seed materialises the two default routines with their steps", () => {
+    const seed = fixtureSnapshot();
+    expect(seed.routines).toHaveLength(2);
+    const morning = seed.routines.find((r) => r.part === "morning")!;
+    const morningSteps = seed.routineSteps
+      .filter((s) => s.routineId === morning.id)
+      .map((s) => s.kind);
+    expect(morningSteps).toEqual(["intention", "sit"]);
+  });
+});

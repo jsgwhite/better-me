@@ -25,6 +25,7 @@ import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
+import type { Routine, RoutineStep, StepResponse, StepKind, RoutinePart } from "../routines";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -179,6 +180,32 @@ export class SqliteStore implements Store {
         data.piemRatings ?? [],
         (r) => [r.observedOn, r.areaId, r.value],
       );
+      put(
+        `INSERT OR REPLACE INTO routines
+         (id,name,part,time_of_day,remind,sort) VALUES (?,?,?,?,?,?)`,
+        data.routines ?? [],
+        (r) => [
+          r.id, r.name, r.part, r.timeOfDay ?? null, r.remind ? 1 : 0,
+          (data.routines ?? []).indexOf(r),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO routine_steps
+         (id,routine_id,kind,metric_id,prompt,sort) VALUES (?,?,?,?,?,?)`,
+        data.routineSteps ?? [],
+        (s) => [
+          s.id, s.routineId, s.kind, s.metricId ?? null, s.prompt ?? null,
+          (data.routineSteps ?? [])
+            .filter((x) => x.routineId === s.routineId)
+            .indexOf(s),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO step_responses
+         (step_id,observed_on,text) VALUES (?,?,?)`,
+        data.stepResponses ?? [],
+        (r) => [r.stepId, r.observedOn, r.text],
+      );
       this.db
         .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
         .run("schema_version", SCHEMA_VERSION);
@@ -322,9 +349,36 @@ export class SqliteStore implements Store {
       createdAt: str(r.created_at),
     }));
 
+    const routines: Routine[] = q("SELECT * FROM routines ORDER BY sort").map(
+      (r) => ({
+        id: str(r.id),
+        name: str(r.name),
+        part: str(r.part) as RoutinePart,
+        timeOfDay: r.time_of_day == null ? undefined : str(r.time_of_day),
+        remind: Number(r.remind) === 1,
+      }),
+    );
+    const routineSteps: RoutineStep[] = q(
+      "SELECT * FROM routine_steps ORDER BY routine_id, sort",
+    ).map((r) => ({
+      id: str(r.id),
+      routineId: str(r.routine_id),
+      kind: str(r.kind) as StepKind,
+      metricId: r.metric_id == null ? null : str(r.metric_id),
+      prompt: r.prompt == null ? undefined : str(r.prompt),
+    }));
+    const stepResponses: StepResponse[] = q(
+      "SELECT * FROM step_responses ORDER BY observed_on",
+    ).map((r) => ({
+      stepId: str(r.step_id),
+      observedOn: str(r.observed_on),
+      text: str(r.text),
+    }));
+
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
       areas, goalAreas, metricAreas, piemRatings, entryLogs, insights, sits,
+      routines, routineSteps, stepResponses,
     };
   }
 
@@ -643,6 +697,140 @@ export class SqliteStore implements Store {
 
   async deleteTask(id: string): Promise<void> {
     this.db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
+  }
+
+  // ---- routines / check-ins ----------------------------------------------
+
+  async createRoutine(input: Omit<Routine, "id">): Promise<Routine> {
+    const routine: Routine = { ...input, id: newId("r") };
+    this.db
+      .prepare(
+        `INSERT INTO routines (id,name,part,time_of_day,remind,sort)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(
+        routine.id, routine.name, routine.part, routine.timeOfDay ?? null,
+        routine.remind ? 1 : 0, this.nextSort("routines"),
+      );
+    return routine;
+  }
+
+  async updateRoutine(
+    id: string,
+    patch: Partial<Omit<Routine, "id">>,
+  ): Promise<void> {
+    const col: Record<string, string> = {
+      name: "name", part: "part", timeOfDay: "time_of_day", remind: "remind",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(k === "remind" ? (v ? 1 : 0) : (v ?? null));
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db
+      .prepare(`UPDATE routines SET ${sets.join(", ")} WHERE id = ?`)
+      .run(...(vals as never[]));
+  }
+
+  async deleteRoutine(id: string): Promise<void> {
+    // routine_steps and their step_responses cascade via the schema's FKs.
+    this.db.prepare("DELETE FROM routines WHERE id = ?").run(id);
+  }
+
+  async reorderRoutines(orderedIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      const stmt = this.db.prepare("UPDATE routines SET sort = ? WHERE id = ?");
+      orderedIds.forEach((id, i) => stmt.run(i, id));
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async addStep(
+    routineId: string,
+    input: Omit<RoutineStep, "id" | "routineId">,
+  ): Promise<RoutineStep> {
+    const step: RoutineStep = { ...input, id: newId("rs"), routineId };
+    const next = this.db
+      .prepare(
+        "SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM routine_steps WHERE routine_id = ?",
+      )
+      .get(routineId) as Row;
+    this.db
+      .prepare(
+        `INSERT INTO routine_steps (id,routine_id,kind,metric_id,prompt,sort)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(
+        step.id, routineId, step.kind, step.metricId ?? null,
+        step.prompt ?? null, Number(next.n),
+      );
+    return step;
+  }
+
+  async updateStep(
+    id: string,
+    patch: Partial<Omit<RoutineStep, "id" | "routineId">>,
+  ): Promise<void> {
+    const col: Record<string, string> = {
+      kind: "kind", metricId: "metric_id", prompt: "prompt",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db
+      .prepare(`UPDATE routine_steps SET ${sets.join(", ")} WHERE id = ?`)
+      .run(...(vals as never[]));
+  }
+
+  async deleteStep(id: string): Promise<void> {
+    // step_responses cascade via the schema's FK.
+    this.db.prepare("DELETE FROM routine_steps WHERE id = ?").run(id);
+  }
+
+  async reorderSteps(routineId: string, orderedIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      const stmt = this.db.prepare(
+        "UPDATE routine_steps SET sort = ? WHERE id = ? AND routine_id = ?",
+      );
+      orderedIds.forEach((id, i) => stmt.run(i, id, routineId));
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async putStepResponse(
+    r: StepResponse | { stepId: string; observedOn: string; clear: true },
+  ): Promise<void> {
+    if ("clear" in r) {
+      this.db
+        .prepare("DELETE FROM step_responses WHERE step_id = ? AND observed_on = ?")
+        .run(r.stepId, r.observedOn);
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO step_responses (step_id,observed_on,text)
+         VALUES (?,?,?)
+         ON CONFLICT(step_id, observed_on) DO UPDATE SET text = excluded.text`,
+      )
+      .run(r.stepId, r.observedOn, r.text);
   }
 
   close(): void {
