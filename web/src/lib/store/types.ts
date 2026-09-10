@@ -29,8 +29,10 @@ export interface Snapshot {
   /** plain pairs rather than a Map, so a Snapshot stays trivially serialisable */
   goalAreas: { goalId: string; areaId: string }[];
   metricAreas: { metricId: string; areaId: string }[];
-  /** the self-recorded daily reading — one 1-10 value per area per day */
+  /** the self-recorded daily reading — one 1-10 value per area per day (latest) */
   piemRatings: PiemRating[];
+  /** every PIEM save kept with its timestamp — history, additive to piemRatings */
+  piemLogs: PiemLog[];
   /** extra same-day logs, additive to `entries` — never fed into analysis */
   entryLogs: EntryLog[];
   /** kept notes — "anything worth keeping an eye on", never scored */
@@ -79,6 +81,19 @@ export interface PiemRating {
   observedOn: string;
   areaId: string;
   value: number;
+}
+
+/**
+ * One PIEM save, kept forever with its real timestamp. Additive to
+ * `piemRatings` (which holds the latest value per day per area for analysis) —
+ * this is the history, never overwritten or averaged.
+ */
+export interface PiemLog {
+  id: string;
+  areaId: string;
+  observedOn: string;
+  value: number;
+  loggedAt: string;
 }
 
 /** What the Settings screen may know about a stored value. */
@@ -144,6 +159,14 @@ export interface Store {
   putPiem(
     r: PiemRating | { observedOn: string; areaId: string; clear: true },
   ): Promise<void>;
+
+  /**
+   * Append one PIEM reading to the timestamped history. Never overwrites — a
+   * person can read the areas many times a day, each kept. The caller also
+   * upserts `piem_ratings` (via putPiem) so analysis keeps its latest-per-day
+   * view. Returns the created row.
+   */
+  addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog>;
 
   /**
    * Settings, with secrets redacted. A secret's value is NEVER returned —

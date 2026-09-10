@@ -522,6 +522,20 @@ describe("additive migration of an existing database", () => {
   });
 });
 
+describe("piem logs (append-only history)", () => {
+  it("keeps every save, including two the same day and area", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    await store.addPiemLog({ areaId: area, observedOn: "2026-09-10", value: 5, loggedAt: "2026-09-10T08:00:00Z" });
+    await store.addPiemLog({ areaId: area, observedOn: "2026-09-10", value: 8, loggedAt: "2026-09-10T20:00:00Z" });
+
+    const { piemLogs } = await store.read();
+    const mine = piemLogs.filter((l) => l.observedOn === "2026-09-10" && l.areaId === area);
+    expect(mine).toHaveLength(2);
+    expect(mine.map((l) => l.value).sort()).toEqual([5, 8]);
+  });
+});
+
 describe("routines", () => {
   it("createRoutine + addStep round-trip through read()", async () => {
     const r = await store.createRoutine({

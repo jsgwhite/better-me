@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog } from "./types";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
@@ -40,6 +40,7 @@ export function fixtureSnapshot(): Snapshot {
     goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
     piemRatings: piemRatings.map((r) => ({ ...r })),
+    piemLogs: [],
     entryLogs: [],
     insights: [],
     sits: [],
@@ -105,6 +106,10 @@ export class FixtureStore implements Store {
 
   async addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog> {
     return { ...e, id: newId("el") };
+  }
+
+  async addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog> {
+    return { ...e, id: newId("pl") };
   }
 
   async createInsight(e: Omit<Insight, "id">): Promise<Insight> {

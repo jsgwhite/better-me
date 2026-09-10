@@ -113,6 +113,20 @@ CREATE TABLE IF NOT EXISTS piem_ratings (
 );
 CREATE INDEX IF NOT EXISTS piem_by_day ON piem_ratings(observed_on);
 
+-- Every PIEM save, kept. piem_ratings above is the single-value-per-day view
+-- the correlation/summary maths read (latest wins); this is the append-only
+-- history — a person may read the areas more than once a day, and each read is
+-- a real timestamped observation, never overwritten or averaged. Mirrors
+-- entry_logs. Absent is still absent: no log, no rating, the day drops out.
+CREATE TABLE IF NOT EXISTS piem_logs (
+  id          TEXT PRIMARY KEY,
+  area_id     TEXT NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  observed_on TEXT NOT NULL,
+  value       INTEGER NOT NULL CHECK (value BETWEEN 1 AND 10),
+  logged_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS piem_logs_by_day ON piem_logs(observed_on);
+
 CREATE TABLE IF NOT EXISTS goals (
   id          TEXT PRIMARY KEY,
   statement   TEXT NOT NULL,
@@ -231,4 +245,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "7";
+export const SCHEMA_VERSION = "8";

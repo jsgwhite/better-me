@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -181,6 +181,12 @@ export class SqliteStore implements Store {
         (r) => [r.observedOn, r.areaId, r.value],
       );
       put(
+        `INSERT OR REPLACE INTO piem_logs (id,area_id,observed_on,value,logged_at)
+         VALUES (?,?,?,?,?)`,
+        data.piemLogs ?? [],
+        (l) => [l.id, l.areaId, l.observedOn, l.value, l.loggedAt],
+      );
+      put(
         `INSERT OR REPLACE INTO routines
          (id,name,part,time_of_day,remind,sort) VALUES (?,?,?,?,?,?)`,
         data.routines ?? [],
@@ -320,6 +326,15 @@ export class SqliteStore implements Store {
       areaId: str(r.area_id),
       value: Number(r.value),
     }));
+    const piemLogs: PiemLog[] = q(
+      "SELECT * FROM piem_logs ORDER BY logged_at",
+    ).map((r) => ({
+      id: str(r.id),
+      areaId: str(r.area_id),
+      observedOn: str(r.observed_on),
+      value: Number(r.value),
+      loggedAt: str(r.logged_at),
+    }));
     const entryLogs = q(
       "SELECT * FROM entry_logs ORDER BY logged_at",
     ).map((r) => ({
@@ -377,7 +392,7 @@ export class SqliteStore implements Store {
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, piemRatings, entryLogs, insights, sits,
+      areas, goalAreas, metricAreas, piemRatings, piemLogs, entryLogs, insights, sits,
       routines, routineSteps, stepResponses,
     };
   }
@@ -399,6 +414,17 @@ export class SqliteStore implements Store {
            state = excluded.state, value = excluded.value, note = excluded.note`,
       )
       .run(e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null);
+  }
+
+  async addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog> {
+    const id = newId("pl");
+    this.db
+      .prepare(
+        `INSERT INTO piem_logs (id,area_id,observed_on,value,logged_at)
+         VALUES (?,?,?,?,?)`,
+      )
+      .run(id, e.areaId, e.observedOn, e.value, e.loggedAt);
+    return { id, ...e };
   }
 
   async addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog> {
