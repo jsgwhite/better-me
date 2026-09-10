@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog, Insight } from "./types";
+import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -41,6 +41,34 @@ export class SqliteStore implements Store {
   constructor(readonly location: string) {
     this.db = new DatabaseSync(location);
     this.db.exec(SCHEMA_SQL);
+    this.migrate();
+  }
+
+  /**
+   * Additive migrations for an EXISTING database. `CREATE TABLE IF NOT EXISTS`
+   * (above) makes new tables but never alters a table that already exists — so
+   * a column added to an existing table in a later version has to be added
+   * here, or an old dev DB keeps the old shape and a write to the new column
+   * fails ("table insights has no column named goal_id"). Each step is
+   * idempotent: it runs only when the column is missing, and preserves data.
+   */
+  private migrate(): void {
+    const hasColumn = (table: string, column: string): boolean =>
+      (this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some(
+        (c) => String(c.name) === column,
+      );
+    const addColumn = (table: string, column: string, decl: string): void => {
+      // SQLite ADD COLUMN cannot carry a REFERENCES clause, so the migrated
+      // column is a plain nullable TEXT; a fresh DB still gets the FK from
+      // SCHEMA_SQL. The column's existence is what the app needs.
+      if (!hasColumn(table, column)) {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+      }
+    };
+
+    // v7: provenance links on insights (goal/metric a capture raised).
+    addColumn("insights", "goal_id", "TEXT");
+    addColumn("insights", "metric_id", "TEXT");
   }
 
   /** Has this database ever been seeded? */
@@ -281,13 +309,22 @@ export class SqliteStore implements Store {
       text: str(r.text),
       source: str(r.source) as Insight["source"],
       sessionId: r.session_id === null ? null : str(r.session_id),
+      goalId: r.goal_id === null ? null : str(r.goal_id),
+      metricId: r.metric_id === null ? null : str(r.metric_id),
       createdAt: str(r.created_at),
       observedOn: str(r.observed_on),
     }));
 
+    const sits = q("SELECT * FROM sits ORDER BY created_at").map((r) => ({
+      id: str(r.id),
+      observedOn: str(r.observed_on),
+      useful: Number(r.useful),
+      createdAt: str(r.created_at),
+    }));
+
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, piemRatings, entryLogs, insights,
+      areas, goalAreas, metricAreas, piemRatings, entryLogs, insights, sits,
     };
   }
 
@@ -325,11 +362,52 @@ export class SqliteStore implements Store {
     const id = newId("in");
     this.db
       .prepare(
-        `INSERT INTO insights (id,text,source,session_id,created_at,observed_on)
-         VALUES (?,?,?,?,?,?)`,
+        `INSERT INTO insights (id,text,source,session_id,goal_id,metric_id,created_at,observed_on)
+         VALUES (?,?,?,?,?,?,?,?)`,
       )
-      .run(id, e.text, e.source, e.sessionId ?? null, e.createdAt, e.observedOn);
+      .run(id, e.text, e.source, e.sessionId ?? null, e.goalId ?? null, e.metricId ?? null, e.createdAt, e.observedOn);
     return { id, ...e };
+  }
+
+  async createSit(e: Omit<Sit, "id">): Promise<Sit> {
+    const id = newId("sit");
+    this.db
+      .prepare(
+        `INSERT INTO sits (id,observed_on,useful,created_at) VALUES (?,?,?,?)`,
+      )
+      .run(id, e.observedOn, e.useful, e.createdAt);
+    return { id, ...e };
+  }
+
+  async createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+  }): Promise<SessionLike> {
+    const id = newId("sess");
+    const row = this.db
+      .prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 AS n FROM sessions")
+      .get() as Row;
+    const ordinal = Number(row.n);
+    const status = input.status ?? "complete";
+    const transcriptStatus = input.transcriptStatus ?? "none";
+    const moodBefore = input.moodBefore ?? null;
+    const moodAfter = input.moodAfter ?? null;
+    this.db
+      .prepare(
+        `INSERT INTO sessions
+         (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
+          summary,transcript_status,agenda_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(id, "live", ordinal, input.date, "closed", status, moodBefore, moodAfter, input.summary, transcriptStatus, "[]");
+    return {
+      id, ordinal, date: input.date, status, moodBefore, moodAfter,
+      summary: input.summary, artefactIds: [], transcriptStatus,
+    };
   }
 
   async putPiem(

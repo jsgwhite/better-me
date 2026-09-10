@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 const MEDITATED = "m_meds";
 
 export default async function MindfulnessLandingPage() {
-  const { metrics, entries, areas } = await getStore().read();
+  const { metrics, entries, areas, sits } = await getStore().read();
   const metric = metrics.find((m) => m.id === MEDITATED);
   const emotional = areaById(areas, "emotional");
   const reading = metric ? readMeasure(metric, entries) : null;
@@ -69,6 +69,8 @@ export default async function MindfulnessLandingPage() {
           </div>
           <p className="mb-3 text-sm text-neutral-200">
             {sat} of {logged.length} logged days.
+            {sits.length > 0 &&
+              ` ${sits.length} usefulness read${sits.length === 1 ? "" : "s"} kept.`}
           </p>
           <Gauge
             position={reading.position}

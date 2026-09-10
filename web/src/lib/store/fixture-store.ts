@@ -9,7 +9,8 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog, Insight } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
+import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
 import { newId } from "../ids";
@@ -34,6 +35,7 @@ export function fixtureSnapshot(): Snapshot {
     piemRatings: piemRatings.map((r) => ({ ...r })),
     entryLogs: [],
     insights: [],
+    sits: [],
   };
 }
 
@@ -98,6 +100,31 @@ export class FixtureStore implements Store {
   async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
     // Read-only: hand back a shaped row so callers type-check, persist nothing.
     return { ...e, id: newId("in") };
+  }
+
+  async createSit(e: Omit<Sit, "id">): Promise<Sit> {
+    return { ...e, id: newId("sit") };
+  }
+
+  async createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+  }): Promise<SessionLike> {
+    return {
+      id: newId("sess"),
+      ordinal: 0,
+      date: input.date,
+      status: input.status ?? "complete",
+      moodBefore: input.moodBefore ?? null,
+      moodAfter: input.moodAfter ?? null,
+      summary: input.summary,
+      artefactIds: [],
+      transcriptStatus: input.transcriptStatus ?? "none",
+    };
   }
 
   async putPiem(_r: unknown): Promise<void> {

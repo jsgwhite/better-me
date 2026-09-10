@@ -184,12 +184,15 @@ function AreaCard({
         )}
       </div>
       <div className="text-sm font-medium text-neutral-100">{r.area.name}</div>
+      <p className="mb-2 text-[11px] leading-snug text-neutral-400">
+        {r.area.blurb}
+      </p>
       <div className="mb-2.5 text-[11px] text-neutral-400">
         {areaCaption(r)}
       </div>
       {r.position === null ? (
         <p className="text-[11px] leading-snug text-neutral-400">
-          No face here — there is nothing to read one from.
+          No reading to show yet.
         </p>
       ) : (
         <>
