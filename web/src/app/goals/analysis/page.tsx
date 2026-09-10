@@ -14,6 +14,7 @@
  * never a percentage.
  */
 import Link from "next/link";
+import { StepBackLink } from "@/components/step-tabs";
 import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { areaById, type AreaId } from "@/lib/piem";
 import { getStore } from "@/lib/store";
@@ -56,6 +57,7 @@ export default async function GoalsAnalysisPage({
 
   return (
     <div className="mx-auto max-w-3xl p-8">
+      <StepBackLink href="/goals" label="Habits" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Your areas</h1>
       <p className="mb-8 max-w-prose text-sm text-neutral-400">
         Two ways to read the four — each on its own, and what tends to move with

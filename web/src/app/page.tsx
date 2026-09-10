@@ -210,14 +210,8 @@ export default async function Home() {
         </Link>
       </p>
 
-      {/* what keeps coming up */}
-      <section className="space-y-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          What keeps coming up
-        </h2>
-        <p className="text-xs text-neutral-400">{s.caption}</p>
-        <TopicList summary={s} sessionsTotal={s.sessions.total} />
-      </section>
+      {/* "What keeps coming up" is hidden for now — it reads from session topic
+          analysis, which has nothing to show until there are real sessions. */}
 
       {/* anything worth keeping an eye on — a common capture, folded away until
           you want it. Kept notes, never scored or counted. */}
