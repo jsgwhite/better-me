@@ -31,6 +31,19 @@ test("G1 route renders", async ({ page }) => {
   measured.G1 = true;
 });
 
+// ── G1b ─────────────────────────────────────────────────────────────────────
+test("G1b habits and goals share one 'tracking' section", async ({ page }) => {
+  // Habits and goals are the same thing; there is one section, not two lists.
+  await page.goto("/goals");
+  await expect(
+    page.getByRole("heading", { name: "What you're tracking" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All goals" })).toHaveCount(0);
+  // both a habit and a goal appear (demo fixtures)
+  await expect(page.getByText("Gym", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Move most days").first()).toBeVisible();
+});
+
 // ── G2 ──────────────────────────────────────────────────────────────────────
 test("G2 nav wiring and active state", async ({ page }) => {
   await page.goto("/");

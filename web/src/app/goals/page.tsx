@@ -115,26 +115,14 @@ export default async function GoalsPage() {
         area with nothing to read shows no face at all.
       </p>
 
-      {/* what's tracked, and the way to add or remove */}
+      {/* one section: habits and goals are the same thing — what you track */}
       <ManageHabits
         metrics={metrics}
         areas={areas}
         metricAreaMap={metricAreaMap}
-      />
-
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          All goals
-        </h2>
-        <Link
-          href="/goals/new"
-          className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-200 hover:border-neutral-500"
-        >
-          + Start something new
-        </Link>
-      </div>
-      <ul className="space-y-3">
-        {goals.map((g) => (
+        goalCount={goals.length}
+        newGoalHref="/goals/new"
+        goalsSlot={goals.map((g) => (
           <li key={g.id}>
             <GoalCard
               goal={g}
@@ -146,11 +134,7 @@ export default async function GoalsPage() {
             />
           </li>
         ))}
-      </ul>
-      <p className="mt-3 max-w-prose text-xs text-neutral-400">
-        A goal can sit in more than one area — forcing a single choice would
-        record something untrue.
-      </p>
+      />
     </div>
   );
 }

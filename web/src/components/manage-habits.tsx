@@ -1,16 +1,18 @@
 "use client";
 
 /**
- * ManageHabits — the "Start something new" section, made real.
+ * ManageHabits — the one "what you're tracking" section.
  *
- * Two things a habits landing needs and didn't have: a summary of what's
- * already tracked, and a way to add (or remove) one without leaving the
- * page. Both use the write path that already existed in goals/actions.ts —
- * this is wiring, not new persistence.
+ * Habits and goals are the same thing to the person: things they are keeping
+ * an eye on. So this is a single section holding both — the habit list (with
+ * add/remove, wired to goals/actions.ts) and the goals, passed in already
+ * rendered as `goalsSlot` (they are server-rendered, coverage maths and all,
+ * so none of that ships to the client). This is wiring, not new persistence.
  */
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { deleteHabit } from "@/app/goals/actions";
 import { NewHabitForm } from "@/components/new-habit-form";
 import { AreaIcon } from "@/components/piem";
@@ -21,10 +23,18 @@ export function ManageHabits({
   metrics,
   areas,
   metricAreaMap,
+  goalCount = 0,
+  goalsSlot,
+  newGoalHref = "/goals/new",
 }: {
   metrics: Metric[];
   areas: Area[];
   metricAreaMap: Map<string, AreaId[]>;
+  /** how many goals `goalsSlot` renders — for the honest count line */
+  goalCount?: number;
+  /** the goals, server-rendered as cards; shown under the same section */
+  goalsSlot?: React.ReactNode;
+  newGoalHref?: string;
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -45,15 +55,17 @@ export function ManageHabits({
     });
   }
 
+  const countLine =
+    `${metrics.length} habit${metrics.length === 1 ? "" : "s"}` +
+    ` · ${goalCount} goal${goalCount === 1 ? "" : "s"}`;
+
   return (
     <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
       <div className="mb-3 flex flex-wrap items-baseline gap-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          What's tracked
+          What you&apos;re tracking
         </h2>
-        <span className="text-xs text-neutral-400">
-          {metrics.length} habit{metrics.length === 1 ? "" : "s"}
-        </span>
+        <span className="text-xs text-neutral-400">{countLine}</span>
         {!adding && (
           <button
             type="button"
@@ -150,6 +162,31 @@ export function ManageHabits({
           Write it in your own words. It does not need a measure, a category
           or a plan yet.
         </p>
+      )}
+
+      {/* Goals — the same thing, kept in the same place. Rendered server-side
+          and handed in, so their coverage maths never reaches the client. */}
+      <div className="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-3 border-t border-neutral-800 pt-5">
+        <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+          Goals
+        </h3>
+        <Link
+          href={newGoalHref}
+          className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-200 hover:border-neutral-500"
+        >
+          + Start something new
+        </Link>
+      </div>
+      {goalCount === 0 ? (
+        <p className="text-sm text-neutral-400">No goals yet.</p>
+      ) : (
+        <>
+          <ul className="space-y-3">{goalsSlot}</ul>
+          <p className="mt-3 max-w-prose text-xs text-neutral-400">
+            A goal can sit in more than one area — forcing a single choice would
+            record something untrue.
+          </p>
+        </>
       )}
     </section>
   );
