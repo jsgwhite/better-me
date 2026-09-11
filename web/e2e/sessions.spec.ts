@@ -174,6 +174,35 @@ test("S3f the topic map names the sessions it could not read", async ({ page }) 
   ).toBeVisible();
 });
 
+test("S3g the topic timeline places first mentions and offers its own numbers", async ({
+  page,
+}) => {
+  // sleep-session-5 carries the one real transcript, so it has a real duration
+  // to draw against. The chart must carry its values in text, not colour alone.
+  await page.goto("/sessions/sleep-session-5/analysis");
+  const chart = page.getByRole("img", { name: /When each topic first came up/i });
+  await expect(chart).toBeVisible();
+  const label = await chart.getAttribute("aria-label");
+  expect(label, "the label names the session length").toMatch(/across \d+:\d{2} of session/);
+  expect(label, "and names a topic with its timestamp").toMatch(/ at \d+:\d{2}/);
+
+  // the numbers behind the drawing are always available
+  await page.getByText("Show the numbers").first().click();
+  await expect(page.getByRole("table").first()).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "First mentioned" }),
+  ).toBeVisible();
+});
+
+test("S3h the two analysis screens link to each other", async ({ page }) => {
+  // Per-session is the record (denominator: one session); across-sessions is
+  // the pattern (denominator: n of N). They stay separate and point at each other.
+  await page.goto("/sessions/sleep-session-5/analysis");
+  await expect(page.getByText(/Session \d+ of \d+\./)).toBeVisible();
+  await page.getByRole("link", { name: /What recurs across the series/ }).click();
+  await expect(page).toHaveURL(/\/sessions\/analysis$/);
+});
+
 /**
  * The honesty gates. These encode product constraints that would otherwise be
  * comments nobody enforces.
