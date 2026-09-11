@@ -460,3 +460,33 @@ test("L23 a tool move names the lens it worked through, and only when it has one
   // and it is not labelled "unclassified" either — no label at all
   await expect(toolItems.nth(0)).not.toContainText("nclassified");
 });
+
+test("L24 an approach can be leaned toward, defaulting to no preference", async ({
+  page,
+}) => {
+  /*
+   * M3. The lean is a nudge, not a mode — so the default must be visibly "no
+   * preference", and the copy must not let the control read as picking a
+   * treatment.
+   */
+  await page.goto(ROUTE);
+  const group = page.getByRole("radiogroup", { name: "Approach to try first" });
+  await expect(group).toBeVisible();
+
+  // default: no preference, and the blurb says approaches are not preferred
+  await expect(
+    group.getByRole("radio", { name: "No preference" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("with no approach preferred")).toBeVisible();
+
+  // choosing one says plainly that it orders rather than rules out
+  await group.getByRole("radio", { name: "Behavioural" }).click();
+  await expect(
+    group.getByRole("radio", { name: "Behavioural" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("it does not rule anything out")).toBeVisible();
+
+  // and the chosen lean is carried into the session's own strip
+  await justStart(page);
+  await expect(page.getByText("behavioural first")).toBeVisible();
+});

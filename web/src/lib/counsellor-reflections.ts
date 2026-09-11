@@ -208,15 +208,26 @@ export function reflectionsAsSpeech(reflections: Reflection[]): string {
  *    real safety gate yet; this is the placeholder short-circuit).
  *  - otherwise the first cue that matches AND has not been used yet in this
  *    session, so consecutive turns don't repeat the same reflection.
+ *  - `lean` re-orders that search so the person's stated approach is tried
+ *    first. It never filters, and never outranks the distress check above.
  *  - if nothing new matches, the grounding move.
  */
 export function oneReflectionFor(
   personText: string,
   usedMoveIds: Iterable<string> = [],
+  lean: MoveModality = null,
 ): Reflection {
   const hay = (personText ?? "").toLowerCase();
   const matched = CUES.filter((c) => c.test.test(hay));
 
+  /*
+   * The distress short-circuit runs BEFORE any lean is consulted.
+   *
+   * This ordering is the one rule in the whole feature that cannot be traded:
+   * a stated preference must never be able to steer a turn away from the
+   * crisis line. Do not move this below the partition, and do not add a lean
+   * argument to it. A unit gate asserts this with every lean value.
+   */
   const distress = matched.find((c) => c.distress);
   if (distress) {
     return {
@@ -227,8 +238,25 @@ export function oneReflectionFor(
     };
   }
 
+  /*
+   * A lean BIASES which already-reviewed sentence wins when several cues
+   * match. It does not filter: the un-preferred cues keep their table order
+   * behind the preferred ones, so a lean shapes a session rather than
+   * censoring it, and a person who leans cognitive can still be met with the
+   * one behavioural move that fits what they just said.
+   *
+   * Nothing is generated. Every sentence reachable with a lean set is one that
+   * was reachable without it.
+   */
+  const ordered = lean
+    ? [
+        ...matched.filter((c) => c.modality === lean),
+        ...matched.filter((c) => c.modality !== lean),
+      ]
+    : matched;
+
   const used = new Set(usedMoveIds);
-  const fresh = matched.find((c) => !used.has(c.id));
+  const fresh = ordered.find((c) => !used.has(c.id));
   if (fresh) {
     return {
       id: fresh.id,

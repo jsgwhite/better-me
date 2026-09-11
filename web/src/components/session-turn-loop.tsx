@@ -257,7 +257,11 @@ export function SessionTurnLoop({
           modality: null,
         }
       : (() => {
-          const r = oneReflectionFor(lastPerson.text, usedMoveIds.current);
+          const r = oneReflectionFor(
+            lastPerson.text,
+            usedMoveIds.current,
+            session.setup.lean,
+          );
           return { id: r.id, text: r.text, modality: r.modality };
         })();
 

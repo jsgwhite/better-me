@@ -11,6 +11,7 @@
  */
 
 import { OPENER_BANK } from "./session-openers";
+import type { MoveModality } from "./counsellor-reflections";
 
 export type SessionTypeId =
   | "open"
@@ -91,13 +92,30 @@ export interface Setup {
   /** free text, verbatim, never rewritten or scored. null = not set. */
   goal: string | null;
   target: SessionTarget;
+  /**
+   * Which therapeutic approach to try first. `null` = no preference.
+   *
+   * null is the default on purpose. Real CBT blends the two; a session locked
+   * to one lens is a teaching exercise, not therapy. A lean is a nudge — it
+   * re-orders which reviewed sentence wins when several cues match, and never
+   * filters one out. It also never outranks the distress check.
+   */
+  lean: MoveModality;
 }
 
 export const DEFAULT_SETUP: Setup = {
   type: "open",
   goal: null,
   target: DEFAULT_TARGET,
+  lean: null,
 };
+
+/** The lean options, in the order the opening screen offers them. */
+export const LEAN_CHOICES: readonly { value: MoveModality; label: string }[] = [
+  { value: null, label: "No preference" },
+  { value: "cognitive", label: "Cognitive" },
+  { value: "behavioural", label: "Behavioural" },
+] as const;
 
 /** Normalise raw form values into a `Setup` (trims the goal, empty → null). */
 export function makeSetup(patch: Partial<Setup>): Setup {
@@ -112,6 +130,8 @@ export function describeSetup(s: Setup): string {
   if (s.type !== "open") parts.push(sessionType(s.type).label);
   if (s.target.kind === "time") parts.push(`~${s.target.minutes} min`);
   else if (s.target.kind === "turns") parts.push(`~${s.target.count} turns`);
+  // named only when chosen — "no preference" is the default and says nothing
+  if (s.lean) parts.push(`${s.lean} first`);
   if (s.goal?.trim()) parts.push(`“${s.goal.trim()}”`);
   return parts.join(" · ");
 }
