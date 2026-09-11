@@ -6,13 +6,20 @@
  * session loop (the screen that used to be its own rail entry), Analyse to
  * the topic-map + dashboard.
  *
- * Server component — read-only rendering, no client JS.
+ * Server component — read-only rendering, no client JS. It reads the STORE,
+ * not the fixtures: this is the page the rail actually links to, and while it
+ * read `cbt-fixtures` a session you had just wrapped up appeared on /sessions
+ * but never here — which is "saving does nothing" from where the person sits.
+ * force-dynamic because that read is of mutable data.
  */
 import Link from "next/link";
-import { sessions, artefactsForSession } from "@/lib/cbt-fixtures";
+import { getStore } from "@/lib/store";
 import { StepTabs } from "@/components/step-tabs";
 
-export default function SelfTalkLandingPage() {
+export const dynamic = "force-dynamic";
+
+export default async function SelfTalkLandingPage() {
+  const { sessions } = await getStore().read();
   const ordered = [...sessions].sort((a, b) => b.ordinal - a.ordinal);
 
   return (
@@ -43,7 +50,7 @@ export default function SelfTalkLandingPage() {
       ) : (
         <ul className="space-y-3">
           {ordered.map((s) => {
-            const n = artefactsForSession(s.id).length;
+            const n = s.artefactIds.length;
             return (
               <li key={s.id}>
                 <Link

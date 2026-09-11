@@ -30,6 +30,14 @@ test("S2 sessions is reachable from the Self talk landing", async ({ page }) => 
     "Self talk",
   );
   await expect(page.getByRole("link", { name: /Session \d/ }).first()).toBeVisible();
+
+  // The landing reads the store, so a session wrapped up a moment ago is here
+  // too — it used to read the fixtures, and only /sessions saw a real session.
+  const onList = await page.goto("/sessions").then(() =>
+    page.getByRole("link", { name: /Session \d/ }).count(),
+  );
+  await page.goto("/sessions/landing");
+  await expect(page.getByRole("link", { name: /Session \d/ })).toHaveCount(onList);
 });
 
 test("S3 list drills into a session detail — the same shell for any session", async ({
