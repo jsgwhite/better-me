@@ -8,7 +8,7 @@ import {
 } from "@/lib/transcript-fixtures";
 import { formatTimestamp } from "@/lib/transcription";
 import { getStore } from "@/lib/store";
-import type { Insight } from "@/lib/store/types";
+import { RaisedDuringSession } from "@/components/raised-during-session";
 
 /**
  * /sessions/[id] — one session, read from the store.
@@ -178,6 +178,15 @@ export default async function SessionPage({
 
       <RaisedDuringSession raised={raised} />
 
+      <p className="mb-8 text-sm">
+        <Link
+          href={`/sessions/${session.id}/analysis`}
+          className="text-amber-500 underline hover:text-amber-400"
+        >
+          Read this session back →
+        </Link>
+      </p>
+
       <TranscriptSection sessionId={session.id} />
 
 
@@ -207,86 +216,6 @@ function clockTime(iso: string): string {
   return Number.isNaN(d.getTime())
     ? iso
     : d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-}
-
-/**
- * What was captured while this session was open.
- *
- * Three plain lists, split by what the capture produced: an issue became a goal
- * (goalId), a habit became a measure (metricId), anything else is a kept note.
- * Nothing is scored or counted against the session — an empty session says so
- * in a sentence rather than showing "0 insights".
- */
-function RaisedDuringSession({ raised }: { raised: Insight[] }) {
-  const issues = raised.filter((i) => i.goalId);
-  const habits = raised.filter((i) => !i.goalId && i.metricId);
-  const notes = raised.filter((i) => !i.goalId && !i.metricId);
-
-  return (
-    <section className="mb-8" aria-labelledby="raised-h">
-      <h2
-        id="raised-h"
-        className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
-      >
-        Raised during this session
-      </h2>
-      {raised.length === 0 ? (
-        <p className="text-sm text-neutral-400">
-          Nothing was captured during this session.
-        </p>
-      ) : (
-        <div className="space-y-4">
-          {issues.length > 0 && (
-            <div>
-              <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-neutral-400">
-                Issues raised
-              </h3>
-              <ul className="space-y-1">
-                {issues.map((i) => (
-                  <li key={i.id} className="text-sm text-neutral-200">
-                    <Link
-                      href={`/goals/${i.goalId}`}
-                      className="underline hover:text-neutral-100"
-                    >
-                      {i.text}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {habits.length > 0 && (
-            <div>
-              <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-neutral-400">
-                Habits &amp; measures started
-              </h3>
-              <ul className="space-y-1">
-                {habits.map((i) => (
-                  <li key={i.id} className="text-sm text-neutral-200">
-                    {i.text}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {notes.length > 0 && (
-            <div>
-              <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-neutral-400">
-                Notes kept
-              </h3>
-              <ul className="space-y-1">
-                {notes.map((i) => (
-                  <li key={i.id} className="text-sm text-neutral-200">
-                    {i.text}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
-  );
 }
 
 /**

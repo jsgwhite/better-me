@@ -32,6 +32,7 @@ const ROUTES = [
   "/",
   "/sessions",
   "/sessions/analysis",
+  "/sessions/sleep-session-3/analysis",
   "/sessions/new",
   "/sessions/new/thought-record",
   "/sessions/voice",
