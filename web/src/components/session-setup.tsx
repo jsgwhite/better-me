@@ -61,6 +61,18 @@ export function SessionSetup({
       </fieldset>
 
       {/*
+        ELIZA echoes grammar back and never consults the lean, so offering the
+        control for "just listening" would be offering a choice that does
+        nothing. Say that instead of showing a dead control.
+      */}
+      {activeType.responder === "eliza" ? (
+        <p className="text-xs text-neutral-400">
+          “{activeType.label}” echoes your words back; it does not work through
+          a cognitive or behavioural approach, so there is nothing to choose here.
+        </p>
+      ) : (
+      <>
+      {/*
         Which approach to try first. "No preference" is the default and the
         first option: real CBT blends the two, and a session locked to one lens
         is a teaching exercise rather than therapy.
@@ -99,6 +111,8 @@ export function SessionSetup({
             : "Reflections are picked by what you say, with no approach preferred. Most sessions move between the two."}
         </p>
       </fieldset>
+      </>
+      )}
 
       <div className="space-y-1.5">
         <label
