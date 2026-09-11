@@ -17,6 +17,7 @@ import { RaisedDuringSession } from "@/components/raised-during-session";
 import { ModalitySlot } from "@/components/modality-slot";
 import { ApproachesUsed } from "@/components/approaches-used";
 import { ThreadList } from "@/components/thread-list";
+import { TopicTimeline } from "@/components/topic-timeline";
 import { sessionThreads } from "@/lib/session-threads";
 import { today } from "@/lib/today";
 import {
@@ -81,9 +82,20 @@ export default async function SessionAnalysisPage({
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         Session {session.ordinal} — what it left behind
       </h1>
-      <p className="mb-8 max-w-prose text-sm text-neutral-400">
+      <p className="mb-2 max-w-prose text-sm text-neutral-400">
         Everything below is what this session actually produced. Nothing here is
         interpreted or scored.
+      </p>
+      {/* One line of series context, and only one. This screen's denominator is
+          ONE session; anything more would be a comparison drawn from n = 1. */}
+      <p className="mb-8 text-sm text-neutral-400">
+        Session {session.ordinal} of {snap.sessions.length}.{" "}
+        <Link
+          href="/sessions/analysis"
+          className="text-amber-500 underline hover:text-amber-400"
+        >
+          What recurs across the series →
+        </Link>
       </p>
 
       {/* 1. the session itself */}
@@ -203,6 +215,15 @@ export default async function SessionAnalysisPage({
                 </li>
               ))}
             </ul>
+            {/* where each first came up — a placement of facts, not a reading */}
+            {transcript && (
+              <div className="mt-3">
+                <TopicTimeline
+                  topics={extraction.topics}
+                  durationMs={transcript.segments.at(-1)?.to ?? 0}
+                />
+              </div>
+            )}
             <p className="mt-2 text-[11px] text-neutral-400">
               {transcript ? "Extracted by" : "A hand-authored sample, not a real analysis ·"}{" "}
               {extraction.model}
