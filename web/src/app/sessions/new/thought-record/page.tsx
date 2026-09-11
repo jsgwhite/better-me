@@ -6,7 +6,12 @@ import { ThoughtRecordForm } from "@/components/thought-record-form";
  *
  * Server component shell; the form itself is the only client island.
  */
-export default function NewThoughtRecordPage() {
+export default async function NewThoughtRecordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sessionId?: string }>;
+}) {
+  const { sessionId } = await searchParams;
   return (
     <div className="mx-auto max-w-3xl p-8">
       <Link
@@ -24,7 +29,7 @@ export default function NewThoughtRecordPage() {
         record is still worth keeping.
       </p>
 
-      <ThoughtRecordForm />
+      <ThoughtRecordForm sessionId={sessionId ?? null} />
     </div>
   );
 }

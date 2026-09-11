@@ -9,17 +9,25 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog } from "./types";
+import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
+import type { Routine, RoutineStep, StepResponse } from "../routines";
 import { newId } from "../ids";
 import { metrics, entries, goals, tasks, piemRatings } from "../fixtures";
 import { sessions, artefacts } from "../cbt-fixtures";
 import { transcripts } from "../transcript-fixtures";
 import { DEFAULT_AREAS } from "../piem";
 import { DEFAULT_GOAL_AREAS, DEFAULT_METRIC_AREAS } from "../piem-seed";
+import { materialiseDefaults } from "../routine-defaults";
 
 export function fixtureSnapshot(): Snapshot {
+  // The demo world's two routines: materialised here so the demo seed (which
+  // reads fixtureSnapshot) gets them, while an empty SQLite store — never
+  // seeded — stays blank. Defaults are a demo/prefill source, never an implicit
+  // seed of a real store.
+  const { routines, routineSteps } = materialiseDefaults();
   return {
     metrics: [...metrics],
     entries: [...entries],
@@ -31,8 +39,20 @@ export function fixtureSnapshot(): Snapshot {
     areas: DEFAULT_AREAS.map((a) => ({ ...a })),
     goalAreas: DEFAULT_GOAL_AREAS.map((x) => ({ ...x })),
     metricAreas: DEFAULT_METRIC_AREAS.map((x) => ({ ...x })),
+    // the demo's goal↔measure links, mirroring the backfill from goals.metricId
+    goalMetrics: goals
+      .filter((g) => g.metricId)
+      .map((g) => ({ goalId: g.id, metricId: g.metricId as string })),
     piemRatings: piemRatings.map((r) => ({ ...r })),
+    piemLogs: [],
     entryLogs: [],
+    insights: [],
+    sits: [],
+    routines,
+    routineSteps,
+    stepResponses: [],
+    // Nothing has been analysed; an empty list is the honest state.
+    sessionAnalyses: [],
   };
 }
 
@@ -74,6 +94,9 @@ export class FixtureStore implements Store {
   async setGoalAreas(_g: string, _a: AreaId[]): Promise<void> {
     void _g; void _a;
   }
+  async setGoalMetrics(_g: string, _m: string[]): Promise<void> {
+    void _g; void _m;
+  }
   async setAreas(_areas: Area[]): Promise<void> {
     void _areas;
   }
@@ -94,8 +117,79 @@ export class FixtureStore implements Store {
     return { ...e, id: newId("el") };
   }
 
+  async addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog> {
+    return { ...e, id: newId("pl") };
+  }
+
+  async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
+    // Read-only: hand back a shaped row so callers type-check, persist nothing.
+    return { ...e, id: newId("in") };
+  }
+
+  async createSit(e: Omit<Sit, "id">): Promise<Sit> {
+    return { ...e, id: newId("sit") };
+  }
+
+  async createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+    startedAt?: string | null;
+    endedAt?: string | null;
+  }): Promise<SessionLike> {
+    return {
+      id: newId("sess"),
+      ordinal: 0,
+      date: input.date,
+      status: input.status ?? "complete",
+      moodBefore: input.moodBefore ?? null,
+      moodAfter: input.moodAfter ?? null,
+      summary: input.summary,
+      artefactIds: [],
+      transcriptStatus: input.transcriptStatus ?? "none",
+      startedAt: input.startedAt ?? null,
+      endedAt: input.endedAt ?? null,
+    };
+  }
+
+  async updateSession(): Promise<void> {}
+
+  async deleteSession(): Promise<void> {}
+
+  async createArtefact(): Promise<{ id: string }> {
+    // Read-only: hand back a shaped id so callers type-check, persist nothing.
+    return { id: newId("art") };
+  }
+
   async putPiem(_r: unknown): Promise<void> {
     void _r;
     // No-op for the same reason as putEntry: read-only, and the UI honours it.
+  }
+
+  // Routines — read-only no-ops; create methods hand back a shaped row.
+  async createRoutine(input: Omit<Routine, "id">): Promise<Routine> {
+    return { ...input, id: newId("r") };
+  }
+  async updateRoutine(): Promise<void> {}
+  async deleteRoutine(): Promise<void> {}
+  async reorderRoutines(_ids: string[]): Promise<void> {
+    void _ids;
+  }
+  async addStep(
+    routineId: string,
+    input: Omit<RoutineStep, "id" | "routineId">,
+  ): Promise<RoutineStep> {
+    return { ...input, id: newId("rs"), routineId };
+  }
+  async updateStep(): Promise<void> {}
+  async deleteStep(): Promise<void> {}
+  async reorderSteps(_r: string, _ids: string[]): Promise<void> {
+    void _r; void _ids;
+  }
+  async putStepResponse(_r: StepResponse | unknown): Promise<void> {
+    void _r;
   }
 }

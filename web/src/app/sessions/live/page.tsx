@@ -53,9 +53,9 @@ export default async function LiveSessionPage({
         Live session
       </h1>
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
-        A back-and-forth: you talk, it transcribes on this device, and it
-        reflects one thing back before handing the turn to you again. Early
-        scaffold — the reflections are scripted, and nothing is saved yet.
+        A back-and-forth: you talk or type, and it reflects one thing back
+        before handing the turn to you again. Early scaffold — the reflections
+        are scripted. When you wrap up, the session is kept in your list.
       </p>
       <SessionTurnLoop
         bridge={bridge}
@@ -63,6 +63,7 @@ export default async function LiveSessionPage({
         orientation={FIRST_SESSION_ORIENTATION}
         recurringTopics={recurringTopics}
         forceSummaryError={summary === "error"}
+        persist
       />
     </div>
   );

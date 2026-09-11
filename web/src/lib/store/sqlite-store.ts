@@ -20,11 +20,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, SettingSummary, Snapshot, Store, EntryLog } from "./types";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
+import type { Routine, RoutineStep, StepResponse, StepKind, RoutinePart } from "../routines";
+import type { SessionAnalysis } from "../session-analysis";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -41,6 +43,56 @@ export class SqliteStore implements Store {
   constructor(readonly location: string) {
     this.db = new DatabaseSync(location);
     this.db.exec(SCHEMA_SQL);
+    this.migrate();
+  }
+
+  /**
+   * Additive migrations for an EXISTING database. `CREATE TABLE IF NOT EXISTS`
+   * (above) makes new tables but never alters a table that already exists — so
+   * a column added to an existing table in a later version has to be added
+   * here, or an old dev DB keeps the old shape and a write to the new column
+   * fails ("table insights has no column named goal_id"). Each step is
+   * idempotent: it runs only when the column is missing, and preserves data.
+   */
+  private migrate(): void {
+    const hasColumn = (table: string, column: string): boolean =>
+      (this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some(
+        (c) => String(c.name) === column,
+      );
+    const addColumn = (table: string, column: string, decl: string): void => {
+      // SQLite ADD COLUMN cannot carry a REFERENCES clause, so the migrated
+      // column is a plain nullable TEXT; a fresh DB still gets the FK from
+      // SCHEMA_SQL. The column's existence is what the app needs.
+      if (!hasColumn(table, column)) {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+      }
+    };
+
+    // v7: provenance links on insights (goal/metric a capture raised).
+    addColumn("insights", "goal_id", "TEXT");
+    addColumn("insights", "metric_id", "TEXT");
+
+    // v9: real start/end times on a session. Deliberately NOT backfilled —
+    // existing sessions have no true time of day and inventing one would be a
+    // fabrication. They stay NULL and the UI omits the line.
+    addColumn("sessions", "started_at", "TEXT");
+    addColumn("sessions", "ended_at", "TEXT");
+
+    // v8: goal ↔ metrics is now many-to-many. Backfill the join from the old
+    // single goals.metric_id ONCE, gated by a meta flag — running it every open
+    // would resurrect a link the person later removed via setGoalMetrics.
+    const flag = this.db
+      .prepare("SELECT value FROM meta WHERE key = ?")
+      .get("goal_metrics_backfilled") as Row | undefined;
+    if (!flag) {
+      this.db.exec(
+        `INSERT OR IGNORE INTO goal_metrics (goal_id, metric_id)
+         SELECT id, metric_id FROM goals WHERE metric_id IS NOT NULL`,
+      );
+      this.db
+        .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
+        .run("goal_metrics_backfilled", "1");
+    }
   }
 
   /** Has this database ever been seeded? */
@@ -97,8 +149,8 @@ export class SqliteStore implements Store {
       put(
         `INSERT OR REPLACE INTO sessions
          (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
-          summary,transcript_status,agenda_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          summary,transcript_status,agenda_json,started_at,ended_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         data.sessions as (SessionLike & {
           interventionId?: string; phase?: string; agenda?: string[];
         })[],
@@ -106,6 +158,8 @@ export class SqliteStore implements Store {
           s.id, s.interventionId ?? "", s.ordinal, s.date, s.phase ?? "",
           s.status, s.moodBefore, s.moodAfter, s.summary,
           s.transcriptStatus, JSON.stringify(s.agenda ?? []),
+          // Seeded sessions have no real clock time. NULL, never invented.
+          s.startedAt ?? null, s.endedAt ?? null,
         ],
       );
 
@@ -147,9 +201,46 @@ export class SqliteStore implements Store {
         (x) => [x.metricId, x.areaId],
       );
       put(
+        `INSERT OR REPLACE INTO goal_metrics (goal_id,metric_id) VALUES (?,?)`,
+        data.goalMetrics ?? [],
+        (x) => [x.goalId, x.metricId],
+      );
+      put(
         `INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`,
         data.piemRatings ?? [],
         (r) => [r.observedOn, r.areaId, r.value],
+      );
+      put(
+        `INSERT OR REPLACE INTO piem_logs (id,area_id,observed_on,value,logged_at)
+         VALUES (?,?,?,?,?)`,
+        data.piemLogs ?? [],
+        (l) => [l.id, l.areaId, l.observedOn, l.value, l.loggedAt],
+      );
+      put(
+        `INSERT OR REPLACE INTO routines
+         (id,name,part,time_of_day,remind,sort) VALUES (?,?,?,?,?,?)`,
+        data.routines ?? [],
+        (r) => [
+          r.id, r.name, r.part, r.timeOfDay ?? null, r.remind ? 1 : 0,
+          (data.routines ?? []).indexOf(r),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO routine_steps
+         (id,routine_id,kind,metric_id,prompt,sort) VALUES (?,?,?,?,?,?)`,
+        data.routineSteps ?? [],
+        (s) => [
+          s.id, s.routineId, s.kind, s.metricId ?? null, s.prompt ?? null,
+          (data.routineSteps ?? [])
+            .filter((x) => x.routineId === s.routineId)
+            .indexOf(s),
+        ],
+      );
+      put(
+        `INSERT OR REPLACE INTO step_responses
+         (step_id,observed_on,text) VALUES (?,?,?)`,
+        data.stepResponses ?? [],
+        (r) => [r.stepId, r.observedOn, r.text],
       );
       this.db
         .prepare("INSERT OR REPLACE INTO meta (key,value) VALUES (?,?)")
@@ -226,6 +317,18 @@ export class SqliteStore implements Store {
       summary: str(r.summary),
       artefactIds: bySession.get(str(r.id)) ?? [],
       transcriptStatus: str(r.transcript_status) as SessionLike["transcriptStatus"],
+      // null stays null — a session with no recorded time shows no time
+      startedAt: r.started_at == null ? null : str(r.started_at),
+      endedAt: r.ended_at == null ? null : str(r.ended_at),
+      phase: r.phase == null ? null : str(r.phase),
+      agenda: ((): string[] => {
+        try {
+          const a = JSON.parse(str(r.agenda_json || "[]"));
+          return Array.isArray(a) ? (a as string[]) : [];
+        } catch {
+          return [];
+        }
+      })(),
     }));
 
     const artefacts = artefactRows.map(
@@ -258,12 +361,25 @@ export class SqliteStore implements Store {
       metricId: str(r.metric_id),
       areaId: str(r.area_id),
     }));
+    const goalMetrics = q("SELECT * FROM goal_metrics").map((r) => ({
+      goalId: str(r.goal_id),
+      metricId: str(r.metric_id),
+    }));
     const piemRatings = q(
       "SELECT * FROM piem_ratings ORDER BY observed_on",
     ).map((r) => ({
       observedOn: str(r.observed_on),
       areaId: str(r.area_id),
       value: Number(r.value),
+    }));
+    const piemLogs: PiemLog[] = q(
+      "SELECT * FROM piem_logs ORDER BY logged_at",
+    ).map((r) => ({
+      id: str(r.id),
+      areaId: str(r.area_id),
+      observedOn: str(r.observed_on),
+      value: Number(r.value),
+      loggedAt: str(r.logged_at),
     }));
     const entryLogs = q(
       "SELECT * FROM entry_logs ORDER BY logged_at",
@@ -274,10 +390,82 @@ export class SqliteStore implements Store {
       value: numOrUndef(r.value),
       loggedAt: str(r.logged_at),
     }));
+    const insights = q(
+      "SELECT * FROM insights ORDER BY created_at",
+    ).map((r) => ({
+      id: str(r.id),
+      text: str(r.text),
+      source: str(r.source) as Insight["source"],
+      sessionId: r.session_id === null ? null : str(r.session_id),
+      goalId: r.goal_id === null ? null : str(r.goal_id),
+      metricId: r.metric_id === null ? null : str(r.metric_id),
+      createdAt: str(r.created_at),
+      observedOn: str(r.observed_on),
+    }));
+
+    const sits = q("SELECT * FROM sits ORDER BY created_at").map((r) => ({
+      id: str(r.id),
+      observedOn: str(r.observed_on),
+      useful: Number(r.useful),
+      createdAt: str(r.created_at),
+    }));
+
+    const routines: Routine[] = q("SELECT * FROM routines ORDER BY sort").map(
+      (r) => ({
+        id: str(r.id),
+        name: str(r.name),
+        part: str(r.part) as RoutinePart,
+        timeOfDay: r.time_of_day == null ? undefined : str(r.time_of_day),
+        remind: Number(r.remind) === 1,
+      }),
+    );
+    const routineSteps: RoutineStep[] = q(
+      "SELECT * FROM routine_steps ORDER BY routine_id, sort",
+    ).map((r) => ({
+      id: str(r.id),
+      routineId: str(r.routine_id),
+      kind: str(r.kind) as StepKind,
+      metricId: r.metric_id == null ? null : str(r.metric_id),
+      prompt: r.prompt == null ? undefined : str(r.prompt),
+    }));
+    const stepResponses: StepResponse[] = q(
+      "SELECT * FROM step_responses ORDER BY observed_on",
+    ).map((r) => ({
+      stepId: str(r.step_id),
+      observedOn: str(r.observed_on),
+      text: str(r.text),
+    }));
+
+    // One row per modality per run, folded into one record per session.
+    const analysisRows = q(
+      "SELECT * FROM session_analyses ORDER BY created_at",
+    );
+    const bySessionAnalysis = new Map<string, SessionAnalysis>();
+    for (const r of analysisRows) {
+      const sid = str(r.session_id);
+      const existing = bySessionAnalysis.get(sid);
+      const modality = {
+        ...(JSON.parse(str(r.body_json)) as Record<string, unknown>),
+        modalityId: str(r.modality_id),
+        model: str(r.model),
+        version: Number(r.version),
+        createdAt: str(r.created_at),
+      } as SessionAnalysis["modalities"][number];
+      if (existing) existing.modalities.push(modality);
+      else
+        bySessionAnalysis.set(sid, {
+          id: str(r.id),
+          sessionId: sid,
+          createdAt: str(r.created_at),
+          modalities: [modality],
+        });
+    }
+    const sessionAnalyses = [...bySessionAnalysis.values()];
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, piemRatings, entryLogs,
+      areas, goalAreas, metricAreas, goalMetrics, piemRatings, piemLogs, entryLogs, insights, sits,
+      routines, routineSteps, stepResponses, sessionAnalyses,
     };
   }
 
@@ -300,6 +488,17 @@ export class SqliteStore implements Store {
       .run(e.metricId, e.observedOn, e.state, e.value ?? null, e.note ?? null);
   }
 
+  async addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog> {
+    const id = newId("pl");
+    this.db
+      .prepare(
+        `INSERT INTO piem_logs (id,area_id,observed_on,value,logged_at)
+         VALUES (?,?,?,?,?)`,
+      )
+      .run(id, e.areaId, e.observedOn, e.value, e.loggedAt);
+    return { id, ...e };
+  }
+
   async addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog> {
     const id = newId("el");
     this.db
@@ -309,6 +508,132 @@ export class SqliteStore implements Store {
       )
       .run(id, e.metricId, e.observedOn, e.value ?? null, e.loggedAt);
     return { id, ...e };
+  }
+
+  async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
+    const id = newId("in");
+    this.db
+      .prepare(
+        `INSERT INTO insights (id,text,source,session_id,goal_id,metric_id,created_at,observed_on)
+         VALUES (?,?,?,?,?,?,?,?)`,
+      )
+      .run(id, e.text, e.source, e.sessionId ?? null, e.goalId ?? null, e.metricId ?? null, e.createdAt, e.observedOn);
+    return { id, ...e };
+  }
+
+  async createSit(e: Omit<Sit, "id">): Promise<Sit> {
+    const id = newId("sit");
+    this.db
+      .prepare(
+        `INSERT INTO sits (id,observed_on,useful,created_at) VALUES (?,?,?,?)`,
+      )
+      .run(id, e.observedOn, e.useful, e.createdAt);
+    return { id, ...e };
+  }
+
+  async createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+    startedAt?: string | null;
+    endedAt?: string | null;
+  }): Promise<SessionLike> {
+    const id = newId("sess");
+    const row = this.db
+      .prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 AS n FROM sessions")
+      .get() as Row;
+    const ordinal = Number(row.n);
+    const status = input.status ?? "complete";
+    const transcriptStatus = input.transcriptStatus ?? "none";
+    const moodBefore = input.moodBefore ?? null;
+    const moodAfter = input.moodAfter ?? null;
+    const startedAt = input.startedAt ?? null;
+    const endedAt = input.endedAt ?? null;
+    // phase: a live session is "open" until it is wrapped up. It is not
+    // "closed" the moment it is created any more — the row now exists from the
+    // moment the session opens, so things captured during it can link to it.
+    const phase = status === "in_progress" ? "open" : "closed";
+    this.db
+      .prepare(
+        `INSERT INTO sessions
+         (id,intervention_id,ordinal,date,phase,status,mood_before,mood_after,
+          summary,transcript_status,agenda_json,started_at,ended_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        id, "live", ordinal, input.date, phase, status, moodBefore, moodAfter,
+        input.summary, transcriptStatus, "[]", startedAt, endedAt,
+      );
+    return {
+      id, ordinal, date: input.date, status, moodBefore, moodAfter,
+      summary: input.summary, artefactIds: [], transcriptStatus,
+      startedAt, endedAt,
+    };
+  }
+
+  async updateSession(
+    id: string,
+    patch: Partial<
+      Pick<
+        SessionLike,
+        "summary" | "status" | "transcriptStatus" | "moodBefore" | "moodAfter" | "endedAt"
+      >
+    >,
+  ): Promise<void> {
+    const col: Record<string, string> = {
+      summary: "summary", status: "status",
+      transcriptStatus: "transcript_status",
+      moodBefore: "mood_before", moodAfter: "mood_after",
+      endedAt: "ended_at",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    // Wrapping a session up also closes its phase.
+    if (patch.status && patch.status !== "in_progress") {
+      sets.push("phase = ?");
+      vals.push("closed");
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db
+      .prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ?`)
+      .run(...(vals as never[]));
+  }
+
+  async deleteSession(id: string): Promise<void> {
+    // artefacts.session_id is ON DELETE SET NULL, so anything made in it
+    // survives unattached rather than being destroyed with the row.
+    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+  }
+
+  async createArtefact(input: {
+    kind: string;
+    sessionId?: string | null;
+    createdAt: string;
+    body: unknown;
+  }): Promise<{ id: string }> {
+    const id = newId("art");
+    // The body is stored whole and read back as a CbtArtefact, so the id it
+    // carries must match the row's id or the two disagree on reload.
+    const body =
+      input.body && typeof input.body === "object"
+        ? { ...(input.body as Record<string, unknown>), id }
+        : input.body;
+    this.db
+      .prepare(
+        `INSERT INTO artefacts (id,kind,session_id,created_at,body_json)
+         VALUES (?,?,?,?,?)`,
+      )
+      .run(id, input.kind, input.sessionId ?? null, input.createdAt, JSON.stringify(body));
+    return { id };
   }
 
   async putPiem(
@@ -481,6 +806,32 @@ export class SqliteStore implements Store {
     }
   }
 
+  async setGoalMetrics(goalId: string, metricIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM goal_metrics WHERE goal_id = ?").run(goalId);
+      const stmt = this.db.prepare(
+        "INSERT OR IGNORE INTO goal_metrics (goal_id,metric_id) VALUES (?,?)",
+      );
+      for (const m of metricIds) stmt.run(goalId, m);
+      // Keep goals.metric_id meaningful as the PRIMARY measure: if the goal had
+      // none and now has associations, adopt the first as primary (never clear
+      // an existing primary).
+      const row = this.db
+        .prepare("SELECT metric_id FROM goals WHERE id = ?")
+        .get(goalId) as Row | undefined;
+      if (row && row.metric_id == null && metricIds.length > 0) {
+        this.db
+          .prepare("UPDATE goals SET metric_id = ? WHERE id = ?")
+          .run(metricIds[0], goalId);
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
   async setAreas(areas: Area[]): Promise<void> {
     this.db.exec("BEGIN");
     try {
@@ -544,6 +895,140 @@ export class SqliteStore implements Store {
 
   async deleteTask(id: string): Promise<void> {
     this.db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
+  }
+
+  // ---- routines / check-ins ----------------------------------------------
+
+  async createRoutine(input: Omit<Routine, "id">): Promise<Routine> {
+    const routine: Routine = { ...input, id: newId("r") };
+    this.db
+      .prepare(
+        `INSERT INTO routines (id,name,part,time_of_day,remind,sort)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(
+        routine.id, routine.name, routine.part, routine.timeOfDay ?? null,
+        routine.remind ? 1 : 0, this.nextSort("routines"),
+      );
+    return routine;
+  }
+
+  async updateRoutine(
+    id: string,
+    patch: Partial<Omit<Routine, "id">>,
+  ): Promise<void> {
+    const col: Record<string, string> = {
+      name: "name", part: "part", timeOfDay: "time_of_day", remind: "remind",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(k === "remind" ? (v ? 1 : 0) : (v ?? null));
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db
+      .prepare(`UPDATE routines SET ${sets.join(", ")} WHERE id = ?`)
+      .run(...(vals as never[]));
+  }
+
+  async deleteRoutine(id: string): Promise<void> {
+    // routine_steps and their step_responses cascade via the schema's FKs.
+    this.db.prepare("DELETE FROM routines WHERE id = ?").run(id);
+  }
+
+  async reorderRoutines(orderedIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      const stmt = this.db.prepare("UPDATE routines SET sort = ? WHERE id = ?");
+      orderedIds.forEach((id, i) => stmt.run(i, id));
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async addStep(
+    routineId: string,
+    input: Omit<RoutineStep, "id" | "routineId">,
+  ): Promise<RoutineStep> {
+    const step: RoutineStep = { ...input, id: newId("rs"), routineId };
+    const next = this.db
+      .prepare(
+        "SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM routine_steps WHERE routine_id = ?",
+      )
+      .get(routineId) as Row;
+    this.db
+      .prepare(
+        `INSERT INTO routine_steps (id,routine_id,kind,metric_id,prompt,sort)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(
+        step.id, routineId, step.kind, step.metricId ?? null,
+        step.prompt ?? null, Number(next.n),
+      );
+    return step;
+  }
+
+  async updateStep(
+    id: string,
+    patch: Partial<Omit<RoutineStep, "id" | "routineId">>,
+  ): Promise<void> {
+    const col: Record<string, string> = {
+      kind: "kind", metricId: "metric_id", prompt: "prompt",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db
+      .prepare(`UPDATE routine_steps SET ${sets.join(", ")} WHERE id = ?`)
+      .run(...(vals as never[]));
+  }
+
+  async deleteStep(id: string): Promise<void> {
+    // step_responses cascade via the schema's FK.
+    this.db.prepare("DELETE FROM routine_steps WHERE id = ?").run(id);
+  }
+
+  async reorderSteps(routineId: string, orderedIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      const stmt = this.db.prepare(
+        "UPDATE routine_steps SET sort = ? WHERE id = ? AND routine_id = ?",
+      );
+      orderedIds.forEach((id, i) => stmt.run(i, id, routineId));
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async putStepResponse(
+    r: StepResponse | { stepId: string; observedOn: string; clear: true },
+  ): Promise<void> {
+    if ("clear" in r) {
+      this.db
+        .prepare("DELETE FROM step_responses WHERE step_id = ? AND observed_on = ?")
+        .run(r.stepId, r.observedOn);
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO step_responses (step_id,observed_on,text)
+         VALUES (?,?,?)
+         ON CONFLICT(step_id, observed_on) DO UPDATE SET text = excluded.text`,
+      )
+      .run(r.stepId, r.observedOn, r.text);
   }
 
   close(): void {

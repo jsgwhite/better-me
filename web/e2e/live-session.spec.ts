@@ -11,11 +11,21 @@ import AxeBuilder from "@axe-core/playwright";
 
 const ROUTE = "/sessions/live";
 
+/**
+ * Open the loop ("just start"), and flip on the test-only "Sample input" toggle
+ * so the canned "Add a sample turn" button is available. Typing is the default
+ * now; the sample turns are behind a toggle that goes away after testing.
+ */
+async function justStart(page: Page) {
+  await page.getByRole("button", { name: "Just start talking" }).click();
+  await page.getByRole("checkbox", { name: "Sample input (test)" }).check();
+}
+
 /** Open with "No target" so the 6-person-turn wrap fallback is in play. */
 async function startAndTakeTurns(page: Page, n: number) {
   await page.goto(ROUTE);
   await page.getByRole("button", { name: "No target" }).click();
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
   for (let i = 1; i <= n; i++) {
     await page.getByRole("button", { name: "Add a sample turn" }).click();
     await expect(page.getByText("Reflection", { exact: true })).toHaveCount(i);
@@ -159,16 +169,15 @@ test("L10 choosing an opener seeds it as the tool's first turn", async ({
   await expect(convo.getByRole("listitem")).toHaveCount(1);
   await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
   await expect(convo).toContainText(openerText);
-  await expect(
-    page.getByRole("button", { name: "Add a sample turn" }),
-  ).toBeVisible();
+  // the loop is ready for the next turn — the input is there
+  await expect(page.locator("#turn-draft")).toBeVisible();
 });
 
 test("L11 'just start' begins with the person's turn, no seeded turn", async ({
   page,
 }) => {
   await page.goto(ROUTE);
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
   await expect(page.getByRole("list", { name: "Session so far" })).toHaveCount(0);
   await page.getByRole("button", { name: "Add a sample turn" }).click();
   const convo = page.getByRole("list", { name: "Session so far" });
@@ -183,7 +192,7 @@ test("L12 the target defaults to 10 min and the strip shows the chosen setup", a
     "aria-pressed",
     "true",
   );
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
   // the muted strip carries the setup, once, and there is no countdown/clock
   await expect(page.getByText("~10 min")).toBeVisible();
   await expect(page.getByText(/\d+:\d\d/)).toHaveCount(0);
@@ -195,7 +204,7 @@ test("L13 a turn target fires the wrap offer with wording that names it", async 
   await page.goto(ROUTE);
   await page.getByRole("button", { name: /count turns instead/i }).click();
   await page.getByRole("button", { name: "3 turns" }).click();
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
 
   for (let i = 1; i <= 2; i++) {
     await page.getByRole("button", { name: "Add a sample turn" }).click();
@@ -212,7 +221,7 @@ test("L14 'just listening' warns it is not real listening and echoes as question
 }) => {
   await page.goto(ROUTE);
   await page.getByRole("radio", { name: "Just listening" }).click();
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
 
   await expect(page.getByText(/not real listening/i)).toBeVisible();
   await page.getByRole("button", { name: "Add a sample turn" }).click();
@@ -227,7 +236,7 @@ test("L15 with a goal set, the close screen asks it back and stores the answer",
 }) => {
   await page.goto(ROUTE);
   await page.getByLabel(/what would make this worth your time/i).fill("stop rehearsing Thursday");
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
   await page.getByRole("button", { name: "Add a sample turn" }).click();
   await expect(page.getByText("Reflection", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Wrap up" }).first().click();
@@ -269,7 +278,7 @@ test("L17 the summary names the goal verbatim and its own provenance", async ({
   await page
     .getByLabel(/what would make this worth your time/i)
     .fill("stop rehearsing Thursday");
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
   await page.getByRole("button", { name: "Add a sample turn" }).click();
   await expect(page.getByText("Reflection", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Wrap up" }).first().click();
@@ -288,7 +297,7 @@ test("L18 a summary that does not come back offers one retry, never a fake", asy
   page,
 }) => {
   await page.goto(`${ROUTE}?summary=error`);
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
   await page.getByRole("button", { name: "Add a sample turn" }).click();
   await expect(page.getByText("Reflection", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Wrap up" }).first().click();
@@ -306,12 +315,9 @@ test("L19 a typed turn can be composed and sent without any microphone", async (
 }) => {
   await page.goto(ROUTE);
   await page.getByRole("button", { name: "No target" }).click();
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await justStart(page);
 
-  // Switch to typing — no draft box until then.
-  await expect(page.locator("#turn-draft")).toHaveCount(0);
-  await page.getByRole("button", { name: "Type", exact: true }).click();
-
+  // Typing is the default — the draft box is always there.
   const draft = page.locator("#turn-draft");
   await expect(draft).toBeVisible();
   // Send is inert until there is something to say.
@@ -336,8 +342,7 @@ test("L20 a typed draft is editable before it is sent, and nothing goes out on i
 }) => {
   await page.goto(ROUTE);
   await page.getByRole("button", { name: "No target" }).click();
-  await page.getByRole("button", { name: "Just start talking" }).click();
-  await page.getByRole("button", { name: "Type", exact: true }).click();
+  await justStart(page);
 
   const draft = page.locator("#turn-draft");
   await draft.pressSequentially("worried abut work");
@@ -374,4 +379,57 @@ test("L7 no critical or serious a11y violations across the loop", async ({
   await scan("mid-loop");
   await page.getByRole("button", { name: "Wrap up" }).first().click();
   await scan("wrapping");
+});
+
+test("L21 wrapping up a live session keeps it in the sessions list", async ({
+  page,
+}) => {
+  await page.goto("/sessions");
+  const before = await page.getByRole("heading", { level: 2 }).count();
+
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByText(/session ended/i)).toBeVisible();
+  // The write is awaited and its outcome stated, so the gate waits on the
+  // confirmation rather than on a timer. A fire-and-forget save used to need a
+  // waitForTimeout here, which meant the test could pass while the save failed.
+  await expect(page.getByText(/It is kept in your sessions list\./)).toBeVisible();
+
+  await page.goto("/sessions");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(before + 1);
+});
+
+test("L22 an issue raised during a session is attached to that session", async ({
+  page,
+}) => {
+  // The session row exists from the moment the loop opens, so a capture made
+  // while it is running can carry its id. Before that it was orphaned by
+  // construction: the row did not exist until the session closed.
+  const statement = `the clock by the bed ${Date.now()}`;
+
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+
+  // raise it from the wrap-up capture
+  await page.getByRole("button", { name: "Issue", exact: true }).click();
+  await page.getByRole("textbox").last().fill(statement);
+  await page.getByRole("button", { name: /Raise it|Keep it/ }).first().click();
+
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByText(/It is kept in your sessions list\./)).toBeVisible();
+
+  // it shows on that session's own detail, under what was raised
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).first().click();
+  const raised = page.locator("section", {
+    has: page.getByRole("heading", { name: "Raised during this session" }),
+  });
+  await expect(raised.getByText(statement)).toBeVisible();
 });

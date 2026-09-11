@@ -29,6 +29,20 @@ export interface SessionLike {
   summary: string;
   artefactIds: string[];
   transcriptStatus: "none" | "recorded" | "transcribed";
+  /**
+   * Real clock times, or null. A seeded session has no true time of day, so it
+   * stays null and the UI omits it — never a dash standing in for a time that
+   * was never recorded.
+   */
+  startedAt?: string | null;
+  endedAt?: string | null;
+  /**
+   * The structured CBT phase, for sessions that have one. A live session has
+   * "open"/"closed" and no rubric behind it, so the detail screen shows the
+   * phase rail only when the phase is a real SESSION_PHASES id.
+   */
+  phase?: string | null;
+  agenda?: string[];
 }
 
 /** Structural subset of a stored transcript. */

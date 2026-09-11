@@ -25,6 +25,8 @@ import {
   rememberVoice,
 } from "@/lib/meditation-voices";
 import { SpeakButton } from "@/components/speak-button";
+import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { MeditationUseful } from "@/components/meditation-useful";
 
 type RunPhase = "setup" | "running" | "paused" | "done";
 
@@ -80,8 +82,16 @@ export function MeditationPlayer({
   const [minutes, setMinutes] = useState(initialMinutes);
   const [bed, setBed] = useState<SoundBed>("brown");
   const [rate, setRate] = useState(DEFAULT_RATE);
+  // Per-channel base levels, chosen on the setup screen (two sliders).
   const [voiceVol, setVoiceVol] = useState(1);
   const [bedVol, setBedVol] = useState(0.25);
+  // The running sit gets ONE master multiplier plus a toggle each for voice and
+  // background, so either can be silenced without leaving the sit. Master
+  // defaults to full — it only ever attenuates the setup mix.
+  const [masterVol, setMasterVol] = useState(1);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
+  const bedLevel = soundOn ? bedVol * masterVol : 0;
   const [hideTime, setHideTime] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceURI, setVoiceURI] = useState("");
@@ -107,6 +117,10 @@ export function MeditationPlayer({
       typeof window !== "undefined" && "speechSynthesis" in window,
     );
     setRecentVoices(readRecentVoices());
+    // Clear an engine left wedged by a previous page/tab (Chrome can report
+    // speaking:true forever while firing no events and playing nothing, which
+    // would queue every cue of this sit behind a phantom).
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   }, []);
 
   useEffect(() => {
@@ -132,21 +146,93 @@ export function MeditationPlayer({
 
   const voiceGroups = groupVoices(voices, recentVoices, uiLang());
 
+  const utterRef = useRef<SpeechSynthesisUtterance | null>(null);
+  /*
+   * Once the chosen voice has proved silent, stop asking for it.
+   *
+   * macOS ships downloadable voices that enumerate but never play a sound —
+   * they fire no start, no end, no error, so nothing in the API reports the
+   * problem. If a cue never starts we fall back to the browser's own default
+   * voice for the rest of the sit and say so on screen, rather than letting the
+   * whole meditation run in silence.
+   */
+  const useDefaultVoiceRef = useRef(false);
+  const cueWatchRef = useRef<number | null>(null);
+  const [voiceFellBack, setVoiceFellBack] = useState(false);
+
   const speak = useCallback(
     (text: string) => {
-      if (!hasSpeech) return;
+      if (!hasSpeech || !voiceOn) return;
       const synth = window.speechSynthesis;
-      const u = new SpeechSynthesisUtterance(text);
-      const v = voices.find((x) => x.voiceURI === voiceURI);
-      if (v) u.voice = v;
-      u.rate = rate;
-      u.volume = voiceVol;
-      synth.cancel();
-      synth.resume(); // Chrome sometimes parks the queue after cancel()
-      synth.speak(u);
+
+      const say = (withChosenVoice: boolean) => {
+        const u = new SpeechSynthesisUtterance(text);
+        if (withChosenVoice) {
+          const v = voices.find((x) => x.voiceURI === voiceURI);
+          if (v) u.voice = v;
+        }
+        u.rate = rate;
+        u.volume = voiceVol * masterVol;
+        utterRef.current = u;
+
+        let began = false;
+        u.onstart = () => {
+          began = true;
+          if (cueWatchRef.current) window.clearTimeout(cueWatchRef.current);
+          cueWatchRef.current = null;
+        };
+
+        // Same verified sequence as the sample button: cancel ALWAYS, then let
+        // the queue drain before resume()+speak(). Chrome drops an utterance
+        // spoken in the same tick as cancel() and parks the queue afterwards.
+        synth.cancel();
+        window.setTimeout(() => {
+          synth.resume();
+          synth.speak(u);
+        }, 120);
+
+        // Only the chosen voice gets a watchdog; if the default is silent too
+        // the engine itself is gone and there is nothing left to fall back to.
+        if (!withChosenVoice) return;
+        if (cueWatchRef.current) window.clearTimeout(cueWatchRef.current);
+        cueWatchRef.current = window.setTimeout(() => {
+          if (began || utterRef.current !== u) return;
+          useDefaultVoiceRef.current = true;
+          setVoiceFellBack(true);
+          synth.cancel();
+          window.setTimeout(() => say(false), 150);
+        }, 2500);
+      };
+
+      say(!useDefaultVoiceRef.current);
     },
-    [hasSpeech, voices, voiceURI, rate, voiceVol],
+    [hasSpeech, voiceOn, voices, voiceURI, rate, voiceVol, masterVol],
   );
+
+  // Unlock speechSynthesis from inside a user gesture. Chrome only lets
+  // speak() run from a timer once the engine has been started at least once
+  // during a real click; begin()/resumeSit() await audio + wake-lock before the
+  // clock starts, so by the time the first cue fires there is no activation left
+  // and every cue is silently dropped (the "Hear a sample" button works only
+  // because it speaks straight from its own onClick). Speaking one inaudible
+  // utterance synchronously, before any await, warms and unlocks the engine.
+  const primeSpeech = useCallback(() => {
+    if (!hasSpeech || !voiceOn) return;
+    const synth = window.speechSynthesis;
+    try {
+      // No cancel() here: cancel-then-speak in the same tick is the very bug
+      // that drops the utterance, and the mount effect already cleared any
+      // inherited wedge. Real (short) text rather than whitespace, which can
+      // stick in Chrome's queue as permanently "speaking"; volume 0 keeps the
+      // warm-up silent while it unlocks the engine inside the click.
+      synth.resume();
+      const warm = new SpeechSynthesisUtterance("ok");
+      warm.volume = 0;
+      synth.speak(warm);
+    } catch {
+      /* engine unavailable — the sit still runs with bell + bed */
+    }
+  }, [hasSpeech, voiceOn]);
 
   // The clock reads the current speak() through a ref, so moving the pace or
   // volume slider takes effect on the next cue without tearing down the timer,
@@ -155,6 +241,11 @@ export function MeditationPlayer({
   useEffect(() => {
     speakRef.current = speak;
   }, [speak]);
+
+  // Master volume or the sound toggle changing mid-sit glides the bed now.
+  useEffect(() => {
+    audioRef.current?.setBedVolume(bedLevel);
+  }, [bedLevel]);
 
   const releaseWake = useCallback(() => {
     void wakeRef.current?.release().catch(() => {});
@@ -172,6 +263,8 @@ export function MeditationPlayer({
   const teardown = useCallback(() => {
     if (timerRef.current) window.clearInterval(timerRef.current);
     timerRef.current = null;
+    if (cueWatchRef.current) window.clearTimeout(cueWatchRef.current);
+    cueWatchRef.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
     void audioRef.current?.close();
     audioRef.current = null;
@@ -277,6 +370,7 @@ export function MeditationPlayer({
   }, [phase, tickMs]);
 
   async function begin() {
+    primeSpeech(); // synchronous, inside the click — unlocks speech for the sit
     const med = buildMeditation(minutes * 60);
     medRef.current = med;
     cueIdxRef.current = 0;
@@ -286,7 +380,7 @@ export function MeditationPlayer({
     setCurCue("");
     setRecentVoices((r) => rememberVoice(voiceURI, r));
     const audio = new MeditationAudio();
-    audio.setBedVolume(bedVol);
+    audio.setBedVolume(bedLevel);
     audioRef.current = audio;
     await audio.start(bed); // user gesture unlocks audio
     audio.bell(220);
@@ -295,9 +389,10 @@ export function MeditationPlayer({
   }
 
   async function resumeSit() {
+    primeSpeech(); // re-unlock speech after a pause, same reason as begin()
     await audioRef.current?.resume();
     await audioRef.current?.start(bed);
-    audioRef.current?.setBedVolume(bedVol);
+    audioRef.current?.setBedVolume(bedLevel);
     await acquireWake();
     setPhase("running");
   }
@@ -413,7 +508,12 @@ export function MeditationPlayer({
                     voiceURI={voiceURI}
                     rate={rate}
                     volume={voiceVol}
-                    onStart={() => pickVoice(voiceURI)}
+                    // NO onStart here. It used to call pickVoice(), firing
+                    // setState *during* SpeakButton.start() — the re-render
+                    // raced cancel()->speak() and Chrome reported 'interrupted',
+                    // i.e. silence. The voice already arrives as the voiceURI
+                    // prop, so this was redundant as well as harmful. The select
+                    // remembers the voice on change; auditioning need not.
                     className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
                   />
                 </div>
@@ -520,13 +620,16 @@ export function MeditationPlayer({
                 onChange={(e) => {
                   const v = Number(e.target.value);
                   setBedVol(v);
-                  audioRef.current?.setBedVolume(v);
+                  audioRef.current?.setBedVolume(soundOn ? v * masterVol : 0);
                 }}
                 aria-label="Background volume"
                 className="w-40 accent-amber-600"
               />
               <span className="tabular-nums">{bedVol.toFixed(2)}</span>
             </label>
+            <p className="text-xs text-neutral-400">
+              A master volume and voice/sound toggles appear while you sit.
+            </p>
           </fieldset>
 
           <label className="flex items-center gap-2 text-sm text-neutral-300">
@@ -580,6 +683,12 @@ export function MeditationPlayer({
               {aboutMinutesLeft(remaining)}
             </p>
           )}
+          {voiceFellBack && (
+            <p role="status" className="max-w-sm text-xs text-amber-400">
+              The voice you chose stayed silent, so the browser&apos;s default
+              voice is reading the cues.
+            </p>
+          )}
           <div className="flex gap-2">
             {phase === "running" ? (
               <button
@@ -606,6 +715,53 @@ export function MeditationPlayer({
               Stop
             </button>
           </div>
+
+          {/* Adjust the sound without leaving the sit. */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <label className="flex items-center gap-2 text-xs text-neutral-400">
+              <span aria-hidden="true">🔊</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={masterVol}
+                onChange={(e) => setMasterVol(Number(e.target.value))}
+                aria-label="Volume"
+                className="w-28 accent-amber-600"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setVoiceOn((v) => !v)}
+              aria-pressed={voiceOn}
+              className={`rounded border px-2.5 py-1 text-xs ${
+                voiceOn
+                  ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+              }`}
+            >
+              Voice {voiceOn ? "on" : "off"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundOn((v) => !v)}
+              aria-pressed={soundOn}
+              className={`rounded border px-2.5 py-1 text-xs ${
+                soundOn
+                  ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+              }`}
+            >
+              Sound {soundOn ? "on" : "off"}
+            </button>
+          </div>
+
+          {phase === "paused" && (
+            <div className="w-full max-w-sm text-left">
+              <InsightCaptureFor source="meditation" />
+            </div>
+          )}
         </div>
       )}
 
@@ -619,6 +775,11 @@ export function MeditationPlayer({
               ? `You stopped after ${aboutMinutesElapsed(elapsedSec)}.`
               : `That is the end of the ${minutes} minutes. Take a moment before moving on.`}
           </p>
+
+          <div className="mx-auto max-w-sm border-y border-neutral-800 py-4">
+            <MeditationUseful />
+          </div>
+
           <div className="flex justify-center gap-2 pt-2">
             <button
               type="button"

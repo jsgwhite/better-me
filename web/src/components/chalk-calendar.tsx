@@ -30,7 +30,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import rough from "roughjs";
 import { SpeakButton } from "@/components/speak-button";
-import { Sparkline } from "@/components/sparkline";
 import { AreaIcon } from "@/components/piem";
 import type { Area } from "@/lib/piem";
 import type { PiemRating } from "@/lib/store/types";
@@ -578,26 +577,13 @@ function DayEntry({
           <span className="text-sm text-neutral-200">
             Logged {logged.length} of {metrics.length} metrics
           </span>
-          <ul className="mt-1.5 space-y-1">
+          <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
             {logged.map((m) => (
-              <li key={m.id} className="flex items-center gap-3">
-                <span className="w-24 shrink-0 truncate text-xs text-neutral-300">
-                  {m.name}
-                </span>
-                <Sparkline
-                  metric={m}
-                  entries={entries}
-                  days={14}
-                  endOn={event.on}
-                  width={120}
-                  height={22}
-                />
+              <li key={m.id} className="text-xs text-neutral-300">
+                {m.name}
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-[11px] text-neutral-400">
-            The last 14 days up to this one. Nothing here is a target.
-          </p>
         </div>
       );
     }

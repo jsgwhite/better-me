@@ -1,14 +1,18 @@
 import Link from "next/link";
-import { sessions, artefactsForSession } from "@/lib/cbt-fixtures";
+import { getStore } from "@/lib/store";
 
 /**
- * /sessions — the list of past CBT sessions.
+ * /sessions — the list of past sessions.
  *
  * The multi-metric dashboard and the topic map now live on
- * `/sessions/analysis`; this page is just the list so it stays short and fast.
- * Server component — read-only rendering, no client JS.
+ * `/sessions/analysis`; this page is just the list. Reads through the store so
+ * a live session you wrapped up shows here alongside the seeded ones — so it
+ * must be force-dynamic (a build-time snapshot would freeze the list).
  */
-export default function SessionsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function SessionsPage() {
+  const { sessions } = await getStore().read();
   const ordered = [...sessions].sort((a, b) => b.ordinal - a.ordinal);
 
   return (
@@ -42,7 +46,7 @@ export default function SessionsPage() {
 
       <ul className="space-y-3">
         {ordered.map((s) => {
-          const n = artefactsForSession(s.id).length;
+          const n = s.artefactIds.length;
           return (
             <li key={s.id}>
               <Link
@@ -89,9 +93,6 @@ export default function SessionsPage() {
                     <span className="tabular-nums">
                       mood {s.moodBefore} → {s.moodAfter}
                     </span>
-                  )}
-                  {s.agenda.length > 0 && (
-                    <span>{s.agenda.length} agenda items</span>
                   )}
                 </div>
               </Link>

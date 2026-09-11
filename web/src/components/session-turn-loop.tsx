@@ -11,9 +11,10 @@
  * The tool's move comes from `oneReflectionFor` (scripted). State is React
  * only — a reload does not resume, and the audio buffer is gone.
  *
- * Two input modes: "sample" (deterministic canned person-turns, the path the
- * e2e gate drives) and "microphone" (real capture → local Whisper via
- * `/api/transcribe`).
+ * Input: type by default (the always-present draft box), with a mic button to
+ * dictate — anything dictated lands in the draft to correct before sending. A
+ * test-only "Sample input" toggle exposes deterministic canned turns (the path
+ * the e2e gate drives); it goes away after the testing phase.
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -38,10 +39,11 @@ import {
   type SummaryJobStatus,
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
+import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { startLiveSession, finishLiveSession } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 
-type Mode = "sample" | "microphone" | "type";
 
 const SAMPLE_TURNS = [
   "Last night was rough again. I kept going over the deadline on Thursday.",
@@ -81,6 +83,9 @@ export interface SessionTurnLoopProps {
   active?: boolean;
   /** fired once when the session reaches `closed` */
   onClosed?: () => void;
+  /** persist the session on close so it shows in the sessions list (the live
+   *  session sets this; the ephemeral full flow does not) */
+  persist?: boolean;
 }
 
 export function SessionTurnLoop({
@@ -93,14 +98,29 @@ export function SessionTurnLoop({
   carried = null,
   active = true,
   onClosed,
+  persist = false,
 }: SessionTurnLoopProps) {
   const [session, dispatch] = useReducer(advance, undefined, () =>
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
   );
-  const [mode, setMode] = useState<Mode>("sample");
+  // Type is the default and always available. "Sample input" is a test-only
+  // toggle (canned turns) that goes away after the testing phase.
+  const [sampleMode, setSampleMode] = useState(false);
   const [micAvailable, setMicAvailable] = useState(false);
   const [autoSpeak, setAutoSpeakState] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /*
+   * The id of the row this session was opened as, when `persist` is on.
+   *
+   * It exists from OPEN so that anything captured mid-session has something to
+   * link to — at close time it would already be too late. Null means the open
+   * write did not land, and the loop says so rather than quietly discarding the
+   * session at the end.
+   */
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<
+    "idle" | "opening" | "open" | "saved" | "not_kept"
+  >("idle");
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   // The turn being composed: typed from scratch, or a transcription handed
@@ -163,14 +183,36 @@ export function SessionTurnLoop({
     }
   }, [active, stopStream]);
 
-  // tell the host the session closed, once.
+  // tell the host the session closed, once — and (only for a real live session,
+  // not the ephemeral flow) wrap up the row that was opened when it started.
   const closedFiredRef = useRef(false);
   useEffect(() => {
     if (session.phase === "closed" && !closedFiredRef.current) {
       closedFiredRef.current = true;
+      if (persist) {
+        const id = storeId;
+        // The write is awaited and its outcome shown. It used to be fire and
+        // forget, so a failed save looked exactly like a successful one.
+        void (async () => {
+          if (!id) {
+            setSaveState("not_kept");
+            setNotice(
+              "This session was not kept — it could not be opened in your list when it started.",
+            );
+            return;
+          }
+          const r = await finishLiveSession(id, personTranscript(session));
+          if (r.saved) {
+            setSaveState("saved");
+          } else {
+            setSaveState("not_kept");
+            setNotice(`This session was not kept — ${r.reason}.`);
+          }
+        })();
+      }
       onClosed?.();
     }
-  }, [session.phase, onClosed]);
+  }, [session.phase, onClosed, persist, session, storeId]);
 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -226,6 +268,26 @@ export function SessionTurnLoop({
 
   function submitPersonTurn(text: string) {
     setNotice(null);
+    // Open the row on the FIRST thing actually said, not when the loop opens.
+    // Opening it at OPEN meant that merely landing on the page — or reloading
+    // it — left an empty "in progress" session in the list forever. A session
+    // with nothing said in it is not a session. The row still exists well
+    // before the wrap-up capture, which is what needs an id to link to.
+    if (persist && !storeId && saveState === "idle") {
+      setSaveState("opening");
+      void (async () => {
+        const r = await startLiveSession();
+        if (r.saved && r.id) {
+          setStoreId(r.id);
+          setSaveState("open");
+        } else {
+          setSaveState("not_kept");
+          setNotice(
+            `This session will not be kept — ${r.reason ?? "it could not be opened"}.`,
+          );
+        }
+      })();
+    }
     dispatch({ type: "PERSON_TURN", text });
   }
 
@@ -356,8 +418,10 @@ export function SessionTurnLoop({
         <p className="max-w-prose text-sm text-neutral-400">
           You talk or type, it reflects one thing back — then it's your turn
           again. Anything dictated can be corrected before you send it. A
-          learning demo, not therapy, and not for use in a crisis. Nothing is
-          saved beyond this page.
+          learning demo, not therapy, and not for use in a crisis.{" "}
+          {persist
+            ? "When you wrap up, the session is kept in your list."
+            : "Nothing is saved beyond this page."}
         </p>
       </header>
 
@@ -378,49 +442,8 @@ export function SessionTurnLoop({
       )}
 
       {/* controls */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Input mode" className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("sample")}
-            aria-pressed={mode === "sample"}
-            className={`rounded border px-3 py-1.5 text-sm ${
-              mode === "sample"
-                ? "border-amber-600 bg-amber-950/40 text-amber-200"
-                : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
-            }`}
-          >
-            Sample input
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("microphone")}
-            aria-pressed={mode === "microphone"}
-            disabled={!micAvailable}
-            title={micAvailable ? undefined : "Local Whisper is not wired on this machine"}
-            className={`rounded border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
-              mode === "microphone"
-                ? "border-amber-600 bg-amber-950/40 text-amber-200"
-                : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
-            }`}
-          >
-            Microphone
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("type")}
-            aria-pressed={mode === "type"}
-            className={`rounded border px-3 py-1.5 text-sm ${
-              mode === "type"
-                ? "border-amber-600 bg-amber-950/40 text-amber-200"
-                : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
-            }`}
-          >
-            Type
-          </button>
-        </div>
-
-        <label className="ml-auto flex items-center gap-2 text-sm text-neutral-300">
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 text-sm text-neutral-300">
           <input
             type="checkbox"
             checked={autoSpeak}
@@ -428,6 +451,16 @@ export function SessionTurnLoop({
             className="accent-amber-600"
           />
           Read replies aloud
+        </label>
+        {/* Test scaffolding — canned turns, removed after the testing phase. */}
+        <label className="ml-auto flex items-center gap-2 text-xs text-neutral-400">
+          <input
+            type="checkbox"
+            checked={sampleMode}
+            onChange={(e) => setSampleMode(e.target.checked)}
+            className="accent-neutral-600"
+          />
+          Sample input (test)
         </label>
       </div>
 
@@ -508,92 +541,89 @@ export function SessionTurnLoop({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {mode === "sample" ? (
+          {/* One input: type by default, a mic button to dictate. Anything
+              dictated lands in the draft to correct before it is sent. */}
+          <div className="space-y-2">
+            <label htmlFor="turn-draft" className="sr-only">
+              Your turn
+            </label>
+            <textarea
+              id="turn-draft"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  sendDraft();
+                }
+              }}
+              rows={3}
+              placeholder={
+                busy
+                  ? "Listening… stop the mic, then read it back and fix anything before you send."
+                  : micAvailable
+                    ? "Type here, or use the mic — you can fix any dictation before you send."
+                    : "Type what you want to say."
+              }
+              className="w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={addSampleTurn}
-                className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+                onClick={sendDraft}
+                disabled={draft.trim().length === 0}
+                className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Add a sample turn
+                Send
               </button>
-            ) : mode === "microphone" ? (
-              !busy ? (
-                <button
-                  type="button"
-                  onClick={startRecording}
-                  className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
-                >
-                  Start speaking
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={stopRecording}
-                  className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-200 hover:border-neutral-500"
-                >
-                  Stop
-                </button>
-              )
-            ) : null}
 
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "REQUEST_WRAP" })}
-              className="rounded border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:border-neutral-500"
-            >
-              Wrap up
-            </button>
-          </div>
-
-          {/* Draft editor. Present whenever you are typing, or when a
-              transcription is waiting to be read and corrected before it is
-              sent. Nothing here is sent until you press Send. */}
-          {(mode === "type" || draft.length > 0) && (
-            <div className="space-y-2">
-              <label htmlFor="turn-draft" className="sr-only">
-                Your turn
-              </label>
-              <textarea
-                id="turn-draft"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                    e.preventDefault();
-                    sendDraft();
-                  }
-                }}
-                rows={3}
-                placeholder={
-                  mode === "microphone"
-                    ? "Read it back and fix anything the dictation got wrong, then send."
-                    : "Type what you want to say."
-                }
-                className="w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
-              />
-              <div className="flex flex-wrap items-center gap-3">
+              {micAvailable && (
                 <button
                   type="button"
-                  onClick={sendDraft}
-                  disabled={draft.trim().length === 0}
-                  className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={busy ? stopRecording : startRecording}
+                  aria-pressed={busy}
+                  aria-label={busy ? "Stop dictation" : "Dictate with the microphone"}
+                  className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm ${
+                    busy
+                      ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                      : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+                  }`}
                 >
-                  Send
+                  <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
+                  {busy ? "Stop" : "Dictate"}
                 </button>
-                {draft.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setDraft("")}
-                    className="text-xs text-neutral-400 hover:text-neutral-200"
-                  >
-                    Clear
-                  </button>
-                )}
-                <span className="text-xs text-neutral-500">⌘/Ctrl + Enter</span>
-              </div>
+              )}
+
+              {draft.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDraft("")}
+                  className="text-xs text-neutral-400 hover:text-neutral-200"
+                >
+                  Clear
+                </button>
+              )}
+              <span className="text-xs text-neutral-400">⌘/Ctrl + Enter</span>
+
+              {sampleMode && (
+                <button
+                  type="button"
+                  onClick={addSampleTurn}
+                  className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-400 hover:border-neutral-500"
+                >
+                  Add a sample turn
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "REQUEST_WRAP" })}
+                className="ml-auto rounded border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:border-neutral-500"
+              >
+                Wrap up
+              </button>
             </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -639,9 +669,15 @@ export function SessionTurnLoop({
             </div>
           )}
 
+          <div className="border-t border-neutral-800 pt-3">
+            {/* storeId exists from OPEN, so anything kept here attaches to
+                this session rather than floating free. */}
+            <InsightCaptureFor source="session" sessionId={storeId} />
+          </div>
+
           <p className="text-[11px] text-neutral-400">
             The notes below are being put together — you don&apos;t have to wait.
-            Nothing is stored yet.
+            The session itself is not stored.
           </p>
           <button
             type="button"
@@ -659,7 +695,14 @@ export function SessionTurnLoop({
             Session ended{session.incomplete ? " — ended early" : ""}.
           </p>
           <p className="mt-1 text-[12px] text-neutral-400">
-            Reload the page to start another. Nothing from this session was saved.
+            Reload the page to start another.{" "}
+            {!persist
+              ? "Nothing from this session was saved."
+              : saveState === "saved"
+                ? "It is kept in your sessions list."
+                : saveState === "not_kept"
+                  ? "It was not kept — see the note below."
+                  : "Keeping it in your list…"}
           </p>
         </div>
       )}

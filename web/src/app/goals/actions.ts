@@ -15,6 +15,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getStore } from "@/lib/store";
+import { today } from "@/lib/today";
 import type { Goal, Metric, Task } from "@/lib/measurements";
 import type { Area, AreaId } from "@/lib/piem";
 
@@ -100,19 +101,76 @@ export async function createGoal(
   );
 }
 
+/**
+ * Create a goal from the /goals/new form, optionally with its own measure in
+ * one go. A measure (metric) is created first so the goal can carry its id;
+ * both are linked to the chosen areas. "Not measured" is a real choice — pass
+ * measure: null and the goal is tracked with steps and notes alone.
+ */
+export async function createGoalWithMeasure(
+  goal: Omit<Goal, "id" | "metricId">,
+  measure: Omit<Metric, "id"> | null,
+  areaIds: AreaId[] = [],
+  associateMetricIds: string[] = [],
+  /** set when this was started from inside a session, so it links back to it */
+  sessionId?: string | null,
+): Promise<WriteResult> {
+  return guard(
+    async () => {
+      let metricId: string | null = null;
+      if (measure) {
+        const m = await getStore().createMetric(measure);
+        metricId = m.id;
+        if (areaIds.length) await getStore().setMetricAreas(m.id, areaIds);
+      }
+      const g = await getStore().createGoal({ ...goal, metricId });
+      if (areaIds.length) await getStore().setGoalAreas(g.id, areaIds);
+      // Associate every chosen measure (the new one plus any existing picks).
+      const all = [...new Set([metricId, ...associateMetricIds].filter(Boolean))] as string[];
+      if (all.length) await getStore().setGoalMetrics(g.id, all);
+      // Started from a session? Leave the same linked breadcrumb an issue
+      // leaves, so the session can show what it produced.
+      if (sessionId) {
+        await getStore().createInsight({
+          text: goal.statement,
+          source: "session",
+          sessionId,
+          goalId: g.id,
+          metricId,
+          createdAt: new Date().toISOString(),
+          observedOn: today(),
+        });
+        revalidatePath(`/sessions/${sessionId}`);
+      }
+      return g;
+    },
+    (g) => ({ saved: true, id: g.id }),
+  );
+}
+
 export async function updateGoal(
   id: string,
   patch: Partial<Omit<Goal, "id">>,
   areaIds?: AreaId[],
+  metricIds?: string[],
 ): Promise<WriteResult> {
   return guard(async () => {
     await getStore().updateGoal(id, patch);
     if (areaIds) await getStore().setGoalAreas(id, areaIds);
+    if (metricIds) await getStore().setGoalMetrics(id, metricIds);
   });
 }
 
 export async function deleteGoal(id: string): Promise<WriteResult> {
   return guard(() => getStore().deleteGoal(id));
+}
+
+/** Replace a goal's associated measures — used from the goal detail screen. */
+export async function setGoalMeasures(
+  goalId: string,
+  metricIds: string[],
+): Promise<WriteResult> {
+  return guard(() => getStore().setGoalMetrics(goalId, metricIds));
 }
 
 // ---- areas ("use four / name my own / none") ------------------------------

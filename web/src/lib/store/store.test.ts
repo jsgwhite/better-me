@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { SqliteStore } from "./sqlite-store";
 import { FixtureStore, fixtureSnapshot } from "./fixture-store";
 
@@ -452,5 +453,222 @@ describe("writes persist across a reopen", () => {
     const b = new SqliteStore(file);
     expect((await b.read()).metrics.some((x) => x.id === m.id)).toBe(true);
     b.close();
+  });
+});
+
+describe("sits and enhanced insights", () => {
+  it("records a sit's usefulness read and reads it back", async () => {
+    store.seed(fixtureSnapshot());
+    await store.createSit({
+      observedOn: "2026-09-04",
+      useful: 8,
+      createdAt: new Date().toISOString(),
+    });
+    const snap = await store.read();
+    expect(snap.sits).toHaveLength(1);
+    expect(snap.sits[0].useful).toBe(8);
+  });
+
+  it("an insight can link to a goal it raised", async () => {
+    store.seed(fixtureSnapshot());
+    await store.createInsight({
+      text: "worry about sleep",
+      source: "meditation",
+      goalId: "g_sleep",
+      createdAt: new Date().toISOString(),
+      observedOn: "2026-09-04",
+    });
+    const snap = await store.read();
+    const insight = snap.insights.find((i) => i.text === "worry about sleep");
+    expect(insight).toBeDefined();
+    expect(insight?.goalId).toBe("g_sleep");
+  });
+});
+
+describe("additive migration of an existing database", () => {
+  it("adds insights.goal_id/metric_id to an old DB without losing data", async () => {
+    const file = path.join(dir, "old.db");
+
+    // Simulate a v6 database: an insights table WITHOUT the provenance columns.
+    const raw = new DatabaseSync(file);
+    raw.exec(
+      `CREATE TABLE insights (
+         id TEXT PRIMARY KEY, text TEXT NOT NULL, source TEXT NOT NULL,
+         session_id TEXT, created_at TEXT NOT NULL, observed_on TEXT NOT NULL
+       );`,
+    );
+    raw
+      .prepare(
+        "INSERT INTO insights (id,text,source,created_at,observed_on) VALUES (?,?,?,?,?)",
+      )
+      .run("in_old", "kept note", "self", "2026-09-01T00:00:00Z", "2026-09-01");
+    raw.close();
+
+    // Opening through the store migrates it: the columns now exist, and a
+    // write to the new column (which used to throw "no column named goal_id")
+    // succeeds — while the old row is preserved.
+    const s = new SqliteStore(file);
+    await s.createInsight({
+      text: "linked",
+      source: "meditation",
+      goalId: "g_x",
+      createdAt: "2026-09-02T00:00:00Z",
+      observedOn: "2026-09-02",
+    });
+    const { insights } = await s.read();
+    expect(insights.find((i) => i.id === "in_old")?.text).toBe("kept note");
+    expect(insights.find((i) => i.text === "linked")?.goalId).toBe("g_x");
+    s.close();
+  });
+});
+
+describe("sessions: real times only, and artefacts that actually persist", () => {
+  it("keeps an artefact against its session, and never invents a start time", async () => {
+    const opened = await store.createSession({
+      date: "2026-09-11",
+      summary: "",
+      status: "in_progress",
+      startedAt: "2026-09-11T09:00:00Z",
+    });
+    await store.createArtefact({
+      kind: "thought_record",
+      sessionId: opened.id,
+      createdAt: "2026-09-11T09:05:00Z",
+      body: { kind: "thought_record", situation: "a late night" },
+    });
+
+    const { sessions, artefacts } = await store.read();
+    const mine = sessions.find((s) => s.id === opened.id)!;
+    expect(mine.startedAt).toBe("2026-09-11T09:00:00Z");
+    // not wrapped up yet, so no end time — null, never a stand-in
+    expect(mine.endedAt).toBeNull();
+    expect(mine.artefactIds).toHaveLength(1);
+    expect(artefacts.some((a) => a.id === mine.artefactIds[0])).toBe(true);
+
+    // a session created without times reads back null, not a date
+    const plain = await store.createSession({ date: "2026-09-11", summary: "x" });
+    const after = await store.read();
+    const p = after.sessions.find((s) => s.id === plain.id)!;
+    expect(p.startedAt).toBeNull();
+    expect(p.endedAt).toBeNull();
+  });
+
+  it("updateSession closes a live session without replacing the row", async () => {
+    const opened = await store.createSession({
+      date: "2026-09-11",
+      summary: "",
+      status: "in_progress",
+      startedAt: "2026-09-11T09:00:00Z",
+    });
+    await store.updateSession(opened.id, {
+      summary: "what I said",
+      status: "complete",
+      endedAt: "2026-09-11T09:30:00Z",
+    });
+    const { sessions } = await store.read();
+    const s = sessions.find((x) => x.id === opened.id)!;
+    expect(s.summary).toBe("what I said");
+    expect(s.status).toBe("complete");
+    expect(s.endedAt).toBe("2026-09-11T09:30:00Z");
+    expect(s.startedAt).toBe("2026-09-11T09:00:00Z"); // untouched
+  });
+});
+
+describe("goal ↔ metrics (many-to-many)", () => {
+  it("backfills goal_metrics from a seeded goal's primary metric", async () => {
+    store.seed(fixtureSnapshot());
+    const { goalMetrics } = await store.read();
+    // g_sleep is seeded with metricId m_sleep
+    expect(goalMetrics).toContainEqual({ goalId: "g_sleep", metricId: "m_sleep" });
+  });
+
+  it("setGoalMetrics replaces the whole set and adopts a primary when none", async () => {
+    const g = await store.createGoal({ statement: "Lose weight", metricId: null });
+    const a = await store.createMetric({ name: "Weight", valueKind: "quantity", evaluation: "at_most" });
+    const b = await store.createMetric({ name: "Steps", valueKind: "count", evaluation: "at_least" });
+
+    await store.setGoalMetrics(g.id, [a.id, b.id]);
+    let snap = await store.read();
+    expect(snap.goalMetrics.filter((x) => x.goalId === g.id).map((x) => x.metricId).sort())
+      .toEqual([a.id, b.id].sort());
+    // primary adopted since the goal had none
+    expect(snap.goals.find((x) => x.id === g.id)?.metricId).toBe(a.id);
+
+    // replacing narrows the set
+    await store.setGoalMetrics(g.id, [b.id]);
+    snap = await store.read();
+    expect(snap.goalMetrics.filter((x) => x.goalId === g.id).map((x) => x.metricId)).toEqual([b.id]);
+  });
+});
+
+describe("piem logs (append-only history)", () => {
+  it("keeps every save, including two the same day and area", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    await store.addPiemLog({ areaId: area, observedOn: "2026-09-10", value: 5, loggedAt: "2026-09-10T08:00:00Z" });
+    await store.addPiemLog({ areaId: area, observedOn: "2026-09-10", value: 8, loggedAt: "2026-09-10T20:00:00Z" });
+
+    const { piemLogs } = await store.read();
+    const mine = piemLogs.filter((l) => l.observedOn === "2026-09-10" && l.areaId === area);
+    expect(mine).toHaveLength(2);
+    expect(mine.map((l) => l.value).sort()).toEqual([5, 8]);
+  });
+});
+
+describe("routines", () => {
+  it("createRoutine + addStep round-trip through read()", async () => {
+    const r = await store.createRoutine({
+      name: "Morning",
+      part: "morning",
+      remind: false,
+    });
+    await store.addStep(r.id, { kind: "intention", prompt: "Point the day" });
+    await store.addStep(r.id, { kind: "sit", prompt: "Sit" });
+
+    const { routines, routineSteps } = await store.read();
+    expect(routines.find((x) => x.id === r.id)?.name).toBe("Morning");
+    const mine = routineSteps.filter((s) => s.routineId === r.id);
+    expect(mine.map((s) => s.kind)).toEqual(["intention", "sit"]);
+  });
+
+  it("deleteRoutine cascades its steps and their responses", async () => {
+    const r = await store.createRoutine({ name: "R", part: "other", remind: false });
+    const step = await store.addStep(r.id, { kind: "intention", prompt: "x" });
+    await store.putStepResponse({
+      stepId: step.id,
+      observedOn: "2026-09-10",
+      text: "hello",
+    });
+
+    await store.deleteRoutine(r.id);
+    const { routineSteps, stepResponses } = await store.read();
+    expect(routineSteps.some((s) => s.routineId === r.id)).toBe(false);
+    expect(stepResponses.some((x) => x.stepId === step.id)).toBe(false);
+  });
+
+  it("putStepResponse upserts, and {clear:true} removes it", async () => {
+    const r = await store.createRoutine({ name: "R", part: "other", remind: false });
+    const step = await store.addStep(r.id, { kind: "question", prompt: "q" });
+
+    await store.putStepResponse({ stepId: step.id, observedOn: "2026-09-10", text: "a" });
+    await store.putStepResponse({ stepId: step.id, observedOn: "2026-09-10", text: "b" });
+    let { stepResponses } = await store.read();
+    const row = stepResponses.filter((x) => x.stepId === step.id);
+    expect(row).toHaveLength(1);
+    expect(row[0].text).toBe("b");
+
+    await store.putStepResponse({ stepId: step.id, observedOn: "2026-09-10", clear: true });
+    ({ stepResponses } = await store.read());
+    expect(stepResponses.some((x) => x.stepId === step.id)).toBe(false);
+  });
+
+  it("the demo seed materialises the two default routines with their steps", () => {
+    const seed = fixtureSnapshot();
+    expect(seed.routines).toHaveLength(2);
+    const morning = seed.routines.find((r) => r.part === "morning")!;
+    const morningSteps = seed.routineSteps
+      .filter((s) => s.routineId === morning.id)
+      .map((s) => s.kind);
+    expect(morningSteps).toEqual(["intention", "sit"]);
   });
 });

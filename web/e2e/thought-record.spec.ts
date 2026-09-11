@@ -21,9 +21,15 @@ test("T1 form renders on the canonical CBT step order", async ({ page }) => {
   await expect(page.getByText("What was happening?")).toBeVisible();
 });
 
-test("T2 can walk the whole form and save", async ({ page }) => {
+test("T2 can walk the whole form and save — and the record is really stored", async ({
+  page,
+}) => {
+  // "Saved" used to appear with no write behind it: the button just set a flag
+  // and the screen said "Your thought record is stored". This asserts the claim
+  // the screen makes, by finding the record afterwards.
+  const situation = `Awake at 2am after checking email ${Date.now()}`;
   await page.goto(FORM);
-  await page.getByRole("textbox", { name: "Situation" }).fill("Awake at 2am after checking email");
+  await page.getByRole("textbox", { name: "Situation" }).fill(situation);
   await page.getByRole("button", { name: "Next" }).click();
 
   await page.getByRole("textbox", { name: "Automatic thought" }).fill("I'll be useless tomorrow");
@@ -43,6 +49,10 @@ test("T2 can walk the whole form and save", async ({ page }) => {
 
   await page.getByRole("button", { name: "Save record" }).click();
   await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
+
+  // it survives leaving the page
+  await page.goto("/artefacts?view=list");
+  await expect(page.getByText(situation)).toBeVisible();
 });
 
 /**

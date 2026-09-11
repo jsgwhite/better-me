@@ -37,7 +37,7 @@ export const DEFAULT_AREAS: readonly Area[] = [
   {
     id: "physical",
     name: "Physical",
-    blurb: "Strong, rested, comfortable in your skin.",
+    blurb: "Your body feeling smooth, pain-free and strong — easy in your own skin.",
     colour: "oklch(70% 0.15 150)",
     icon: "M2 12h4l2.5-6 3.5 12 2.5-6H22",
     sort: 0,
@@ -45,7 +45,7 @@ export const DEFAULT_AREAS: readonly Area[] = [
   {
     id: "intellectual",
     name: "Intellectual",
-    blurb: "Days your mind felt sharp.",
+    blurb: "The days your mind feels sharp and clear.",
     colour: "oklch(70% 0.15 240)",
     icon: "M12 8a4 4 0 100 8 4 4 0 000-8M12 2v3M12 19v3M2 12h3M19 12h3",
     sort: 1,
@@ -53,7 +53,7 @@ export const DEFAULT_AREAS: readonly Area[] = [
   {
     id: "emotional",
     name: "Emotional",
-    blurb: "Mood, and how settled the day felt.",
+    blurb: "Your mood and stress — how settled the day felt.",
     colour: "oklch(70% 0.15 30)",
     icon: "M2 9.5q3-4 6 0t6 0 6 0M2 15.5q3-4 6 0t6 0 6 0",
     sort: 2,
@@ -61,7 +61,7 @@ export const DEFAULT_AREAS: readonly Area[] = [
   {
     id: "meaning",
     name: "Meaning",
-    blurb: "Days that mattered to you.",
+    blurb: "The days that felt like they mattered.",
     colour: "oklch(70% 0.15 305)",
     icon: "M12 3a9 9 0 100 18 9 9 0 000-18M15.5 8.5l-2 5-5 2 2-5z",
     sort: 3,

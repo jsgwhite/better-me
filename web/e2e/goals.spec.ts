@@ -31,12 +31,77 @@ test("G1 route renders", async ({ page }) => {
   measured.G1 = true;
 });
 
+// ── G1b ─────────────────────────────────────────────────────────────────────
+test("G1b habits and goals share one 'tracking' section", async ({ page }) => {
+  // Habits and goals are the same thing; there is one section, not two lists.
+  await page.goto("/goals");
+  await expect(
+    page.getByRole("heading", { name: "What you're tracking" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All goals" })).toHaveCount(0);
+  // both a habit and a goal appear (demo fixtures)
+  await expect(page.getByText("Gym", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Move most days").first()).toBeVisible();
+});
+
+// ── G1c ─────────────────────────────────────────────────────────────────────
+test("G1c a Routines tab and a routines strip, honest and gamification-free", async ({
+  page,
+}) => {
+  await page.goto("/goals");
+
+  // the 4th tab
+  const tab = page.getByRole("navigation", { name: "Step" }).getByRole("link", {
+    name: "Routines",
+  });
+  await expect(tab).toHaveAttribute("href", "/goals/routines");
+
+  // the strip: demo seeds two routines, each with a Start link, plus edit/add
+  const strip = page.locator("section", {
+    has: page.getByRole("heading", { name: "Routines" }),
+  });
+  await expect(strip.getByRole("link", { name: "Start" }).first()).toHaveAttribute(
+    "href",
+    /\/goals\/routines\/[\w-]+\/run$/,
+  );
+  await expect(strip.getByRole("link", { name: /Edit \/ add|Add a routine/ })).toHaveAttribute(
+    "href",
+    "/goals/routines",
+  );
+
+  // no fabricated shortfall, no gamification word
+  const text = (await strip.innerText()).toLowerCase();
+  expect(text).not.toMatch(/\b0 of \d+\b/);
+  for (const w of ["streak", "overdue", "well done", "keep it up"]) {
+    expect(text).not.toContain(w);
+  }
+});
+
+// ── G1d ─────────────────────────────────────────────────────────────────────
+test("G1d a goal can be edited in the create form and it persists", async ({ page }) => {
+  await page.goto("/goals");
+  // open a seeded goal's detail, then its edit form
+  await page.getByText("Move most days").first().click();
+  await expect(page).toHaveURL(/\/goals\/[\w-]+$/);
+  await page.getByRole("link", { name: "Edit goal" }).click();
+  await expect(page).toHaveURL(/\/goals\/[\w-]+\/edit$/);
+
+  const statement = page.getByRole("textbox").first();
+  await statement.fill("Move most days (edited)");
+  await page.getByRole("button", { name: "Save changes" }).click();
+
+  await expect(page).toHaveURL(/\/goals\/[\w-]+$/);
+  await expect(
+    page.getByRole("heading", { name: "Move most days (edited)" }),
+  ).toBeVisible();
+});
+
 // ── G2 ──────────────────────────────────────────────────────────────────────
 test("G2 nav wiring and active state", async ({ page }) => {
   await page.goto("/");
 
   // Home is current before we navigate.
-  await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute(
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Home" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -53,7 +118,7 @@ test("G2 nav wiring and active state", async ({ page }) => {
   await expect(
     page.getByRole("navigation").getByRole("link", { name: /Habits/ }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Home" })).not.toHaveAttribute(
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Home" })).not.toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -302,7 +367,7 @@ test("P1 the four areas render, and an empty one shows no face", async ({
   // looked and found nothing much; the truth is we cannot look.
   const meaning = page.getByRole("link", { name: /Meaning/ });
   await expect(meaning).toContainText("nothing measured");
-  await expect(meaning).toContainText("No face here");
+  await expect(meaning).toContainText("No reading to show yet");
   await expect(meaning.getByRole("img", { name: /going the way you wanted|mixed/ }))
     .toHaveCount(0);
 
@@ -313,24 +378,17 @@ test("P1 the four areas render, and an empty one shows no face", async ({
   measured.P1 = true;
 });
 
-test("P2 selecting an area is a shareable URL and opens its detail", async ({
+test("P2 an area card opens that area's detail in the analysis stack", async ({
   page,
 }) => {
   await page.goto("/goals");
-  await page.getByRole("link", { name: /Physical/ }).click();
-  await expect(page).toHaveURL(/areas=physical/);
+  // The area detail no longer expands inline — a card links into the analysis
+  // stack with that area's drill opened.
+  await page.getByRole("link", { name: /Physical/ }).first().click();
+  await expect(page).toHaveURL(/\/goals\/analysis\?area=physical/);
 
-  await expect(
-    page.getByRole("link", { name: /Physical/ }).first(),
-  ).toHaveAttribute("aria-current", "true");
-
-  // the detail lists its measures with a reading beside each
+  // the opened drill lists Physical's measures with a reading beside each
   await expect(page.getByText(/of \d+ logged days met it/).first()).toBeVisible();
-
-  // selecting a second area adds to the selection rather than replacing it
-  await page.getByRole("link", { name: /Emotional/ }).first().click();
-  await expect(page).toHaveURL(/areas=physical,emotional|areas=emotional,physical/);
-  await expect(page.getByText("2 of 4 areas selected")).toBeVisible();
   measured.P2 = true;
 });
 
@@ -338,9 +396,9 @@ test("P3 a measure with no target is read by direction and says so", async ({
   page,
 }) => {
   // Mood has evaluation "none" — there is no target to meet, so the screen
-  // must not imply one was.
-  await page.goto("/goals?areas=emotional");
-  const detail = page.locator("section", { hasText: "Emotional" }).first();
+  // must not imply one was. The area drill lives in the analysis stack now.
+  await page.goto("/goals/analysis?area=emotional");
+  const detail = page.locator("details", { hasText: "Emotional" }).first();
   await expect(detail.getByText("no target").first()).toBeVisible();
   await expect(detail.getByText(/there is no target/).first()).toBeVisible();
   measured.P3 = true;
@@ -349,7 +407,7 @@ test("P3 a measure with no target is read by direction and says so", async ({
 test("P4 nothing on the screen blends the areas into one number", async ({
   page,
 }) => {
-  await page.goto("/goals?areas=physical,intellectual,emotional,meaning");
+  await page.goto("/goals");
   const body = (await page.locator("main").innerText()).toLowerCase();
   for (const banned of ["piem score", "overall score", "total score", "out of 100", "%"]) {
     expect(body, `goals screen shows "${banned}"`).not.toContain(banned);
@@ -365,4 +423,36 @@ test("P5 a goal in two areas shows both", async ({ page }) => {
   expect(await icons.count(), "a two-area goal should carry two icons")
     .toBeGreaterThanOrEqual(2);
   measured.P5 = true;
+});
+
+test("P6 a new goal with a measure persists, shows its detail, and can be closed", async ({
+  page,
+}) => {
+  // create — with a yes/no measure — and land on the new goal's detail
+  await page.goto("/goals/new");
+  await page.getByLabel("What do you want to change?").fill("Walk the dog daily");
+  await page.getByRole("button", { name: "With a measure" }).click();
+  await page.getByRole("button", { name: "Yes / no" }).click();
+  await page.getByRole("button", { name: "Create goal" }).click();
+
+  await expect(page).toHaveURL(/\/goals\/g_[0-9a-f]{8}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Walk the dog daily",
+  );
+
+  // it shows back on /goals as a link into its detail
+  await page.goto("/goals");
+  await expect(
+    page.getByRole("link", { name: "Walk the dog daily" }),
+  ).toBeVisible();
+
+  // close it again, so the shared demo world is left as it was
+  await page.getByRole("link", { name: "Walk the dog daily" }).click();
+  await page.getByRole("button", { name: "Close this goal" }).click();
+  await page.getByRole("button", { name: "Yes, close" }).click();
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(
+    page.getByRole("link", { name: "Walk the dog daily" }),
+  ).toHaveCount(0);
+  measured.P6 = true;
 });

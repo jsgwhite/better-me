@@ -191,3 +191,45 @@ test("M8 no critical or serious accessibility violations", async ({ page }) => {
   }
   expect(bad).toHaveLength(0);
 });
+
+/**
+ * M10 — the usefulness read at the end of a sit persists.
+ *
+ * Driven under ?fast=1: the compressed clock reaches the end in a few seconds,
+ * with no microphone, so `done` (and the read) is reachable in the harness.
+ * A sit persists ONLY this, and only when given — see e2e for the skip path in
+ * the control's own design (Skip never calls saveSit).
+ */
+test("M10 a usefulness read at the end persists to the analysis", async ({
+  page,
+}) => {
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "3 min" }).click();
+  await page.getByRole("button", { name: "Begin" }).click();
+
+  // the read appears once the sit reaches its end
+  const group = page.getByRole("group", { name: /How useful/i });
+  await expect(group).toBeVisible({ timeout: 20000 });
+  await group.getByRole("button", { name: "8", exact: true }).click();
+  await expect(page.getByText(/Kept your read for this sit/i)).toBeVisible();
+
+  // it shows on the analysis as a position, with a real n
+  await page.goto("/meditate/analysis");
+  const useful = page.locator('section[aria-labelledby="useful-h"]');
+  await expect(useful.getByText(/n = [1-9]/)).toBeVisible();
+  await expect(useful.getByText("8").first()).toBeVisible();
+});
+
+test("M11 the analysis reports usefulness and sit-raised captures, each with an n and no %", async ({
+  page,
+}) => {
+  await page.goto("/meditate/analysis");
+  await expect(
+    page.locator('section[aria-labelledby="useful-h"]').getByText(/n = \d+/),
+  ).toBeVisible();
+  await expect(
+    page.locator('section[aria-labelledby="raised-h"]').getByText(/n = \d+/),
+  ).toBeVisible();
+  // positions and counts, never a percentage
+  expect(await page.locator("main").innerText()).not.toMatch(/\d+\s?%/);
+});

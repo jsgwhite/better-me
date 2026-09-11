@@ -99,6 +99,16 @@ CREATE TABLE IF NOT EXISTS metric_areas (
   PRIMARY KEY (metric_id, area_id)
 );
 
+-- A goal may be measured by more than one thing ("lose weight" → weight,
+-- steps, …). goals.metric_id stays as the PRIMARY measure (the sparkline and
+-- correlation still read it); this join carries the full set. migrate()
+-- backfills it once from goals.metric_id so existing goals keep their measure.
+CREATE TABLE IF NOT EXISTS goal_metrics (
+  goal_id   TEXT NOT NULL REFERENCES goals(id)   ON DELETE CASCADE,
+  metric_id TEXT NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+  PRIMARY KEY (goal_id, metric_id)
+);
+
 -- The self-recorded daily reading: one 1-10 value per area per day. This is a
 -- first-class metric of its own, kept deliberately apart from metrics/entries
 -- so the four values are never blended into one number and an ordinary habit
@@ -112,6 +122,20 @@ CREATE TABLE IF NOT EXISTS piem_ratings (
   PRIMARY KEY (observed_on, area_id)
 );
 CREATE INDEX IF NOT EXISTS piem_by_day ON piem_ratings(observed_on);
+
+-- Every PIEM save, kept. piem_ratings above is the single-value-per-day view
+-- the correlation/summary maths read (latest wins); this is the append-only
+-- history — a person may read the areas more than once a day, and each read is
+-- a real timestamped observation, never overwritten or averaged. Mirrors
+-- entry_logs. Absent is still absent: no log, no rating, the day drops out.
+CREATE TABLE IF NOT EXISTS piem_logs (
+  id          TEXT PRIMARY KEY,
+  area_id     TEXT NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  observed_on TEXT NOT NULL,
+  value       INTEGER NOT NULL CHECK (value BETWEEN 1 AND 10),
+  logged_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS piem_logs_by_day ON piem_logs(observed_on);
 
 CREATE TABLE IF NOT EXISTS goals (
   id          TEXT PRIMARY KEY,
@@ -144,7 +168,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   mood_after        INTEGER,
   summary           TEXT NOT NULL DEFAULT '',
   transcript_status TEXT NOT NULL DEFAULT 'none',
-  agenda_json       TEXT NOT NULL DEFAULT '[]'
+  agenda_json       TEXT NOT NULL DEFAULT '[]',
+  -- Real timestamps, and only ever real ones. Nullable because the seeded
+  -- sessions genuinely have no time of day, and a backfill would be a
+  -- fabrication. A live session sets started_at when it opens and ended_at
+  -- when it is wrapped up; anything else leaves them NULL and the UI omits
+  -- the line rather than printing a dash.
+  started_at        TEXT,
+  ended_at          TEXT
 );
 CREATE INDEX IF NOT EXISTS sessions_by_date ON sessions(date);
 
@@ -156,6 +187,25 @@ CREATE TABLE IF NOT EXISTS artefacts (
   body_json  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS artefacts_by_created ON artefacts(created_at);
+
+-- A model's reading of one session through one therapeutic approach.
+--
+-- One row per modality per run, so adding a second approach is an INSERT and
+-- never a migration. Nothing writes this yet: the analysis screen reads it and
+-- says plainly that no analysis has been run, which is the truth. The model
+-- column is NOT NULL by design -- an analysis with no named model would be
+-- anonymous, and the app does not show findings it cannot attribute.
+CREATE TABLE IF NOT EXISTS session_analyses (
+  id          TEXT PRIMARY KEY,
+  session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  modality_id TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT NOT NULL,
+  body_json   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_analyses_by_session
+  ON session_analyses(session_id);
 
 CREATE TABLE IF NOT EXISTS transcripts (
   id            TEXT PRIMARY KEY,
@@ -201,7 +251,34 @@ CREATE TABLE IF NOT EXISTS step_responses (
   PRIMARY KEY (step_id, observed_on)
 );
 CREATE INDEX IF NOT EXISTS step_responses_by_day ON step_responses(observed_on);
+
+-- "Anything worth keeping an eye on" — a short note captured at the end of a
+-- practice, during a session, or on the person's own volition. Plain kept
+-- text, never scored or counted; source records where it came from so the
+-- record can show it honestly. session_id is set only for a session note.
+CREATE TABLE IF NOT EXISTS insights (
+  id          TEXT PRIMARY KEY,
+  text        TEXT NOT NULL,
+  source      TEXT NOT NULL CHECK (source IN ('meditation','session','routine','self')),
+  session_id  TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+  goal_id     TEXT REFERENCES goals(id)   ON DELETE SET NULL,
+  metric_id   TEXT REFERENCES metrics(id) ON DELETE SET NULL,
+  created_at  TEXT NOT NULL,
+  observed_on TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS insights_by_day ON insights(observed_on);
+
+-- A completed sit, recorded ONLY when the person gives a usefulness read at the
+-- end. A skipped read writes no row — unrecorded is absence, never 0/10. Many
+-- rows per day are fine (you can sit twice); never averaged into a day score.
+CREATE TABLE IF NOT EXISTS sits (
+  id          TEXT PRIMARY KEY,
+  observed_on TEXT NOT NULL,
+  useful      INTEGER NOT NULL CHECK (useful BETWEEN 1 AND 10),
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "5";
+export const SCHEMA_VERSION = "9";

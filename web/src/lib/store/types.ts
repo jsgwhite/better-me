@@ -14,6 +14,8 @@ import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
+import type { Routine, RoutineStep, StepResponse } from "../routines";
+import type { SessionAnalysis } from "../session-analysis";
 
 /** Everything a page needs in one round trip. */
 export interface Snapshot {
@@ -28,10 +30,38 @@ export interface Snapshot {
   /** plain pairs rather than a Map, so a Snapshot stays trivially serialisable */
   goalAreas: { goalId: string; areaId: string }[];
   metricAreas: { metricId: string; areaId: string }[];
-  /** the self-recorded daily reading — one 1-10 value per area per day */
+  /** goal ↔ measures, many-to-many; goals.metricId stays the primary measure */
+  goalMetrics: { goalId: string; metricId: string }[];
+  /** the self-recorded daily reading — one 1-10 value per area per day (latest) */
   piemRatings: PiemRating[];
+  /** every PIEM save kept with its timestamp — history, additive to piemRatings */
+  piemLogs: PiemLog[];
   /** extra same-day logs, additive to `entries` — never fed into analysis */
   entryLogs: EntryLog[];
+  /** kept notes — "anything worth keeping an eye on", never scored */
+  insights: Insight[];
+  sits: Sit[];
+  /** configurable daily check-ins — an aspiration, never a schedule */
+  routines: Routine[];
+  routineSteps: RoutineStep[];
+  /** free-text answers for intention/question/lookback steps, keyed by day */
+  stepResponses: StepResponse[];
+  /** per-session model readings; empty until something actually runs one */
+  sessionAnalyses: SessionAnalysis[];
+}
+
+export type InsightSource = "meditation" | "session" | "routine" | "self";
+
+/** A short kept note. session_id is set only for a note from a session. */
+export interface Insight {
+  id: string;
+  text: string;
+  source: InsightSource;
+  sessionId?: string | null;
+  goalId?: string | null;
+  metricId?: string | null;
+  createdAt: string;
+  observedOn: string;
 }
 
 /** One extra log for a metric on a day, beyond the day's one `entries` row. */
@@ -43,11 +73,32 @@ export interface EntryLog {
   loggedAt: string;
 }
 
+/** A completed sit with a usefulness read (1-10). Recorded only when given. */
+export interface Sit {
+  id: string;
+  observedOn: string;
+  useful: number;
+  createdAt: string;
+}
+
 /** One area's self-recorded reading on one day, 1-10. */
 export interface PiemRating {
   observedOn: string;
   areaId: string;
   value: number;
+}
+
+/**
+ * One PIEM save, kept forever with its real timestamp. Additive to
+ * `piemRatings` (which holds the latest value per day per area for analysis) —
+ * this is the history, never overwritten or averaged.
+ */
+export interface PiemLog {
+  id: string;
+  areaId: string;
+  observedOn: string;
+  value: number;
+  loggedAt: string;
 }
 
 /** What the Settings screen may know about a stored value. */
@@ -86,6 +137,62 @@ export interface Store {
    */
   addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog>;
 
+  /** Keep a note — "anything worth keeping an eye on". Returns the row. */
+  createInsight(e: Omit<Insight, "id">): Promise<Insight>;
+
+  /** Record a completed sit's usefulness read (1-10). Returns the row. */
+  createSit(e: Omit<Sit, "id">): Promise<Sit>;
+
+  /**
+   * Persist a finished live session. The store assigns the ordinal (next after
+   * the current max) and the id; the caller gives the day and a short summary.
+   */
+  createSession(input: {
+    date: string;
+    summary: string;
+    status?: SessionLike["status"];
+    transcriptStatus?: SessionLike["transcriptStatus"];
+    moodBefore?: number | null;
+    moodAfter?: number | null;
+    /** a real clock time, when there is one; omitted leaves it null */
+    startedAt?: string | null;
+    endedAt?: string | null;
+  }): Promise<SessionLike>;
+
+  /**
+   * Patch a session in place — used to close out a live one (its summary and
+   * ended_at) without rewriting the row the rest of the app already links to.
+   */
+  updateSession(
+    id: string,
+    patch: Partial<
+      Pick<
+        SessionLike,
+        "summary" | "status" | "transcriptStatus" | "moodBefore" | "moodAfter" | "endedAt"
+      >
+    >,
+  ): Promise<void>;
+
+  /**
+   * Remove a session entirely. For a session that was opened and left with
+   * nothing in it — the alternative is a list cluttered with empty rows the
+   * person cannot act on. Callers only offer this when nothing is attached.
+   */
+  deleteSession(id: string): Promise<void>;
+
+  /**
+   * Persist an artefact (a thought record and friends) against a session.
+   * Until this existed the thought-record form set a flag and told the person
+   * their record was stored, which was not true.
+   */
+  createArtefact(input: {
+    kind: string;
+    sessionId?: string | null;
+    createdAt: string;
+    /** the artefact itself; stored whole, read back as a CbtArtefact */
+    body: unknown;
+  }): Promise<{ id: string }>;
+
   /**
    * Record (or clear) one area's 1-10 reading on one day. `clear` removes it —
    * "not recorded" is a real state, distinct from a low number, and the
@@ -94,6 +201,14 @@ export interface Store {
   putPiem(
     r: PiemRating | { observedOn: string; areaId: string; clear: true },
   ): Promise<void>;
+
+  /**
+   * Append one PIEM reading to the timestamped history. Never overwrites — a
+   * person can read the areas many times a day, each kept. The caller also
+   * upserts `piem_ratings` (via putPiem) so analysis keeps its latest-per-day
+   * view. Returns the created row.
+   */
+  addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog>;
 
   /**
    * Settings, with secrets redacted. A secret's value is NEVER returned —
@@ -123,6 +238,8 @@ export interface Store {
   updateGoal(id: string, patch: Partial<Omit<Goal, "id">>): Promise<void>;
   deleteGoal(id: string): Promise<void>;
   setGoalAreas(goalId: string, areaIds: AreaId[]): Promise<void>;
+  /** Replace a goal's associated measures wholesale. Empty = not measured. */
+  setGoalMetrics(goalId: string, metricIds: string[]): Promise<void>;
 
   /** Replace the whole set of areas — FirstRun's "use four / own / none". */
   setAreas(areas: Area[]): Promise<void>;
@@ -131,4 +248,35 @@ export interface Store {
   createTask(input: Omit<Task, "id">): Promise<Task>;
   updateTask(id: string, patch: Partial<Omit<Task, "id">>): Promise<void>;
   deleteTask(id: string): Promise<void>;
+
+  // ---- routines / check-ins ----------------------------------------------
+  //
+  // A routine is an ordered set of steps. There is deliberately NO run or
+  // completion record: whether a routine was "done today" is derived from the
+  // day's real rows (entries / piem_ratings / step_responses), never tallied.
+
+  createRoutine(input: Omit<Routine, "id">): Promise<Routine>;
+  updateRoutine(id: string, patch: Partial<Omit<Routine, "id">>): Promise<void>;
+  /** Cascades its steps and their step_responses (FK ON DELETE CASCADE). */
+  deleteRoutine(id: string): Promise<void>;
+  reorderRoutines(orderedIds: string[]): Promise<void>;
+
+  addStep(
+    routineId: string,
+    input: Omit<RoutineStep, "id" | "routineId">,
+  ): Promise<RoutineStep>;
+  updateStep(
+    id: string,
+    patch: Partial<Omit<RoutineStep, "id" | "routineId">>,
+  ): Promise<void>;
+  deleteStep(id: string): Promise<void>;
+  reorderSteps(routineId: string, orderedIds: string[]): Promise<void>;
+
+  /**
+   * Record (or clear) one text step's answer for one day. `clear` removes it —
+   * absent is a real state, distinct from an empty string.
+   */
+  putStepResponse(
+    r: StepResponse | { stepId: string; observedOn: string; clear: true },
+  ): Promise<void>;
 }
