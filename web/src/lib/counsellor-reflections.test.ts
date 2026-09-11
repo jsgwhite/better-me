@@ -158,3 +158,51 @@ describe("oneReflectionFor — single move per turn", () => {
     );
   });
 });
+
+/*
+ * Cue inflections.
+ *
+ * Each cue's regex is checked against the forms a person ACTUALLY types, not
+ * the dictionary form the table happens to list. A cue that misses sends the
+ * turn to the generic grounding close, so the session goes blander for no
+ * reason and nothing anywhere reports that it happened.
+ */
+describe("cue regexes cover the common inflections", () => {
+  const selects = (text: string, id: string) =>
+    expect(oneReflectionFor(text).id).toBe(id);
+
+  it("worry catches the -ing forms, not just worry/worried/worries", () => {
+    selects("i keep worrying about it", "worry");
+    selects("i'm dreading tomorrow", "worry");
+    // and the forms that already worked still do
+    selects("i was worried about the deadline", "worry");
+    selects("i feel anxious", "worry");
+  });
+
+  it("overwhelm catches overwhelmed and overwhelming", () => {
+    // The trailing \b meant the bare stem did NOT catch its own inflections,
+    // so the two commonest phrasings both missed.
+    selects("i'm overwhelmed", "overwhelm");
+    selects("it's all overwhelming", "overwhelm");
+    selects("it's too much at once", "overwhelm");
+  });
+
+  it("tired catches 'draining' as well as 'drained'", () => {
+    selects("it's so draining", "tired");
+    selects("i feel drained", "tired");
+  });
+
+  it("isolation catches 'isolating' as well as 'isolated'", () => {
+    selects("i've been isolating myself", "isolation");
+    selects("i isolated myself", "isolation");
+  });
+
+  it("does not widen into false positives", () => {
+    // The point is to catch the forms people type, not to match everything.
+    // These must NOT select the cue whose stem they resemble.
+    expect(oneReflectionFor("the drain was blocked").id).not.toBe("tired");
+    expect(oneReflectionFor("i read a worrying headline about the weather").id)
+      .toBe("worry"); // this one SHOULD match — worry language is worth meeting
+    expect(oneReflectionFor("nothing much happened today").id).toBe("close");
+  });
+});
