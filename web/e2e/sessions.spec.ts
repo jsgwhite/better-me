@@ -85,6 +85,53 @@ test("S3b a session reads back, and the analysis slot admits it is empty", async
   await expect(slot.locator("blockquote")).toHaveCount(0);
 });
 
+test("S3c 'What came of it' counts steps with their denominator, never a rate", async ({
+  page,
+}) => {
+  // The chain from a session to what it produced. Every line is a count against
+  // its own total; a percentage anywhere here would be a grade on a commitment.
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).last().click();
+  await page.getByRole("link", { name: /Read this session back/ }).click();
+
+  const came = page.locator("section", {
+    has: page.getByRole("heading", { name: "What came of it" }),
+  });
+  await expect(came).toBeVisible();
+  const text = await came.innerText();
+
+  if (/done date/.test(text)) {
+    expect(text).toMatch(/\d+ of \d+ steps? (have|has) a done date/);
+  } else {
+    // Two legitimate empty states, and both must read as a sentence rather
+    // than a zero: nothing was captured at all, or things were captured but
+    // none became a goal. Either way the section carries no number.
+    expect(text).toMatch(
+      /Nothing was captured during this session\.|nothing from this session became a goal/,
+    );
+    expect(text).not.toMatch(/\d/);
+  }
+  // never a rate, whichever branch
+  expect(text).not.toContain("%");
+});
+
+test("S3d the analysis names which approaches were actually practised", async ({
+  page,
+}) => {
+  // Cognitive and behavioural are read off the artefacts that exist, so this
+  // needs no model. An approach with nothing against it is still named.
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).last().click();
+  await page.getByRole("link", { name: /Read this session back/ }).click();
+
+  const approaches = page.locator("section", {
+    has: page.getByRole("heading", { name: "Approaches used" }),
+  });
+  await expect(approaches.getByText("Cognitive", { exact: true })).toBeVisible();
+  await expect(approaches.getByText("Behavioural", { exact: true })).toBeVisible();
+  expect(await approaches.innerText()).not.toContain("%");
+});
+
 /**
  * The honesty gates. These encode product constraints that would otherwise be
  * comments nobody enforces.

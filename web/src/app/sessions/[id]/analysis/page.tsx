@@ -16,6 +16,9 @@ import { ArtefactCard } from "@/components/artefact-card";
 import { RaisedDuringSession } from "@/components/raised-during-session";
 import { ModalitySlot } from "@/components/modality-slot";
 import { ApproachesUsed } from "@/components/approaches-used";
+import { ThreadList } from "@/components/thread-list";
+import { sessionThreads } from "@/lib/session-threads";
+import { today } from "@/lib/today";
 import {
   transcriptForSession,
   extractionForSession,
@@ -49,6 +52,20 @@ export default async function SessionAnalysisPage({
   const analyses =
     (snap.sessionAnalyses ?? []).find((a) => a.sessionId === id)?.modalities ??
     [];
+
+  // What came of what this session raised: the chain as recorded, nothing inferred.
+  const { threads } = sessionThreads(
+    {
+      insights: snap.insights ?? [],
+      goals: snap.goals,
+      tasks: snap.tasks,
+      metrics: snap.metrics,
+      entries: snap.entries,
+      sessions: snap.sessions,
+      goalMetrics: snap.goalMetrics ?? [],
+    },
+    { today: today(), sessionId: id },
+  );
 
   const transcript = transcriptForSession(id);
   const extraction = extractionForSession(id);
@@ -122,6 +139,25 @@ export default async function SessionAnalysisPage({
 
       {/* 3. what was raised */}
       <RaisedDuringSession raised={raised} />
+
+      {/* 3b. what came of what was raised */}
+      <section className="mb-8" aria-labelledby="came-h">
+        <h2
+          id="came-h"
+          className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
+        >
+          What came of it
+        </h2>
+        {threads.length === 0 ? (
+          <p className="text-sm text-neutral-400">
+            {raised.length === 0
+              ? "Nothing was captured during this session."
+              : "Notes were kept, but nothing from this session became a goal."}
+          </p>
+        ) : (
+          <ThreadList threads={threads} />
+        )}
+      </section>
 
       {/* 4. what was made */}
       <section className="mb-8" aria-labelledby="made-h">
