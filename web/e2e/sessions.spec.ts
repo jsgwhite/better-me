@@ -163,6 +163,17 @@ test("S3e open threads are oldest first, counted with a denominator", async ({
   expect(text).not.toContain("%");
 });
 
+test("S3f the topic map names the sessions it could not read", async ({ page }) => {
+  // n = 3 of 6 leaves the reader unable to tell whether a topic is absent from
+  // session 6 or merely unanalysed. Naming the gap closes that.
+  await page.goto("/sessions/analysis");
+  const topics = page.locator("section[aria-labelledby='topics-h']");
+  await expect(topics.getByText(/n = \d+ of \d+ sessions analysed/)).toBeVisible();
+  await expect(
+    topics.getByText(/sessions [\d, and]+ have no extraction/i),
+  ).toBeVisible();
+});
+
 /**
  * The honesty gates. These encode product constraints that would otherwise be
  * comments nobody enforces.

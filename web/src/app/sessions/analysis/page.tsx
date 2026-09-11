@@ -3,7 +3,7 @@ import { sessions } from "@/lib/cbt-fixtures";
 import { METRICS, getMetric } from "@/lib/session-metrics";
 import { MetricChart } from "@/components/metric-chart";
 import { topicExtractions } from "@/lib/transcript-fixtures";
-import { aggregateTopics } from "@/lib/topic-analysis";
+import { aggregateTopics, unanalysedSentence } from "@/lib/topic-analysis";
 import { ChalkTopicMap } from "@/components/chalk-topic-map";
 import { ThreadList } from "@/components/thread-list";
 import { ApproachesUsed } from "@/components/approaches-used";
@@ -118,6 +118,11 @@ export default async function SessionsAnalysisPage({
         >
           Topics across sessions
         </h2>
+        {unanalysedSentence(analysis) && (
+          <p className="mt-2 mb-3 max-w-prose text-xs text-neutral-400">
+            {unanalysedSentence(analysis)}
+          </p>
+        )}
         <ChalkTopicMap analysis={analysis} />
       </section>
 
