@@ -40,7 +40,7 @@ import {
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
-import { saveLiveSession } from "@/app/session-actions";
+import { startLiveSession, finishLiveSession } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 
@@ -109,6 +109,18 @@ export function SessionTurnLoop({
   const [micAvailable, setMicAvailable] = useState(false);
   const [autoSpeak, setAutoSpeakState] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /*
+   * The id of the row this session was opened as, when `persist` is on.
+   *
+   * It exists from OPEN so that anything captured mid-session has something to
+   * link to — at close time it would already be too late. Null means the open
+   * write did not land, and the loop says so rather than quietly discarding the
+   * session at the end.
+   */
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<
+    "idle" | "open" | "saved" | "not_kept"
+  >("idle");
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   // The turn being composed: typed from scratch, or a transcription handed
@@ -172,15 +184,35 @@ export function SessionTurnLoop({
   }, [active, stopStream]);
 
   // tell the host the session closed, once — and (only for a real live session,
-  // not the ephemeral flow) persist it so it shows in the sessions list.
+  // not the ephemeral flow) wrap up the row that was opened when it started.
   const closedFiredRef = useRef(false);
   useEffect(() => {
     if (session.phase === "closed" && !closedFiredRef.current) {
       closedFiredRef.current = true;
-      if (persist) void saveLiveSession(personTranscript(session));
+      if (persist) {
+        const id = storeId;
+        // The write is awaited and its outcome shown. It used to be fire and
+        // forget, so a failed save looked exactly like a successful one.
+        void (async () => {
+          if (!id) {
+            setSaveState("not_kept");
+            setNotice(
+              "This session was not kept — it could not be opened in your list when it started.",
+            );
+            return;
+          }
+          const r = await finishLiveSession(id, personTranscript(session));
+          if (r.saved) {
+            setSaveState("saved");
+          } else {
+            setSaveState("not_kept");
+            setNotice(`This session was not kept — ${r.reason}.`);
+          }
+        })();
+      }
       onClosed?.();
     }
-  }, [session.phase, onClosed, persist, session]);
+  }, [session.phase, onClosed, persist, session, storeId]);
 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -452,9 +484,26 @@ export function SessionTurnLoop({
           orientation={orientation}
           initialSetup={initialSetup}
           carried={carried}
-          onStart={(opener: string | null, setup: Setup) =>
-            dispatch({ type: "OPEN", opener: opener ?? undefined, setup })
-          }
+          onStart={(opener: string | null, setup: Setup) => {
+            dispatch({ type: "OPEN", opener: opener ?? undefined, setup });
+            // Open the row now, not at the end: what gets captured during the
+            // session needs an id to attach to. A failure is reported here and
+            // the loop still runs — it just says the session will not be kept.
+            if (persist) {
+              void (async () => {
+                const r = await startLiveSession();
+                if (r.saved && r.id) {
+                  setStoreId(r.id);
+                  setSaveState("open");
+                } else {
+                  setSaveState("not_kept");
+                  setNotice(
+                    `This session will not be kept — ${r.reason ?? "it could not be opened"}.`,
+                  );
+                }
+              })();
+            }
+          }}
         />
       )}
 
@@ -641,7 +690,14 @@ export function SessionTurnLoop({
             Session ended{session.incomplete ? " — ended early" : ""}.
           </p>
           <p className="mt-1 text-[12px] text-neutral-400">
-            Reload the page to start another. Nothing from this session was saved.
+            Reload the page to start another.{" "}
+            {!persist
+              ? "Nothing from this session was saved."
+              : saveState === "saved"
+                ? "It is kept in your sessions list."
+                : saveState === "not_kept"
+                  ? "It was not kept — see the note below."
+                  : "Keeping it in your list…"}
           </p>
         </div>
       )}

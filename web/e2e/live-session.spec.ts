@@ -394,8 +394,10 @@ test("L21 wrapping up a live session keeps it in the sessions list", async ({
   await page.getByRole("button", { name: "Wrap up" }).first().click();
   await page.getByRole("button", { name: "End session" }).click();
   await expect(page.getByText(/session ended/i)).toBeVisible();
-  // the save on close is fire-and-forget; give it a moment to land
-  await page.waitForTimeout(800);
+  // The write is awaited and its outcome stated, so the gate waits on the
+  // confirmation rather than on a timer. A fire-and-forget save used to need a
+  // waitForTimeout here, which meant the test could pass while the save failed.
+  await expect(page.getByText(/It is kept in your sessions list\./)).toBeVisible();
 
   await page.goto("/sessions");
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(before + 1);
