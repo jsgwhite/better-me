@@ -15,6 +15,7 @@ import { getStore } from "@/lib/store";
 import { ArtefactCard } from "@/components/artefact-card";
 import { RaisedDuringSession } from "@/components/raised-during-session";
 import { ModalitySlot } from "@/components/modality-slot";
+import { ApproachesUsed } from "@/components/approaches-used";
 import {
   transcriptForSession,
   extractionForSession,
@@ -142,6 +143,9 @@ export default async function SessionAnalysisPage({
           </ul>
         )}
       </section>
+
+      {/* 4b. which approaches this session actually practised */}
+      <ApproachesUsed artefacts={artefacts} scope="this session" />
 
       {/* 5. topics, with their provenance stated */}
       <section className="mb-8" aria-labelledby="topics-h">
