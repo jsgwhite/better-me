@@ -499,8 +499,17 @@ test("L25 changing the approach mid-session is recorded in the session itself", 
    * in a session, and it is lost entirely if the lean is only a setting. So
    * the change appends a turn, in sequence with everything else.
    */
-  await startAndTakeTurns(page, 1);
+  /*
+   * NOT startAndTakeTurns: that helper picks "No target", which leaves the
+   * setup bare — and the strip hides itself when there is nothing to show, so
+   * there would be no "edit" to open. Keep the default target so the strip is
+   * on screen.
+   */
+  await page.goto(ROUTE);
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
   const convo = page.getByRole("list", { name: "Session so far" });
+  await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
   await expect(convo.getByText("Approach changed")).toHaveCount(0);
 
   // switch, from the strip's own edit control
