@@ -16,7 +16,7 @@ const LIST = "/artefacts?view=list";
 test("AR1 the route renders and opens on the busiest month", async ({ page }) => {
   const res = await page.goto("/artefacts");
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Artefacts");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
   // August holds 4 sessions, 4 artefacts and 29 logged days; September holds
   // only the stray transcript, and "today" (1 Sep) is empty.
   await expect(
@@ -27,7 +27,7 @@ test("AR1 the route renders and opens on the busiest month", async ({ page }) =>
 test("AR2 /timeline redirects into the calendar", async ({ page }) => {
   await page.goto("/timeline");
   await expect(page).toHaveURL(/\/artefacts\?view=calendar$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Artefacts");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
 });
 
 test("AR3 a session mark reveals its detail and a link into the session", async ({
@@ -154,6 +154,19 @@ test("AR5b when speech cannot start, the control stays offering to start", async
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({
     timeout: 3000,
   });
+});
+
+test("AR10 a day's panel shows the self-recorded reading, as values not a score", async ({
+  page,
+}) => {
+  await page.goto(CAL);
+  // 5 Aug carries a daily reading in the demo seed
+  await page.getByRole("gridcell", { name: /^5 Aug/ }).click();
+  const panel = page.getByRole("region", { name: /What happened on 5 Aug/i });
+  await expect(panel.getByText("Daily reading")).toBeVisible();
+  // the areas are shown by name with the recorded 1-10 value; never a %
+  await expect(panel.getByText("Physical")).toBeVisible();
+  expect(await panel.innerText()).not.toMatch(/\d+\s?%/);
 });
 
 test("AR6 the calendar is not a heatmap — nothing counts days", async ({
