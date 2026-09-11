@@ -119,7 +119,7 @@ export function SessionTurnLoop({
    */
   const [storeId, setStoreId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<
-    "idle" | "open" | "saved" | "not_kept"
+    "idle" | "opening" | "open" | "saved" | "not_kept"
   >("idle");
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -268,6 +268,26 @@ export function SessionTurnLoop({
 
   function submitPersonTurn(text: string) {
     setNotice(null);
+    // Open the row on the FIRST thing actually said, not when the loop opens.
+    // Opening it at OPEN meant that merely landing on the page — or reloading
+    // it — left an empty "in progress" session in the list forever. A session
+    // with nothing said in it is not a session. The row still exists well
+    // before the wrap-up capture, which is what needs an id to link to.
+    if (persist && !storeId && saveState === "idle") {
+      setSaveState("opening");
+      void (async () => {
+        const r = await startLiveSession();
+        if (r.saved && r.id) {
+          setStoreId(r.id);
+          setSaveState("open");
+        } else {
+          setSaveState("not_kept");
+          setNotice(
+            `This session will not be kept — ${r.reason ?? "it could not be opened"}.`,
+          );
+        }
+      })();
+    }
     dispatch({ type: "PERSON_TURN", text });
   }
 
@@ -484,26 +504,9 @@ export function SessionTurnLoop({
           orientation={orientation}
           initialSetup={initialSetup}
           carried={carried}
-          onStart={(opener: string | null, setup: Setup) => {
-            dispatch({ type: "OPEN", opener: opener ?? undefined, setup });
-            // Open the row now, not at the end: what gets captured during the
-            // session needs an id to attach to. A failure is reported here and
-            // the loop still runs — it just says the session will not be kept.
-            if (persist) {
-              void (async () => {
-                const r = await startLiveSession();
-                if (r.saved && r.id) {
-                  setStoreId(r.id);
-                  setSaveState("open");
-                } else {
-                  setSaveState("not_kept");
-                  setNotice(
-                    `This session will not be kept — ${r.reason ?? "it could not be opened"}.`,
-                  );
-                }
-              })();
-            }
-          }}
+          onStart={(opener: string | null, setup: Setup) =>
+            dispatch({ type: "OPEN", opener: opener ?? undefined, setup })
+          }
         />
       )}
 

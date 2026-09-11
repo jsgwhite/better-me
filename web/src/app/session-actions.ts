@@ -57,6 +57,51 @@ export async function startLiveSession(): Promise<SaveResult> {
   }
 }
 
+/**
+ * Close off a session that was left open.
+ *
+ * Marked `abandoned`, not `complete` — it was left, and saying otherwise would
+ * dress up what happened. The end time is stamped now, which is the honest
+ * reading: this is when it was closed, not when the talking stopped.
+ */
+export async function endOpenSession(id: string): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.updateSession(id, {
+      status: "abandoned",
+      endedAt: new Date().toISOString(),
+    });
+    refresh();
+    return { saved: true, id };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
+/** Discard an empty session — one opened and left with nothing in it. */
+export async function discardSession(id: string): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.deleteSession(id);
+    refresh();
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
 /** Wrap the open session up in place: its summary, its end time, its status. */
 export async function finishLiveSession(
   id: string,

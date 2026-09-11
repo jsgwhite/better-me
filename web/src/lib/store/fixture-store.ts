@@ -157,6 +157,8 @@ export class FixtureStore implements Store {
 
   async updateSession(): Promise<void> {}
 
+  async deleteSession(): Promise<void> {}
+
   async createArtefact(): Promise<{ id: string }> {
     // Read-only: hand back a shaped id so callers type-check, persist nothing.
     return { id: newId("art") };

@@ -608,6 +608,12 @@ export class SqliteStore implements Store {
       .run(...(vals as never[]));
   }
 
+  async deleteSession(id: string): Promise<void> {
+    // artefacts.session_id is ON DELETE SET NULL, so anything made in it
+    // survives unattached rather than being destroyed with the row.
+    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+  }
+
   async createArtefact(input: {
     kind: string;
     sessionId?: string | null;

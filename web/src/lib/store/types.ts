@@ -174,6 +174,13 @@ export interface Store {
   ): Promise<void>;
 
   /**
+   * Remove a session entirely. For a session that was opened and left with
+   * nothing in it — the alternative is a list cluttered with empty rows the
+   * person cannot act on. Callers only offer this when nothing is attached.
+   */
+  deleteSession(id: string): Promise<void>;
+
+  /**
    * Persist an artefact (a thought record and friends) against a session.
    * Until this existed the thought-record form set a flag and told the person
    * their record was stored, which was not true.

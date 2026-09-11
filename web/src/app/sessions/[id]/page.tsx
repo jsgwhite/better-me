@@ -9,6 +9,7 @@ import {
 import { formatTimestamp } from "@/lib/transcription";
 import { getStore } from "@/lib/store";
 import { RaisedDuringSession } from "@/components/raised-during-session";
+import { UnfinishedSession } from "@/components/unfinished-session";
 
 /**
  * /sessions/[id] — one session, read from the store.
@@ -174,6 +175,17 @@ export default async function SessionPage({
             {session.summary}
           </p>
         </section>
+      )}
+
+      {session.status === "in_progress" && (
+        <UnfinishedSession
+          id={session.id}
+          isEmpty={
+            raised.length === 0 &&
+            artefacts.length === 0 &&
+            !session.summary.trim()
+          }
+        />
       )}
 
       <RaisedDuringSession raised={raised} />
