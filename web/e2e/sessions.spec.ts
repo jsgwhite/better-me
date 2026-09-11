@@ -32,14 +32,24 @@ test("S2 sessions is reachable from the Self talk landing", async ({ page }) => 
   await expect(page.getByRole("link", { name: /Session \d/ }).first()).toBeVisible();
 });
 
-test("S3 list drills into a session detail", async ({ page }) => {
+test("S3 list drills into a session detail — the same shell for any session", async ({
+  page,
+}) => {
+  // There is one detail page now, off the store. It used to be two: fixture
+  // sessions got the full render and a real (live) session fell through to a
+  // four-line fallback, so this had to reach for .last() to find a seeded one.
+  // The newest session — live or seeded — gets the same shell.
   await page.goto("/sessions");
-  // The list is newest-first; a wrapped LIVE session (if any) sorts to the top
-  // with a lighter detail. The lowest ordinal is always a seeded CBT session,
-  // which has the full detail ("Session shape").
-  await page.getByRole("link", { name: /Session \d/ }).last().click();
+  await page.getByRole("link", { name: /Session \d/ }).first().click();
   await expect(page).toHaveURL(/\/sessions\/[\w-]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Session");
+  await expect(
+    page.getByRole("heading", { name: "Raised during this session" }),
+  ).toBeVisible();
+
+  // and the CBT rubric still renders for a session that actually has a phase
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).last().click();
   await expect(page.getByText("Session shape")).toBeVisible();
 });
 

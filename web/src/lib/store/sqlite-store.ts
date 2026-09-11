@@ -320,6 +320,15 @@ export class SqliteStore implements Store {
       // null stays null — a session with no recorded time shows no time
       startedAt: r.started_at == null ? null : str(r.started_at),
       endedAt: r.ended_at == null ? null : str(r.ended_at),
+      phase: r.phase == null ? null : str(r.phase),
+      agenda: ((): string[] => {
+        try {
+          const a = JSON.parse(str(r.agenda_json || "[]"));
+          return Array.isArray(a) ? (a as string[]) : [];
+        } catch {
+          return [];
+        }
+      })(),
     }));
 
     const artefacts = artefactRows.map(

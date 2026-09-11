@@ -36,6 +36,13 @@ export interface SessionLike {
    */
   startedAt?: string | null;
   endedAt?: string | null;
+  /**
+   * The structured CBT phase, for sessions that have one. A live session has
+   * "open"/"closed" and no rubric behind it, so the detail screen shows the
+   * phase rail only when the phase is a real SESSION_PHASES id.
+   */
+  phase?: string | null;
+  agenda?: string[];
 }
 
 /** Structural subset of a stored transcript. */

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SESSION_PHASES, sessions, artefactsForSession } from "@/lib/cbt-fixtures";
+import { SESSION_PHASES } from "@/lib/cbt-fixtures";
 import { ArtefactCard } from "@/components/artefact-card";
 import {
   transcriptForSession,
@@ -11,12 +11,20 @@ import { getStore } from "@/lib/store";
 import type { Insight } from "@/lib/store/types";
 
 /**
- * /sessions/[id] — one session.
+ * /sessions/[id] — one session, read from the store.
  *
- * The seeded CBT sessions render in full (phases, artefacts, transcript). A
- * live session you wrapped up is a lighter record — it lives only in the store,
- * so it falls through to a minimal view. force-dynamic because that lookup
- * reads mutable data.
+ * There used to be two pages in this one function: a fixture-first render, and
+ * a four-line fallback for anything the fixtures did not know about (i.e. every
+ * session the person actually had). The SQLite seed already writes the fixture
+ * sessions, artefacts and transcripts into the database, so the store is the
+ * single source and the fixture branch was redundant — and it meant a real
+ * session got a visibly poorer page than a demo one.
+ *
+ * One shell now. Sections that honestly do not apply to a session are ABSENT
+ * rather than stubbed: a live session has no CBT phase rubric and never asked
+ * for a mood, so it shows neither — not an empty rail or a "—/10" card.
+ *
+ * force-dynamic: it reads mutable data.
  */
 export const dynamic = "force-dynamic";
 
@@ -30,42 +38,18 @@ export default async function SessionPage({
   // Everything captured while this session was open. The link exists because
   // the session row is created when the session OPENS, not when it closes.
   const raised = (snap.insights ?? []).filter((i) => i.sessionId === id);
-  const session = sessions.find((s) => s.id === id);
-  if (!session) {
-    const live = snap.sessions.find((s) => s.id === id);
-    if (!live) notFound();
-    return (
-      <div className="mx-auto max-w-3xl p-8">
-        <Link
-          href="/sessions"
-          className="mb-4 inline-block text-xs text-neutral-400 hover:text-neutral-200"
-        >
-          ← All sessions
-        </Link>
-        <div className="mb-1 flex items-baseline gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Session {live.ordinal}
-          </h1>
-          <span className="text-sm text-neutral-400">
-            {live.date.slice(0, 10)}
-          </span>
-        </div>
-        <p className="mb-6 text-sm text-neutral-400">
-          A live session you wrapped up. The reflections were scripted; this is
-          what you said.
-        </p>
-        {live.summary && (
-          <p className="max-w-prose whitespace-pre-wrap text-[15px] leading-relaxed text-neutral-200">
-            {live.summary}
-          </p>
-        )}
-        <RaisedDuringSession raised={raised} />
-      </div>
-    );
-  }
+  const session = snap.sessions.find((s) => s.id === id);
+  if (!session) notFound();
 
-  const artefacts = artefactsForSession(session.id);
+  const artefacts = snap.artefacts.filter((a) =>
+    session.artefactIds.includes(a.id),
+  );
+  // Only a seeded CBT session has a phase from the rubric; a live one is just
+  // "open"/"closed", which the rail would misrepresent as a stage of treatment.
   const phaseIndex = SESSION_PHASES.findIndex((p) => p.id === session.phase);
+  const hasPhaseRail = phaseIndex >= 0;
+  const hasMood = session.moodBefore != null || session.moodAfter != null;
+  const agenda = session.agenda ?? [];
 
   return (
     <div className="mx-auto max-w-4xl p-8">
@@ -87,9 +71,23 @@ export default async function SessionPage({
           </span>
         )}
       </div>
-      <p className="mb-7 text-sm text-neutral-400">Sleep anxiety · CBT</p>
+      {/* "Sleep anxiety · CBT" describes the seeded intervention. Saying it of
+          a live session would label it as something it never was. */}
+      <p className="mb-7 text-sm text-neutral-400">
+        {hasPhaseRail ? (
+          "Sleep anxiety · CBT"
+        ) : (
+          <>
+            A live session.{" "}
+            {session.startedAt && session.endedAt
+              ? `${clockTime(session.startedAt)} – ${clockTime(session.endedAt)}.`
+              : "No start or end time was recorded."}
+          </>
+        )}
+      </p>
 
       {/* Phase rail — the orchestrator drives this, not the model */}
+      {hasPhaseRail && (
       <section className="mb-8 rounded-lg border border-neutral-800 bg-neutral-950 p-4">
         <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
           Session shape
@@ -123,8 +121,12 @@ export default async function SessionPage({
           Phases are advanced by the application, not by the model.
         </p>
       </section>
+      )}
 
-      {/* Mood — shown as two points, never as a claim about causation */}
+      {/* Mood — shown as two points, never as a claim about causation. Absent
+          entirely when the session never asked, rather than two "—/10" cards
+          implying a question that was skipped. */}
+      {hasMood && (
       <section className="mb-8 grid grid-cols-2 gap-4">
         <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
           <div className="text-[11px] uppercase tracking-widest text-neutral-400">
@@ -145,14 +147,15 @@ export default async function SessionPage({
           </div>
         </div>
       </section>
+      )}
 
-      {session.agenda.length > 0 && (
+      {agenda.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
             Agenda
           </h2>
           <ul className="space-y-1">
-            {session.agenda.map((item, i) => (
+            {agenda.map((item, i) => (
               <li key={i} className="flex gap-2 text-sm">
                 <span className="text-neutral-400">{i + 1}.</span>
                 {item}
@@ -196,6 +199,14 @@ export default async function SessionPage({
       </section>
     </div>
   );
+}
+
+/** A stored timestamp as a clock time. Only ever called on a real one. */
+function clockTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
 /**
