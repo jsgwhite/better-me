@@ -402,3 +402,34 @@ test("L21 wrapping up a live session keeps it in the sessions list", async ({
   await page.goto("/sessions");
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(before + 1);
 });
+
+test("L22 an issue raised during a session is attached to that session", async ({
+  page,
+}) => {
+  // The session row exists from the moment the loop opens, so a capture made
+  // while it is running can carry its id. Before that it was orphaned by
+  // construction: the row did not exist until the session closed.
+  const statement = `the clock by the bed ${Date.now()}`;
+
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+
+  // raise it from the wrap-up capture
+  await page.getByRole("button", { name: "Issue", exact: true }).click();
+  await page.getByRole("textbox").last().fill(statement);
+  await page.getByRole("button", { name: /Raise it|Keep it/ }).first().click();
+
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByText(/It is kept in your sessions list\./)).toBeVisible();
+
+  // it shows on that session's own detail, under what was raised
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).first().click();
+  const raised = page.locator("section", {
+    has: page.getByRole("heading", { name: "Raised during this session" }),
+  });
+  await expect(raised.getByText(statement)).toBeVisible();
+});

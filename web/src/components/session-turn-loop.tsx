@@ -667,7 +667,9 @@ export function SessionTurnLoop({
           )}
 
           <div className="border-t border-neutral-800 pt-3">
-            <InsightCaptureFor source="session" />
+            {/* storeId exists from OPEN, so anything kept here attaches to
+                this session rather than floating free. */}
+            <InsightCaptureFor source="session" sessionId={storeId} />
           </div>
 
           <p className="text-[11px] text-neutral-400">

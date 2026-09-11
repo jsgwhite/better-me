@@ -35,6 +35,7 @@ export interface RaiseResult extends SaveResult {
 export async function raiseIssue(
   statement: string,
   source: InsightSource,
+  sessionId?: string | null,
 ): Promise<RaiseResult> {
   const s = statement.trim();
   if (!s) return { saved: false, reason: "an issue needs a statement" };
@@ -48,6 +49,9 @@ export async function raiseIssue(
     await store.createInsight({
       text: s,
       source,
+      // Where it was raised. Null when the session could not be opened — the
+      // issue is still kept, just unattached; never dropped for want of a link.
+      sessionId: sessionId ?? null,
       goalId: goal.id,
       metricId: null,
       createdAt: new Date().toISOString(),
@@ -56,6 +60,8 @@ export async function raiseIssue(
     revalidatePath("/");
     revalidatePath("/goals");
     revalidatePath("/meditate/analysis");
+    revalidatePath("/sessions");
+    if (sessionId) revalidatePath(`/sessions/${sessionId}`);
     return { saved: true, id: goal.id };
   } catch (err) {
     return {

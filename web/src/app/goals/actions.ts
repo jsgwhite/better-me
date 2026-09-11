@@ -15,6 +15,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getStore } from "@/lib/store";
+import { today } from "@/lib/today";
 import type { Goal, Metric, Task } from "@/lib/measurements";
 import type { Area, AreaId } from "@/lib/piem";
 
@@ -111,6 +112,8 @@ export async function createGoalWithMeasure(
   measure: Omit<Metric, "id"> | null,
   areaIds: AreaId[] = [],
   associateMetricIds: string[] = [],
+  /** set when this was started from inside a session, so it links back to it */
+  sessionId?: string | null,
 ): Promise<WriteResult> {
   return guard(
     async () => {
@@ -125,6 +128,20 @@ export async function createGoalWithMeasure(
       // Associate every chosen measure (the new one plus any existing picks).
       const all = [...new Set([metricId, ...associateMetricIds].filter(Boolean))] as string[];
       if (all.length) await getStore().setGoalMetrics(g.id, all);
+      // Started from a session? Leave the same linked breadcrumb an issue
+      // leaves, so the session can show what it produced.
+      if (sessionId) {
+        await getStore().createInsight({
+          text: goal.statement,
+          source: "session",
+          sessionId,
+          goalId: g.id,
+          metricId,
+          createdAt: new Date().toISOString(),
+          observedOn: today(),
+        });
+        revalidatePath(`/sessions/${sessionId}`);
+      }
       return g;
     },
     (g) => ({ saved: true, id: g.id }),

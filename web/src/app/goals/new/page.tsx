@@ -11,7 +11,12 @@ import { getStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewGoalPage() {
+export default async function NewGoalPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sessionId?: string }>;
+}) {
+  const { sessionId } = await searchParams;
   const { areas } = await getStore().read();
 
   return (
@@ -28,7 +33,7 @@ export default async function NewGoalPage() {
         A goal you actually want — nothing is assumed about you. You can track it
         with a number, or just with steps and notes; both are honest.
       </p>
-      <NewGoalForm areas={areas} />
+      <NewGoalForm areas={areas} sessionId={sessionId ?? null} />
     </div>
   );
 }

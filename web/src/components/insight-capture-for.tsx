@@ -24,7 +24,12 @@ export function InsightCaptureFor({
     <InsightCapture
       context={source}
       onSave={(text) => saveInsight(text, source, sessionId)}
-      onRaiseIssue={(statement) => raiseIssue(statement, source)}
+      // sessionId was dropped here, so an issue raised mid-session was orphaned
+      // even though the column existed.
+      onRaiseIssue={(statement) => raiseIssue(statement, source, sessionId)}
+      habitHref={
+        sessionId ? `/goals/new?sessionId=${encodeURIComponent(sessionId)}` : undefined
+      }
       onDone={onDone}
     />
   );

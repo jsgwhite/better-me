@@ -45,6 +45,7 @@ export function NewGoalForm({
   allMetrics = [],
   initialAreaIds = [],
   initialMetricIds = [],
+  sessionId = null,
 }: {
   areas: Area[];
   /** present in edit mode — prefills and switches to "Save changes" */
@@ -53,6 +54,8 @@ export function NewGoalForm({
   allMetrics?: Metric[];
   initialAreaIds?: AreaId[];
   initialMetricIds?: string[];
+  /** set when this was opened from inside a session, so the goal links back */
+  sessionId?: string | null;
 }) {
   const router = useRouter();
   const editing = !!goal;
@@ -124,6 +127,7 @@ export function NewGoalForm({
         measure,
         chosen,
         associated,
+        sessionId,
       );
       if (res.saved && res.id) {
         router.push(`/goals/${res.id}`);
