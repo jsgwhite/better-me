@@ -132,6 +132,37 @@ test("S3d the analysis names which approaches were actually practised", async ({
   expect(await approaches.innerText()).not.toContain("%");
 });
 
+test("S3e open threads are oldest first, counted with a denominator", async ({
+  page,
+}) => {
+  await page.goto("/sessions/analysis");
+  const section = page.locator("section[aria-labelledby='threads-h']");
+  await expect(section).toBeVisible();
+  const text = await section.innerText();
+
+  if (/raised \d/.test(text)) {
+    // oldest first: the raised dates must be non-decreasing down the list
+    const days = await section.locator("li > div > span.text-\\[11px\\]").allInnerTexts();
+    const stamps = days
+      .map((d) => /raised (\d+ \w+)/.exec(d)?.[1])
+      .filter((d): d is string => !!d)
+      .map((d) => new Date(d + " 2026").getTime());
+    const sorted = [...stamps].sort((a, b) => a - b);
+    expect(stamps).toEqual(sorted);
+
+    // the count line carries its denominator
+    expect(text).toMatch(/\d+ of \d+ goals raised in sessions/);
+    // a goal with nothing logged says so, and never as a zero
+    if (/never logged/.test(text)) {
+      const row = section.locator("li", { hasText: "never logged" }).first();
+      expect(await row.innerText()).not.toMatch(/\b0\b/);
+    }
+  } else {
+    expect(text).toContain("No session has raised an issue that became a goal.");
+  }
+  expect(text).not.toContain("%");
+});
+
 /**
  * The honesty gates. These encode product constraints that would otherwise be
  * comments nobody enforces.
