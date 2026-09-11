@@ -158,3 +158,63 @@ describe("oneReflectionFor — single move per turn", () => {
     );
   });
 });
+
+/*
+ * M1 — every move knows which lens it works through.
+ *
+ * These assert the TAG against the SENTENCE, not against a table of ids, so a
+ * reworded cue whose lens changed cannot keep a stale tag silently.
+ */
+describe("move modality", () => {
+  it("tags the worry move behavioural — it asks what actually happened", () => {
+    const r = oneReflectionFor("I was worried about the deadline");
+    expect(r.id).toBe("worry");
+    expect(r.text).toContain("what actually happened");
+    expect(r.modality).toBe("behavioural");
+  });
+
+  it("tags the 'should' move cognitive — it examines the rule", () => {
+    const r = oneReflectionFor("I should be handling this better");
+    expect(r.id).toBe("should");
+    expect(r.text).toContain("Whose rule is that");
+    expect(r.modality).toBe("cognitive");
+  });
+
+  it("tags the isolation move behavioural — it proposes an action", () => {
+    const r = oneReflectionFor("I feel completely alone in this");
+    expect(r.id).toBe("isolation");
+    expect(r.modality).toBe("behavioural");
+  });
+
+  it("leaves psychoeducation, grounding and crisis on no lens at all", () => {
+    // null here is a real answer: these work on neither thought nor behaviour.
+    expect(oneReflectionFor("I'm exhausted and can't sleep").modality).toBeNull();
+    expect(GROUNDING_REFLECTION.modality).toBeNull();
+    expect(oneReflectionFor("I feel worthless").modality).toBeNull();
+  });
+
+  it("never invents a lens: every move is cognitive, behavioural or null", () => {
+    const allowed = new Set(["cognitive", "behavioural", null]);
+    for (const text of [
+      "I was worried about the deadline",
+      "I should be handling this better",
+      "I feel it even though I know better",
+      "I'm exhausted and can't sleep",
+      "I feel completely alone in this",
+      "it's all too much at once",
+      "I feel worthless",
+      "",
+    ]) {
+      expect(allowed.has(oneReflectionFor(text).modality)).toBe(true);
+    }
+  });
+
+  it("the crisis move outranks the lens — a distress turn is still the crisis line", () => {
+    // The rule the whole feature rests on: nothing about lenses may steer a
+    // turn away from the distress short-circuit.
+    const r = oneReflectionFor("I worry a lot and I feel worthless");
+    expect(r.id).toBe("crisis");
+    expect(r.text).toBe(CRISIS_LINE);
+    expect(r.modality).toBeNull();
+  });
+});

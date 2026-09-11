@@ -433,3 +433,30 @@ test("L22 an issue raised during a session is attached to that session", async (
   });
   await expect(raised.getByText(statement)).toBeVisible();
 });
+
+test("L23 a tool move names the lens it worked through, and only when it has one", async ({
+  page,
+}) => {
+  /*
+   * M2. The cue table was ALREADY choosing a therapeutic lens — by whichever
+   * regex matched first — and never saying so. This asserts the session now
+   * names it.
+   *
+   * The three canned turns are chosen to exercise both lenses and the neither
+   * case: turn 1 matches no cue (grounding, no lens), turn 2 names worry
+   * (behavioural), turn 3 contains a "should" (cognitive).
+   */
+  await startAndTakeTurns(page, 3);
+  const convo = page.getByRole("list", { name: "Session so far" });
+  const toolItems = convo.locator("li", { hasText: "Reflection" });
+
+  await expect(toolItems.nth(1)).toContainText("Behavioural");
+  await expect(toolItems.nth(2)).toContainText("Cognitive");
+
+  // the grounding move belongs to neither lens and must not claim one
+  await expect(toolItems.nth(0)).not.toContainText("Behavioural");
+  await expect(toolItems.nth(0)).not.toContainText("Cognitive");
+
+  // and it is not labelled "unclassified" either — no label at all
+  await expect(toolItems.nth(0)).not.toContainText("nclassified");
+});
