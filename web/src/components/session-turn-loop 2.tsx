@@ -1,0 +1,731 @@
+"use client";
+
+/**
+ * The interactive session turn loop (docs/PLAN-SESSION-WORKFLOW.md phase 1).
+ *
+ * opening → (person speaks → tool takes ONE move)* → wrapping → closed.
+ * Open-ended; after ~6 person-turns a one-time "wrap up?" offer appears, and a
+ * "Wrap up" control is always available.
+ *
+ * Phase 1 is a scaffold: NO model, NO topic extraction, NO real safety gate.
+ * The tool's move comes from `oneReflectionFor` (scripted). State is React
+ * only — a reload does not resume, and the audio buffer is gone.
+ *
+ * Input: type by default (the always-present draft box), with a mic button to
+ * dictate — anything dictated lands in the draft to correct before sending. A
+ * test-only "Sample input" toggle exposes deterministic canned turns (the path
+ * the e2e gate drives); it goes away after the testing phase.
+ */
+
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  advance,
+  newLiveSession,
+  shouldOfferWrap,
+  isPersonsTurn,
+  personTranscript,
+} from "@/lib/live-session";
+import { oneReflectionFor } from "@/lib/counsellor-reflections";
+import { elizaReflect, ELIZA_DISCLOSURE } from "@/lib/eliza";
+import { sessionType, type Setup } from "@/lib/session-setup";
+import { LocalWhisperTranscriber } from "@/lib/transcription-local";
+import { journalSegmentsFromTranscript } from "@/lib/voice-journal";
+import { getAutoSpeak, setAutoSpeak } from "@/lib/settings";
+import { SessionOpening } from "@/components/session-opening";
+import { SessionStrip } from "@/components/session-strip";
+import { SpeakButton } from "@/components/speak-button";
+import {
+  SummaryReadyMarker,
+  type SummaryJobStatus,
+} from "@/components/summary-ready-marker";
+import { SessionSummaryCard } from "@/components/session-summary-card";
+import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { startLiveSession, finishLiveSession } from "@/app/session-actions";
+import type { SessionSummary } from "@/lib/session-summary";
+import type { Bridge, CarriedNote } from "@/lib/session-openers";
+
+
+const SAMPLE_TURNS = [
+  "Last night was rough again. I kept going over the deadline on Thursday.",
+  "I think the clock is the real problem — every time I check it the worry comes straight back.",
+  "I feel like I should be handling this better than I am.",
+  "I'm exhausted and I can't seem to switch off in the evenings.",
+  "There's a lot arriving at once and none of it is getting a fair look.",
+  "I ended up getting out of bed to read for a while, and that actually helped.",
+  "I want to try leaving my phone in the kitchen tonight.",
+  "I keep circling back to the same worry about work.",
+];
+
+const RECORDER_MIME = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+function pickMime(): string | undefined {
+  if (typeof MediaRecorder === "undefined") return undefined;
+  return RECORDER_MIME.find((m) => MediaRecorder.isTypeSupported(m));
+}
+
+export interface RecurringTopic {
+  label: string;
+  sessionOrdinals: number[];
+  sessionsTotal: number;
+}
+
+export interface SessionTurnLoopProps {
+  bridge: Bridge | null;
+  isFirstSession: boolean;
+  orientation: readonly string[];
+  recurringTopics: RecurringTopic[];
+  /** dev-only: force the "notes didn't come back" path */
+  forceSummaryError?: boolean;
+  /** preselect the setup — the full flow passes a shorter (5 min) target */
+  initialSetup?: Setup;
+  /** something carried in from an earlier step of the full flow */
+  carried?: CarriedNote | null;
+  /** when false the loop is hidden by its host — stop the mic and any speech */
+  active?: boolean;
+  /** fired once when the session reaches `closed` */
+  onClosed?: () => void;
+  /** persist the session on close so it shows in the sessions list (the live
+   *  session sets this; the ephemeral full flow does not) */
+  persist?: boolean;
+}
+
+export function SessionTurnLoop({
+  bridge,
+  isFirstSession,
+  orientation,
+  recurringTopics,
+  forceSummaryError = false,
+  initialSetup,
+  carried = null,
+  active = true,
+  onClosed,
+  persist = false,
+}: SessionTurnLoopProps) {
+  const [session, dispatch] = useReducer(advance, undefined, () =>
+    newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+  );
+  // Type is the default and always available. "Sample input" is a test-only
+  // toggle (canned turns) that goes away after the testing phase.
+  const [sampleMode, setSampleMode] = useState(false);
+  const [micAvailable, setMicAvailable] = useState(false);
+  const [autoSpeak, setAutoSpeakState] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  /*
+   * The id of the row this session was opened as, when `persist` is on.
+   *
+   * It exists from OPEN so that anything captured mid-session has something to
+   * link to — at close time it would already be too late. Null means the open
+   * write did not land, and the loop says so rather than quietly discarding the
+   * session at the end.
+   */
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<
+    "idle" | "open" | "saved" | "not_kept"
+  >("idle");
+  const [sampleIdx, setSampleIdx] = useState(0);
+  const [busy, setBusy] = useState(false);
+  // The turn being composed: typed from scratch, or a transcription handed
+  // back for correction before it is sent. Dictation is never committed
+  // silently — it lands here first so it can be read and fixed.
+  const [draft, setDraft] = useState("");
+  const [elapsedMs, setElapsedMs] = useState(0);
+
+  // the async summary job (docs/UI-SESSION-FLOW.md §4)
+  const [summaryStatus, setSummaryStatus] = useState<SummaryJobStatus | "idle">(
+    "idle",
+  );
+  const [summary, setSummary] = useState<SessionSummary | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [markerDismissed, setMarkerDismissed] = useState(false);
+  const summaryRunId = useRef(0);
+
+  const usesEliza = sessionType(session.setup.type).responder === "eliza";
+  const inLoop = session.phase === "listening" || session.phase === "reflecting";
+
+  const usedMoveIds = useRef<Set<string>>(new Set());
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const speakingRef = useRef(false);
+
+  // mic availability + persisted auto-speak preference
+  useEffect(() => {
+    setAutoSpeakState(getAutoSpeak());
+    let live = true;
+    new LocalWhisperTranscriber()
+      .isAvailable()
+      .then((ok) => live && setMicAvailable(ok))
+      .catch(() => live && setMicAvailable(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const stopStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  // release mic + stop any speech on unmount
+  useEffect(
+    () => () => {
+      stopStream();
+      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    },
+    [stopStream],
+  );
+
+  // host hid us (flow moved to another step) — stop the mic and any speech,
+  // but keep the reducer state so coming back resumes the conversation.
+  useEffect(() => {
+    if (!active) {
+      stopStream();
+      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    }
+  }, [active, stopStream]);
+
+  // tell the host the session closed, once — and (only for a real live session,
+  // not the ephemeral flow) wrap up the row that was opened when it started.
+  const closedFiredRef = useRef(false);
+  useEffect(() => {
+    if (session.phase === "closed" && !closedFiredRef.current) {
+      closedFiredRef.current = true;
+      if (persist) {
+        const id = storeId;
+        // The write is awaited and its outcome shown. It used to be fire and
+        // forget, so a failed save looked exactly like a successful one.
+        void (async () => {
+          if (!id) {
+            setSaveState("not_kept");
+            setNotice(
+              "This session was not kept — it could not be opened in your list when it started.",
+            );
+            return;
+          }
+          const r = await finishLiveSession(id, personTranscript(session));
+          if (r.saved) {
+            setSaveState("saved");
+          } else {
+            setSaveState("not_kept");
+            setNotice(`This session was not kept — ${r.reason}.`);
+          }
+        })();
+      }
+      onClosed?.();
+    }
+  }, [session.phase, onClosed, persist, session, storeId]);
+
+  const speak = useCallback((text: string) => {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const local = window.speechSynthesis.getVoices().filter((v) => v.localService);
+    if (local.length > 0) u.voice = local[0];
+    u.onstart = () => (speakingRef.current = true);
+    u.onend = () => (speakingRef.current = false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }, []);
+
+  // elapsed clock while the loop is running — feeds the time-based wrap offer.
+  // Not shown as a countdown (docs/UI-SESSION-FLOW.md §3).
+  useEffect(() => {
+    if (!inLoop) return;
+    const tick = () => setElapsedMs(Date.now() - Date.parse(session.startedAt));
+    tick();
+    const t = setInterval(tick, 5_000);
+    return () => clearInterval(t);
+  }, [inLoop, session.startedAt]);
+
+  // the tool's ONE move, once the person has finished a turn
+  useEffect(() => {
+    if (session.phase !== "reflecting") return;
+    const lastPerson = [...session.turns]
+      .reverse()
+      .find((t) => t.speaker === "person");
+    if (!lastPerson) return;
+
+    const toolTurns = session.turns.filter((t) => t.speaker === "tool").length;
+    const move = usesEliza
+      ? { id: "eliza", text: elizaReflect(lastPerson.text, toolTurns) }
+      : (() => {
+          const r = oneReflectionFor(lastPerson.text, usedMoveIds.current);
+          return { id: r.id, text: r.text };
+        })();
+
+    const timer = setTimeout(() => {
+      if (!usesEliza) usedMoveIds.current.add(move.id);
+      dispatch({ type: "TOOL_TURN", text: move.text, moveKind: move.id });
+      if (autoSpeak) speak(move.text);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [session.phase, session.turns, usesEliza, autoSpeak, speak]);
+
+  // one-time wrap-up offer
+  useEffect(() => {
+    if (shouldOfferWrap(session, elapsedMs) && !session.nudgeShown) {
+      dispatch({ type: "MARK_NUDGE_SHOWN" });
+    }
+  }, [session, elapsedMs]);
+
+  function submitPersonTurn(text: string) {
+    setNotice(null);
+    dispatch({ type: "PERSON_TURN", text });
+  }
+
+  function addSampleTurn() {
+    submitPersonTurn(SAMPLE_TURNS[sampleIdx % SAMPLE_TURNS.length]);
+    setSampleIdx((i) => i + 1);
+  }
+
+  function sendDraft() {
+    const text = draft.trim();
+    if (!text) return;
+    submitPersonTurn(text);
+    setDraft("");
+  }
+
+  async function startRecording() {
+    setNotice(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+      streamRef.current = stream;
+      const mime = pickMime();
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => e.data.size > 0 && chunksRef.current.push(e.data);
+      recorderRef.current = rec;
+      rec.start();
+      setBusy(true);
+    } catch {
+      stopStream();
+      recorderRef.current = null;
+      setNotice(
+        "This machine did not grant microphone access. Switch to sample input to try the loop.",
+      );
+    }
+  }
+
+  function stopRecording() {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    rec.onstop = async () => {
+      stopStream();
+      try {
+        const blob = new Blob(chunksRef.current, {
+          type: chunksRef.current[0]?.type || "audio/webm",
+        });
+        if (blob.size === 0) {
+          setNotice("No audio was captured. Try again, or use sample input.");
+          setBusy(false);
+          return;
+        }
+        const t = await new LocalWhisperTranscriber().transcribe(blob);
+        const text = journalSegmentsFromTranscript(t)
+          .map((s) => s.text)
+          .join(" ")
+          .trim();
+        if (!text) {
+          setNotice("Nothing to transcribe there. The audio has been discarded.");
+          setBusy(false);
+          return;
+        }
+        // Hand the transcription to the draft for review — never send it
+        // straight through. Append if a draft is already in progress.
+        setDraft((d) => (d ? `${d} ${text}` : text));
+      } catch {
+        setNotice(
+          "Local transcription did not complete. The recording was not saved. Sample input still works.",
+        );
+      } finally {
+        setBusy(false);
+      }
+    };
+    rec.stop();
+  }
+
+  function toggleAutoSpeak() {
+    const next = !autoSpeak;
+    setAutoSpeakState(next);
+    setAutoSpeak(next);
+  }
+
+  const runSummaryJob = useCallback(async () => {
+    const runId = ++summaryRunId.current;
+    setSummaryStatus("running");
+    setSummary(null);
+    if (forceSummaryError) {
+      window.setTimeout(() => {
+        if (summaryRunId.current === runId) setSummaryStatus("errored");
+      }, 300);
+      return;
+    }
+    try {
+      const res = await fetch("/api/session-summary", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ session, recurringTopics }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as { summary: SessionSummary };
+      if (summaryRunId.current !== runId) return;
+      setSummary(body.summary);
+      setSummaryStatus("ready");
+    } catch {
+      if (summaryRunId.current === runId) setSummaryStatus("errored");
+    }
+  }, [session, recurringTopics, forceSummaryError]);
+
+  // start the job once, when the session enters "wrapping"
+  useEffect(() => {
+    if (session.phase === "wrapping" && summaryStatus === "idle") {
+      void runSummaryJob();
+    }
+  }, [session.phase, summaryStatus, runSummaryJob]);
+
+  const showWrapOffer = shouldOfferWrap(session, elapsedMs);
+  const wrapPrompt =
+    session.setup.target.kind === "time"
+      ? `That's about the ${session.setup.target.minutes} minutes you planned. Keep going, or wrap up?`
+      : session.setup.target.kind === "turns"
+        ? `That's the ${session.setup.target.count} turns you planned. Keep going, or wrap up?`
+        : "You've covered a fair bit — want to wrap up?";
+
+  return (
+    <section className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
+      <header className="space-y-2">
+        <h2 className="text-lg font-semibold text-neutral-100">Live session</h2>
+        <p className="max-w-prose text-sm text-neutral-400">
+          You talk or type, it reflects one thing back — then it's your turn
+          again. Anything dictated can be corrected before you send it. A
+          learning demo, not therapy, and not for use in a crisis.{" "}
+          {persist
+            ? "When you wrap up, the session is kept in your list."
+            : "Nothing is saved beyond this page."}
+        </p>
+      </header>
+
+      {inLoop && (
+        <SessionStrip
+          setup={session.setup}
+          onChange={(patch) => dispatch({ type: "UPDATE_SETUP", patch })}
+        />
+      )}
+
+      {inLoop && usesEliza && (
+        <p
+          role="note"
+          className="rounded border border-neutral-700 bg-neutral-900/50 px-3 py-2 text-xs text-neutral-400"
+        >
+          {ELIZA_DISCLOSURE}
+        </p>
+      )}
+
+      {/* controls */}
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 text-sm text-neutral-300">
+          <input
+            type="checkbox"
+            checked={autoSpeak}
+            onChange={toggleAutoSpeak}
+            className="accent-amber-600"
+          />
+          Read replies aloud
+        </label>
+        {/* Test scaffolding — canned turns, removed after the testing phase. */}
+        <label className="ml-auto flex items-center gap-2 text-xs text-neutral-400">
+          <input
+            type="checkbox"
+            checked={sampleMode}
+            onChange={(e) => setSampleMode(e.target.checked)}
+            className="accent-neutral-600"
+          />
+          Sample input (test)
+        </label>
+      </div>
+
+      {/* transcript */}
+      {session.turns.length > 0 && (
+        <ol className="space-y-3" aria-label="Session so far">
+          {session.turns.map((t) => (
+            <li
+              key={t.id}
+              className={
+                t.speaker === "person"
+                  ? "rounded border border-neutral-800 bg-neutral-900/60 p-3"
+                  : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
+              }
+            >
+              <p className="text-[10px] uppercase tracking-widest text-neutral-400">
+                {t.speaker === "person" ? "You" : "Reflection"}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
+                {t.text}
+              </p>
+              {t.speaker === "tool" && (
+                <div className="mt-2">
+                  <SpeakButton
+                    text={t.text}
+                    label="Speak this"
+                    className="text-xs text-amber-500 hover:text-amber-400"
+                  />
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {/* phase-specific UI */}
+      {session.phase === "opening" && (
+        <SessionOpening
+          bridge={bridge}
+          isFirstSession={isFirstSession}
+          orientation={orientation}
+          initialSetup={initialSetup}
+          carried={carried}
+          onStart={(opener: string | null, setup: Setup) => {
+            dispatch({ type: "OPEN", opener: opener ?? undefined, setup });
+            // Open the row now, not at the end: what gets captured during the
+            // session needs an id to attach to. A failure is reported here and
+            // the loop still runs — it just says the session will not be kept.
+            if (persist) {
+              void (async () => {
+                const r = await startLiveSession();
+                if (r.saved && r.id) {
+                  setStoreId(r.id);
+                  setSaveState("open");
+                } else {
+                  setSaveState("not_kept");
+                  setNotice(
+                    `This session will not be kept — ${r.reason ?? "it could not be opened"}.`,
+                  );
+                }
+              })();
+            }
+          }}
+        />
+      )}
+
+      {session.phase === "reflecting" && (
+        <p role="status" className="text-sm text-neutral-400">
+          Reflecting…
+        </p>
+      )}
+
+      {isPersonsTurn(session) && (
+        <div className="space-y-3">
+          {showWrapOffer && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-3 rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-sm text-amber-200"
+            >
+              <span>{wrapPrompt}</span>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "REQUEST_WRAP" })}
+                className="rounded border border-amber-500 px-2 py-1 text-xs hover:bg-amber-900/40"
+              >
+                Wrap up
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "DISMISS_NUDGE" })}
+                className="text-xs text-amber-300/80 hover:text-amber-200"
+              >
+                Keep going
+              </button>
+            </div>
+          )}
+
+          {/* One input: type by default, a mic button to dictate. Anything
+              dictated lands in the draft to correct before it is sent. */}
+          <div className="space-y-2">
+            <label htmlFor="turn-draft" className="sr-only">
+              Your turn
+            </label>
+            <textarea
+              id="turn-draft"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  sendDraft();
+                }
+              }}
+              rows={3}
+              placeholder={
+                busy
+                  ? "Listening… stop the mic, then read it back and fix anything before you send."
+                  : micAvailable
+                    ? "Type here, or use the mic — you can fix any dictation before you send."
+                    : "Type what you want to say."
+              }
+              className="w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={sendDraft}
+                disabled={draft.trim().length === 0}
+                className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Send
+              </button>
+
+              {micAvailable && (
+                <button
+                  type="button"
+                  onClick={busy ? stopRecording : startRecording}
+                  aria-pressed={busy}
+                  aria-label={busy ? "Stop dictation" : "Dictate with the microphone"}
+                  className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm ${
+                    busy
+                      ? "border-amber-600 bg-amber-950/40 text-amber-200"
+                      : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+                  }`}
+                >
+                  <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
+                  {busy ? "Stop" : "Dictate"}
+                </button>
+              )}
+
+              {draft.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDraft("")}
+                  className="text-xs text-neutral-400 hover:text-neutral-200"
+                >
+                  Clear
+                </button>
+              )}
+              <span className="text-xs text-neutral-400">⌘/Ctrl + Enter</span>
+
+              {sampleMode && (
+                <button
+                  type="button"
+                  onClick={addSampleTurn}
+                  className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-400 hover:border-neutral-500"
+                >
+                  Add a sample turn
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "REQUEST_WRAP" })}
+                className="ml-auto rounded border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:border-neutral-500"
+              >
+                Wrap up
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {session.phase === "wrapping" && (
+        <div className="space-y-4 rounded border border-neutral-800 bg-neutral-900/50 p-4">
+          <div className="space-y-2">
+            <h3 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+              Before you go
+            </h3>
+            <p className="text-sm text-neutral-300">
+              {session.personTurnCount} turn
+              {session.personTurnCount === 1 ? "" : "s"} this session. Here is
+              what you said, in your words:
+            </p>
+            <p
+              aria-label="Your words this session"
+              className="whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-400"
+            >
+              {personTranscript(session) || "—"}
+            </p>
+          </div>
+
+          {session.setup.goal && (
+            <div className="space-y-2 border-t border-neutral-800 pt-3">
+              <label
+                htmlFor="closing-note"
+                className="block text-sm text-neutral-300"
+              >
+                You said you wanted:{" "}
+                <span className="text-neutral-100">“{session.setup.goal}”</span>.
+                Anything to add about that now?{" "}
+                <span className="text-neutral-500">optional</span>
+              </label>
+              <textarea
+                id="closing-note"
+                rows={2}
+                defaultValue={session.closingNote ?? ""}
+                onBlur={(e) =>
+                  dispatch({ type: "ADD_CLOSING_NOTE", text: e.target.value })
+                }
+                className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-amber-600"
+              />
+            </div>
+          )}
+
+          <div className="border-t border-neutral-800 pt-3">
+            {/* storeId exists from OPEN, so anything kept here attaches to
+                this session rather than floating free. */}
+            <InsightCaptureFor source="session" sessionId={storeId} />
+          </div>
+
+          <p className="text-[11px] text-neutral-400">
+            The notes below are being put together — you don&apos;t have to wait.
+            The session itself is not stored.
+          </p>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "CLOSE" })}
+            className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
+          >
+            End session
+          </button>
+        </div>
+      )}
+
+      {session.phase === "closed" && (
+        <div className="rounded border border-neutral-800 bg-neutral-900/50 p-4">
+          <p className="text-sm text-neutral-200">
+            Session ended{session.incomplete ? " — ended early" : ""}.
+          </p>
+          <p className="mt-1 text-[12px] text-neutral-400">
+            Reload the page to start another.{" "}
+            {!persist
+              ? "Nothing from this session was saved."
+              : saveState === "saved"
+                ? "It is kept in your sessions list."
+                : saveState === "not_kept"
+                  ? "It was not kept — see the note below."
+                  : "Keeping it in your list…"}
+          </p>
+        </div>
+      )}
+
+      {/* the async summary job's marker + the summary itself */}
+      {(session.phase === "wrapping" || session.phase === "closed") &&
+        summaryStatus !== "idle" &&
+        !markerDismissed && (
+          <SummaryReadyMarker
+            status={summaryStatus}
+            open={summaryOpen}
+            onOpen={() => setSummaryOpen((o) => !o)}
+            onDismiss={() => setMarkerDismissed(true)}
+            onRetry={() => void runSummaryJob()}
+          />
+        )}
+      {summaryOpen && summary && <SessionSummaryCard summary={summary} />}
+
+      {notice && (
+        <p
+          role="alert"
+          className="rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-sm text-amber-200"
+        >
+          {notice}
+        </p>
+      )}
+    </section>
+  );
+}

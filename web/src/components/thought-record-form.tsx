@@ -11,6 +11,7 @@
 "use client";
 
 import { useState } from "react";
+import { saveThoughtRecord } from "@/app/artefact-actions";
 import { DISTORTION_LABEL, type CognitiveDistortion } from "@/lib/cbt";
 
 type EmotionDraft = {
@@ -28,7 +29,12 @@ const STEPS = [
   { id: "rerate", label: "Re-rate" },
 ] as const;
 
-export function ThoughtRecordForm() {
+export function ThoughtRecordForm({
+  sessionId = null,
+}: {
+  /** set when the record is being made from inside a session */
+  sessionId?: string | null;
+} = {}) {
   const [step, setStep] = useState(0);
   const [situation, setSituation] = useState("");
   const [automaticThought, setAutomaticThought] = useState("");
@@ -38,6 +44,42 @@ export function ThoughtRecordForm() {
   const [balancedThought, setBalancedThought] = useState("");
   const [distortions, setDistortions] = useState<CognitiveDistortion[]>([]);
   const [saved, setSaved] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  /**
+   * Write it, and only then say it is stored.
+   *
+   * This used to be `setSaved(true)` with no write behind it, and the next
+   * screen told the person their record was stored. On a refused write the
+   * entered text stays on screen — it is not thrown away to make room for an
+   * error.
+   */
+  async function save() {
+    setProblem(null);
+    setPending(true);
+    const res = await saveThoughtRecord(
+      {
+        situation,
+        automaticThought,
+        emotions: emotions.map((e) => ({
+          label: e.label,
+          intensityBefore: e.intensityBefore,
+          ...(e.intensityAfter === undefined
+            ? {}
+            : { intensityAfter: e.intensityAfter }),
+        })),
+        evidenceFor,
+        evidenceAgainst,
+        balancedThought,
+        distortions,
+      },
+      sessionId,
+    );
+    setPending(false);
+    if (res.saved) setSaved(true);
+    else setProblem(res.reason ?? "the write did not complete");
+  }
 
   const current = STEPS[step];
 
@@ -257,11 +299,17 @@ export function ThoughtRecordForm() {
           ) : (
             <button
               type="button"
-              onClick={() => setSaved(true)}
-              className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+              onClick={save}
+              disabled={pending}
+              className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
             >
-              Save record
+              {pending ? "Saving…" : "Save record"}
             </button>
+          )}
+          {problem && (
+            <span role="alert" className="text-xs text-amber-300">
+              Not saved — {problem}. What you wrote is still here.
+            </span>
           )}
           {/* Every step is skippable. A half-finished record is still a record. */}
           <span className="ml-auto text-[11px] text-neutral-400">

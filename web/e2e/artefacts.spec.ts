@@ -187,14 +187,26 @@ test("AR7 every log mark is styled identically — binary, not an intensity ramp
 test("AR8 the list view shows every artefact, newest first, and filters", async ({
   page,
 }) => {
+  // Counts are no longer frozen: artefacts are really saveable now, so another
+  // gate (T2) legitimately adds one. The claims still hold — every artefact is
+  // listed, newest first, and the filter narrows — they just can't be spelled
+  // as a hard-coded 10 any more.
   await page.goto(LIST);
   const items = page.locator("ul > li[id^='a-']");
-  await expect(items).toHaveCount(10);
-  // newest first: 18 Aug (thought 5) leads
-  await expect(items.first()).toHaveAttribute("id", "a-sleep-thought-5");
+  const total = await items.count();
+  expect(total, "the ten seeded artefacts at least").toBeGreaterThanOrEqual(10);
+
+  // newest first, checked between two seeded artefacts whose order is known
+  const ids = await items.evaluateAll((els) => els.map((e) => e.id));
+  expect(ids).toContain("a-sleep-thought-5");
+  expect(ids.indexOf("a-sleep-thought-5")).toBeLessThan(
+    ids.indexOf("a-sleep-thought-1"),
+  );
 
   await page.goto(`${LIST}&kind=thought_record`);
-  await expect(page.locator("ul > li[id^='a-']")).toHaveCount(5);
+  const filtered = await page.locator("ul > li[id^='a-']").count();
+  expect(filtered, "the five seeded thought records at least").toBeGreaterThanOrEqual(5);
+  expect(filtered, "the filter actually narrows").toBeLessThan(total);
 });
 
 test("AR9 no critical or serious accessibility violations, both views", async ({
