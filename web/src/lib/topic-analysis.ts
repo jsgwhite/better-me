@@ -35,6 +35,14 @@ export interface TopicAnalysis {
   recurring: AggregatedTopic[];
   /** n — sessions that actually had an extraction run */
   sessionsAnalysed: number;
+  /**
+   * WHICH sessions were analysed, by ordinal.
+   *
+   * The count alone leaves the reader unable to tell whether a topic is absent
+   * from session 6 or merely unanalysed — the unrecorded-vs-zero mistake, at
+   * the level of the whole series. Naming them closes that gap.
+   */
+  analysedOrdinals: number[];
   /** N — sessions in the intervention (the honest denominator) */
   sessionsTotal: number;
 }
@@ -99,6 +107,9 @@ export function aggregateTopics(
     topics,
     recurring: topics.filter((t) => t.sessionCount >= 2),
     sessionsAnalysed: seenSessions.size,
+    analysedOrdinals: [...seenSessions]
+      .map((id) => opts.ordinalOf(id))
+      .sort((a, b) => a - b),
     sessionsTotal: opts.sessionsTotal,
   };
 }
@@ -116,4 +127,30 @@ export function canDrawRecurrenceLine(topic: AggregatedTopic): boolean {
 /** "topics from n = 3 of 6 sessions analysed" — the honesty caption. */
 export function analysisCaption(a: TopicAnalysis): string {
   return `topics from n = ${a.sessionsAnalysed} of ${a.sessionsTotal} sessions analysed`;
+}
+
+/** The sessions with no extraction, by ordinal — the gap in the map. */
+export function unanalysedOrdinals(a: TopicAnalysis): number[] {
+  const done = new Set(a.analysedOrdinals);
+  const all: number[] = [];
+  for (let n = 1; n <= a.sessionsTotal; n += 1) if (!done.has(n)) all.push(n);
+  return all;
+}
+
+/**
+ * "sessions 1, 3 and 6 have no extraction" — or null when every session has
+ * one, in which case there is no gap worth a sentence.
+ */
+export function unanalysedSentence(a: TopicAnalysis): string | null {
+  const missing = unanalysedOrdinals(a);
+  if (missing.length === 0) return null;
+  const list =
+    missing.length === 1
+      ? String(missing[0])
+      : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`;
+  return `${missing.length === 1 ? "session" : "sessions"} ${list} ${
+    missing.length === 1 ? "has" : "have"
+  } no extraction, so nothing from ${
+    missing.length === 1 ? "it" : "them"
+  } can appear above.`;
 }
