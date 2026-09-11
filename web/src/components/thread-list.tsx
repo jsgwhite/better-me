@@ -103,8 +103,8 @@ export function ThreadList({
                   <span className="text-neutral-200">{m.metric.name}</span>{" "}
                   {m.lastLoggedOn === null ? (
                     <span className="text-neutral-400">
-                      — nothing has been logged against this since it was raised
-                      on {dayShort(t.raisedOn)}.
+                      — never logged. Nothing has been recorded against this
+                      since it was raised on {dayShort(t.raisedOn)}.
                     </span>
                   ) : (
                     <span className="text-neutral-400">

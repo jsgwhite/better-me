@@ -5,6 +5,11 @@ import { MetricChart } from "@/components/metric-chart";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
 import { ChalkTopicMap } from "@/components/chalk-topic-map";
+import { ThreadList } from "@/components/thread-list";
+import { ApproachesUsed } from "@/components/approaches-used";
+import { sessionThreads } from "@/lib/session-threads";
+import { getStore } from "@/lib/store";
+import { today } from "@/lib/today";
 
 /**
  * /sessions/analysis — the picture across sessions.
@@ -16,12 +21,32 @@ import { ChalkTopicMap } from "@/components/chalk-topic-map";
  *  2. The multi-metric dashboard, moved here from /sessions. Stays a server
  *     component driven by ?metric= so it ships no JS.
  */
+export const dynamic = "force-dynamic";
+
 export default async function SessionsAnalysisPage({
   searchParams,
 }: {
   searchParams: Promise<{ metric?: string }>;
 }) {
   const { metric: requested } = await searchParams;
+  const snap = await getStore().read();
+  // Every thread a session has raised, oldest first — see session-threads.ts
+  // for why that ordering is the honest one.
+  const { threads, orphanGoalCount } = sessionThreads(
+    {
+      insights: snap.insights ?? [],
+      goals: snap.goals,
+      tasks: snap.tasks,
+      metrics: snap.metrics,
+      entries: snap.entries,
+      sessions: snap.sessions,
+      goalMetrics: snap.goalMetrics ?? [],
+    },
+    { today: today() },
+  );
+  const neverLogged = threads.filter((t) =>
+    t.measures.every((m) => m.lastLoggedOn === null),
+  ).length;
   const metric = getMetric(requested ?? "") ?? METRICS[0];
   const points = metric.extract([...sessions]);
 
@@ -49,6 +74,42 @@ export default async function SessionsAnalysisPage({
         coming up, and the session-by-session measures. Topic extraction is
         early scaffolding — one real transcript so far.
       </p>
+
+      {/* Open threads first: the commitment nobody looks at again is the one
+          that quietly stops being real. Oldest at the top, deliberately. */}
+      <section aria-labelledby="threads-h" className="mb-10">
+        <h2
+          id="threads-h"
+          className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
+        >
+          Open threads
+        </h2>
+        <p className="mb-4 max-w-prose text-xs text-neutral-400">
+          What sessions have raised, oldest first — and what has happened since.
+        </p>
+        {threads.length === 0 ? (
+          <p className="text-sm text-neutral-400">
+            No session has raised an issue that became a goal.
+          </p>
+        ) : (
+          <>
+            <ThreadList threads={threads} showSession />
+            <p className="mt-3 max-w-prose text-xs text-neutral-400">
+              {neverLogged} of {threads.length} goals raised in sessions have had
+              nothing logged against them since they were created.
+            </p>
+            {orphanGoalCount > 0 && (
+              <p className="mt-1 max-w-prose text-xs text-neutral-400">
+                {orphanGoalCount} goals were created outside a session and are
+                not shown here.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Which approaches the work has actually used, across everything made. */}
+      <ApproachesUsed artefacts={snap.artefacts} scope="all sessions" />
 
       <section aria-labelledby="topics-h" className="mb-10">
         <h2
