@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall } from "./types";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
@@ -72,6 +72,15 @@ export class FixtureStore implements Store {
   async clearSetting(): Promise<void> {}
   async readSecret(): Promise<string | null> {
     return null;
+  }
+
+  // Read-only: a model call made against a fixture store is not recorded, and
+  // the empty list says so rather than implying nothing was ever spent.
+  async logModelCall(call: Omit<ModelCall, "id">): Promise<ModelCall> {
+    return { ...call, id: newId("mc") };
+  }
+  async listModelCalls(): Promise<ModelCall[]> {
+    return [];
   }
 
   // Read-only: every write is a no-op. `writable` is false and the UI checks

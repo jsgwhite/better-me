@@ -101,6 +101,27 @@ export interface PiemLog {
   loggedAt: string;
 }
 
+/**
+ * One model call, as the API reported it. `ok: false` rows are kept — a
+ * refusal or a timeout is still a call that happened, and dropping it would
+ * make the spend history quietly optimistic.
+ */
+export interface ModelCall {
+  id: string;
+  calledAt: string;
+  model: string;
+  /** what it was for ("session_summary"), so spend can be attributed */
+  purpose: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  costUsd: number;
+  ms: number;
+  ok: boolean;
+  reason?: string | null;
+}
+
 /** What the Settings screen may know about a stored value. */
 export interface SettingSummary {
   key: string;
@@ -220,6 +241,15 @@ export interface Store {
   clearSetting(key: string): Promise<void>;
   /** Server-side only: the real value. Never call this from a component. */
   readSecret(key: string): Promise<string | null>;
+
+  /**
+   * Record one model call and what it cost. Deliberately NOT part of
+   * `Snapshot` — every page read would carry the whole spend history, and
+   * almost no page needs it. Read it back with `listModelCalls`.
+   */
+  logModelCall(call: Omit<ModelCall, "id">): Promise<ModelCall>;
+  /** Most recent first. `limit` caps the rows a cost page pulls. */
+  listModelCalls(limit?: number): Promise<ModelCall[]>;
 
   // ---- creating and editing what the person tracks -----------------------
   //

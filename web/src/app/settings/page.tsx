@@ -175,11 +175,20 @@ export default async function SettingsPage() {
               </button>
             </form>
           )}
+          {/*
+            This used to claim the app worked with no key via the opencode CLI.
+            It did not: that path never once returned successfully, so every
+            summary shown came from the deterministic stub. Say what is true.
+          */}
           <p className="max-w-prose text-[11px] leading-relaxed text-neutral-400">
-            The app also works with no key at all: it shells out to the
-            <code className="mx-1 text-neutral-300">opencode</code>
-            CLI when that is installed and already signed in, which is how it
-            has run so far.
+            Without a key the app still runs, and anything a model would have
+            written is replaced by a deterministic stand-in that says so. It is
+            never presented as a model&rsquo;s reading.
+          </p>
+          <p className="max-w-prose text-[11px] leading-relaxed text-neutral-400">
+            Set <code className="text-neutral-300">ANTHROPIC_API_KEY</code> in{" "}
+            <code className="text-neutral-300">web/.env.local</code> to use one.
+            That file is not committed.
           </p>
         </div>
       </section>

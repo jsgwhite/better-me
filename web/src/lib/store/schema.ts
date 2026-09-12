@@ -207,6 +207,33 @@ CREATE TABLE IF NOT EXISTS session_analyses (
 CREATE INDEX IF NOT EXISTS session_analyses_by_session
   ON session_analyses(session_id);
 
+-- Every model call this app has made, with what it cost.
+--
+-- PLAN.md P1 is done when "you can predict a call's cost before making it";
+-- that is only checkable against a record of what calls actually cost. Tokens
+-- and dollars are stored as the API reported them, never recomputed from a
+-- rate that may have changed since.
+--
+-- ok = 0 with a reason is a real, kept row: a refusal or a timeout is a call
+-- that was made and billed-or-not, and dropping it would make the spend
+-- history quietly optimistic.
+CREATE TABLE IF NOT EXISTS model_calls (
+  id TEXT PRIMARY KEY,
+  called_at TEXT NOT NULL,
+  model TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  ms INTEGER NOT NULL DEFAULT 0,
+  ok INTEGER NOT NULL DEFAULT 1,
+  reason TEXT
+);
+
+CREATE INDEX IF NOT EXISTS model_calls_by_time ON model_calls(called_at);
+
 CREATE TABLE IF NOT EXISTS transcripts (
   id            TEXT PRIMARY KEY,
   session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -281,4 +308,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "9";
+export const SCHEMA_VERSION = "10";
