@@ -67,7 +67,10 @@ const CUES: Cue[] = [
   {
     id: "worry",
     label: "worry / anxiety named",
-    test: /\b(worr(y|ied|ies)|anxious|anxiety|nervous|scared|afraid|dread)\b/,
+    // "worrying" and "dreading" are the commonest forms a person types; the
+    // original alternation stopped at "worries" and a trailing \b blocked the
+    // -ing endings, so those turns fell through to the generic close.
+    test: /\b(worr(y|ied|ies|ying)|anxious|anxiety|nervous|scared|afraid|dread(ing|s)?)\b/,
     text:
       "It sounds like the worry felt louder than the evidence you had for it. " +
       "What did the worry predict, and what actually happened?",
@@ -91,7 +94,8 @@ const CUES: Cue[] = [
   {
     id: "tired",
     label: "tiredness / sleep",
-    test: /\b(tired|exhausted|drained|no energy|can't sleep|couldn't sleep|insomnia|sleep)\b/,
+    // "it's draining" is at least as common as "I feel drained"
+    test: /\b(tired|exhausted|drain(ed|ing)|no energy|can't sleep|couldn't sleep|insomnia|sleep)\b/,
     text:
       "A tired mind is a poor judge of how big a problem is. Rest first, if you can, " +
       "and let this look different in the morning.",
@@ -108,7 +112,7 @@ const CUES: Cue[] = [
   {
     id: "isolation",
     label: "alone / withdrawn",
-    test: /\b(alone|lonely|no one|nobody|isolated|by myself|cut off)\b/,
+    test: /\b(alone|lonely|no one|nobody|isolat(ed|ing)|by myself|cut off)\b/,
     text:
       "Feeling on your own with this makes it heavier. Is there one person you'd be " +
       "willing to tell even a small part of it to?",
@@ -116,7 +120,10 @@ const CUES: Cue[] = [
   {
     id: "overwhelm",
     label: "too much at once",
-    test: /\b(overwhelm|too much|can't cope|drowning|everything at once|piling up|falling apart)\b/,
+    // The bare stem looked like it would catch the inflections, but the
+    // trailing \b blocks them: "overwhelmed" and "overwhelming" — far commoner
+    // than the bare noun — both missed.
+    test: /\b(overwhelm(ed|ing)?|too much|can't cope|drowning|everything at once|piling up|falling apart)\b/,
     text:
       "When it's all arriving at once, nothing gets a fair look. What is the one piece " +
       "that, if it eased, would give you the most room?",
