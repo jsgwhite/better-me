@@ -15,6 +15,11 @@ import { getStore } from "@/lib/store";
 import { ArtefactCard } from "@/components/artefact-card";
 import { RaisedDuringSession } from "@/components/raised-during-session";
 import { ModalitySlot } from "@/components/modality-slot";
+import { ApproachesUsed } from "@/components/approaches-used";
+import { ThreadList } from "@/components/thread-list";
+import { TopicTimeline } from "@/components/topic-timeline";
+import { sessionThreads } from "@/lib/session-threads";
+import { today } from "@/lib/today";
 import {
   transcriptForSession,
   extractionForSession,
@@ -49,6 +54,20 @@ export default async function SessionAnalysisPage({
     (snap.sessionAnalyses ?? []).find((a) => a.sessionId === id)?.modalities ??
     [];
 
+  // What came of what this session raised: the chain as recorded, nothing inferred.
+  const { threads } = sessionThreads(
+    {
+      insights: snap.insights ?? [],
+      goals: snap.goals,
+      tasks: snap.tasks,
+      metrics: snap.metrics,
+      entries: snap.entries,
+      sessions: snap.sessions,
+      goalMetrics: snap.goalMetrics ?? [],
+    },
+    { today: today(), sessionId: id },
+  );
+
   const transcript = transcriptForSession(id);
   const extraction = extractionForSession(id);
 
@@ -63,9 +82,20 @@ export default async function SessionAnalysisPage({
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         Session {session.ordinal} — what it left behind
       </h1>
-      <p className="mb-8 max-w-prose text-sm text-neutral-400">
+      <p className="mb-2 max-w-prose text-sm text-neutral-400">
         Everything below is what this session actually produced. Nothing here is
         interpreted or scored.
+      </p>
+      {/* One line of series context, and only one. This screen's denominator is
+          ONE session; anything more would be a comparison drawn from n = 1. */}
+      <p className="mb-8 text-sm text-neutral-400">
+        Session {session.ordinal} of {snap.sessions.length}.{" "}
+        <Link
+          href="/sessions/analysis"
+          className="text-amber-500 underline hover:text-amber-400"
+        >
+          What recurs across the series →
+        </Link>
       </p>
 
       {/* 1. the session itself */}
@@ -122,6 +152,25 @@ export default async function SessionAnalysisPage({
       {/* 3. what was raised */}
       <RaisedDuringSession raised={raised} />
 
+      {/* 3b. what came of what was raised */}
+      <section className="mb-8" aria-labelledby="came-h">
+        <h2
+          id="came-h"
+          className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
+        >
+          What came of it
+        </h2>
+        {threads.length === 0 ? (
+          <p className="text-sm text-neutral-400">
+            {raised.length === 0
+              ? "Nothing was captured during this session."
+              : "Notes were kept, but nothing from this session became a goal."}
+          </p>
+        ) : (
+          <ThreadList threads={threads} />
+        )}
+      </section>
+
       {/* 4. what was made */}
       <section className="mb-8" aria-labelledby="made-h">
         <h2
@@ -143,6 +192,9 @@ export default async function SessionAnalysisPage({
         )}
       </section>
 
+      {/* 4b. which approaches this session actually practised */}
+      <ApproachesUsed artefacts={artefacts} scope="this session" />
+
       {/* 5. topics, with their provenance stated */}
       <section className="mb-8" aria-labelledby="topics-h">
         <h2
@@ -163,6 +215,15 @@ export default async function SessionAnalysisPage({
                 </li>
               ))}
             </ul>
+            {/* where each first came up — a placement of facts, not a reading */}
+            {transcript && (
+              <div className="mt-3">
+                <TopicTimeline
+                  topics={extraction.topics}
+                  durationMs={transcript.segments.at(-1)?.to ?? 0}
+                />
+              </div>
+            )}
             <p className="mt-2 text-[11px] text-neutral-400">
               {transcript ? "Extracted by" : "A hand-authored sample, not a real analysis ·"}{" "}
               {extraction.model}

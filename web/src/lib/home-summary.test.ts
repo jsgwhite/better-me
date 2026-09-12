@@ -62,7 +62,7 @@ describe("homeSummary edge cases (pure)", () => {
     today: "2026-09-01",
     sessions: [],
     goals: [],
-    analysis: { topics: [], recurring: [], sessionsAnalysed: 0, sessionsTotal: 0 },
+    analysis: { topics: [], recurring: [], sessionsAnalysed: 0, analysedOrdinals: [], sessionsTotal: 0 },
   };
 
   it("no data anywhere: zeros where zero is real, null where the data is absent", () => {

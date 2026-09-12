@@ -85,6 +85,124 @@ test("S3b a session reads back, and the analysis slot admits it is empty", async
   await expect(slot.locator("blockquote")).toHaveCount(0);
 });
 
+test("S3c 'What came of it' counts steps with their denominator, never a rate", async ({
+  page,
+}) => {
+  // The chain from a session to what it produced. Every line is a count against
+  // its own total; a percentage anywhere here would be a grade on a commitment.
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).last().click();
+  await page.getByRole("link", { name: /Read this session back/ }).click();
+
+  const came = page.locator("section", {
+    has: page.getByRole("heading", { name: "What came of it" }),
+  });
+  await expect(came).toBeVisible();
+  const text = await came.innerText();
+
+  if (/done date/.test(text)) {
+    expect(text).toMatch(/\d+ of \d+ steps? (have|has) a done date/);
+  } else {
+    // Two legitimate empty states, and both must read as a sentence rather
+    // than a zero: nothing was captured at all, or things were captured but
+    // none became a goal. Either way the section carries no number.
+    expect(text).toMatch(
+      /Nothing was captured during this session\.|nothing from this session became a goal/,
+    );
+    expect(text).not.toMatch(/\d/);
+  }
+  // never a rate, whichever branch
+  expect(text).not.toContain("%");
+});
+
+test("S3d the analysis names which approaches were actually practised", async ({
+  page,
+}) => {
+  // Cognitive and behavioural are read off the artefacts that exist, so this
+  // needs no model. An approach with nothing against it is still named.
+  await page.goto("/sessions");
+  await page.getByRole("link", { name: /Session \d/ }).last().click();
+  await page.getByRole("link", { name: /Read this session back/ }).click();
+
+  const approaches = page.locator("section", {
+    has: page.getByRole("heading", { name: "Approaches used" }),
+  });
+  await expect(approaches.getByText("Cognitive", { exact: true })).toBeVisible();
+  await expect(approaches.getByText("Behavioural", { exact: true })).toBeVisible();
+  expect(await approaches.innerText()).not.toContain("%");
+});
+
+test("S3e open threads are oldest first, counted with a denominator", async ({
+  page,
+}) => {
+  await page.goto("/sessions/analysis");
+  const section = page.locator("section[aria-labelledby='threads-h']");
+  await expect(section).toBeVisible();
+  const text = await section.innerText();
+
+  if (/raised \d/.test(text)) {
+    // oldest first: the raised dates must be non-decreasing down the list
+    const days = await section.locator("li > div > span.text-\\[11px\\]").allInnerTexts();
+    const stamps = days
+      .map((d) => /raised (\d+ \w+)/.exec(d)?.[1])
+      .filter((d): d is string => !!d)
+      .map((d) => new Date(d + " 2026").getTime());
+    const sorted = [...stamps].sort((a, b) => a - b);
+    expect(stamps).toEqual(sorted);
+
+    // the count line carries its denominator
+    expect(text).toMatch(/\d+ of \d+ goals raised in sessions/);
+    // a goal with nothing logged says so, and never as a zero
+    if (/never logged/.test(text)) {
+      const row = section.locator("li", { hasText: "never logged" }).first();
+      expect(await row.innerText()).not.toMatch(/\b0\b/);
+    }
+  } else {
+    expect(text).toContain("No session has raised an issue that became a goal.");
+  }
+  expect(text).not.toContain("%");
+});
+
+test("S3f the topic map names the sessions it could not read", async ({ page }) => {
+  // n = 3 of 6 leaves the reader unable to tell whether a topic is absent from
+  // session 6 or merely unanalysed. Naming the gap closes that.
+  await page.goto("/sessions/analysis");
+  const topics = page.locator("section[aria-labelledby='topics-h']");
+  await expect(topics.getByText(/n = \d+ of \d+ sessions analysed/)).toBeVisible();
+  await expect(
+    topics.getByText(/sessions [\d, and]+ have no extraction/i),
+  ).toBeVisible();
+});
+
+test("S3g the topic timeline places first mentions and offers its own numbers", async ({
+  page,
+}) => {
+  // sleep-session-5 carries the one real transcript, so it has a real duration
+  // to draw against. The chart must carry its values in text, not colour alone.
+  await page.goto("/sessions/sleep-session-5/analysis");
+  const chart = page.getByRole("img", { name: /When each topic first came up/i });
+  await expect(chart).toBeVisible();
+  const label = await chart.getAttribute("aria-label");
+  expect(label, "the label names the session length").toMatch(/across \d+:\d{2} of session/);
+  expect(label, "and names a topic with its timestamp").toMatch(/ at \d+:\d{2}/);
+
+  // the numbers behind the drawing are always available
+  await page.getByText("Show the numbers").first().click();
+  await expect(page.getByRole("table").first()).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "First mentioned" }),
+  ).toBeVisible();
+});
+
+test("S3h the two analysis screens link to each other", async ({ page }) => {
+  // Per-session is the record (denominator: one session); across-sessions is
+  // the pattern (denominator: n of N). They stay separate and point at each other.
+  await page.goto("/sessions/sleep-session-5/analysis");
+  await expect(page.getByText(/Session \d+ of \d+\./)).toBeVisible();
+  await page.getByRole("link", { name: /What recurs across the series/ }).click();
+  await expect(page).toHaveURL(/\/sessions\/analysis$/);
+});
+
 /**
  * The honesty gates. These encode product constraints that would otherwise be
  * comments nobody enforces.

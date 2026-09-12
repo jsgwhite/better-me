@@ -112,7 +112,7 @@ describe("thresholds", () => {
     entries: [],
     goals: [],
     sessions: [],
-    topics: { topics: [], recurring: [], sessionsAnalysed: 0, sessionsTotal: 0 },
+    topics: { topics: [], recurring: [], sessionsAnalysed: 0, analysedOrdinals: [], sessionsTotal: 0 },
   };
 
   const metric: Metric = {
@@ -191,5 +191,22 @@ describe("co-occurrence is ranked and capped", () => {
         ).toBeGreaterThan(c.salience);
       }
     }
+  });
+});
+
+describe("naming the gap in the topic map", () => {
+  it("lists the sessions with no extraction, and says nothing when there are none", async () => {
+    const { unanalysedOrdinals, unanalysedSentence } = await import("./topic-analysis");
+    const a = {
+      topics: [], recurring: [], sessionsAnalysed: 3,
+      analysedOrdinals: [2, 4, 5], sessionsTotal: 6,
+    };
+    expect(unanalysedOrdinals(a)).toEqual([1, 3, 6]);
+    expect(unanalysedSentence(a)).toMatch(/sessions 1, 3 and 6 have no extraction/i);
+
+    // every session analysed: no gap, so no sentence at all
+    expect(
+      unanalysedSentence({ ...a, analysedOrdinals: [1, 2, 3, 4, 5, 6], sessionsAnalysed: 6 }),
+    ).toBeNull();
   });
 });
