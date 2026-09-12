@@ -16,9 +16,20 @@
  *    diagnosis, no labels (the S6 gate enforces this on the rendered page).
  */
 
-/** One lens. `id` is a plain string so adding an approach is a data change. */
+/**
+ * The lenses this app knows about, as a closed union.
+ *
+ * Closed rather than `string` because a second consumer now depends on it:
+ * the live session's cue table tags each move with one of these, and a typo
+ * there would silently produce a move that belongs to no lens. Adding an
+ * approach is still a small change — this type, the registry below, and
+ * whatever tags itself with it.
+ */
+export type ModalityId = "cognitive" | "behavioural";
+
+/** One lens. */
 export interface Modality {
-  id: string;
+  id: ModalityId;
   label: string;
   /** one honest line on what this lens does, and what it does not do */
   blurb: string;
@@ -50,7 +61,7 @@ export const MODALITIES: readonly Modality[] = [
  * and collapsing them would hide the distinction the owner cares about — a
  * thought record and a behavioural experiment are different work.
  */
-export const ARTEFACT_MODALITY: Record<string, string> = {
+export const ARTEFACT_MODALITY: Record<string, ModalityId> = {
   thought_record: "cognitive",
   downward_arrow: "cognitive",
   cost_benefit: "cognitive",

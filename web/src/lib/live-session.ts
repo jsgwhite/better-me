@@ -17,6 +17,7 @@
  * time is always passed IN (`shouldOfferWrap`), never read here.
  */
 
+import type { MoveModality } from "./counsellor-reflections";
 import {
   DEFAULT_SETUP,
   makeSetup,
@@ -39,6 +40,14 @@ export interface LiveTurn {
   at: string;
   /** tool turns only: which reflection move this was ("worry", "grounding", "crisis", …) */
   moveKind?: string;
+  /**
+   * tool turns only: the therapeutic lens that move worked through.
+   *
+   * `undefined` means the turn predates the tagging (an older stored session);
+   * `null` means the move genuinely belongs to neither lens. The UI must tell
+   * those apart rather than rendering both as blank.
+   */
+  moveModality?: MoveModality;
 }
 
 export interface LiveSession {
@@ -71,7 +80,14 @@ export type LiveEvent =
       id?: string;
     }
   | { type: "PERSON_TURN"; text: string; now?: string; id?: string }
-  | { type: "TOOL_TURN"; text: string; moveKind: string; now?: string; id?: string }
+  | {
+      type: "TOOL_TURN";
+      text: string;
+      moveKind: string;
+      moveModality?: MoveModality;
+      now?: string;
+      id?: string;
+    }
   | { type: "UPDATE_SETUP"; patch: Partial<Setup> }
   | { type: "ADD_CLOSING_NOTE"; text: string }
   | { type: "MARK_NUDGE_SHOWN" }
@@ -141,6 +157,8 @@ export function advance(state: LiveSession, event: LiveEvent): LiveSession {
             speaker: "tool",
             text: opener,
             moveKind: "opener",
+            // the opener orients the session; it works through neither lens
+            moveModality: null,
             at: event.now ?? new Date().toISOString(),
           },
         ],
@@ -197,6 +215,7 @@ export function advance(state: LiveSession, event: LiveEvent): LiveSession {
             speaker: "tool",
             text,
             moveKind: event.moveKind,
+            moveModality: event.moveModality,
             at: event.now ?? new Date().toISOString(),
           },
         ],
