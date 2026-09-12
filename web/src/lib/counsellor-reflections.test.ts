@@ -218,3 +218,70 @@ describe("move modality", () => {
     expect(r.modality).toBeNull();
   });
 });
+
+/*
+ * M3 — a stated lean biases which move wins.
+ *
+ * The sentences are unchanged; only the search order moves. These assert that
+ * a lean SHAPES a session without censoring it, and — the rule the whole
+ * feature rests on — that it can never reach past the distress check.
+ */
+describe("lean", () => {
+  // names both a 'should' (cognitive) and being alone (behavioural)
+  const BOTH = "I should be handling this better and I feel completely alone";
+
+  it("with no lean, the cue table's own order decides", () => {
+    expect(oneReflectionFor(BOTH, [], null).id).toBe("should");
+  });
+
+  it("a behavioural lean brings the behavioural move forward", () => {
+    const r = oneReflectionFor(BOTH, [], "behavioural");
+    expect(r.id).toBe("isolation");
+    expect(r.modality).toBe("behavioural");
+  });
+
+  it("a cognitive lean keeps the cognitive move first", () => {
+    const r = oneReflectionFor(BOTH, [], "cognitive");
+    expect(r.id).toBe("should");
+    expect(r.modality).toBe("cognitive");
+  });
+
+  it("biases, never filters — the un-preferred move is still reachable", () => {
+    // with the preferred move already used, the other lens still gets a turn
+    const r = oneReflectionFor(BOTH, ["isolation"], "behavioural");
+    expect(r.id).toBe("should");
+  });
+
+  it("a lean never invents a sentence — every leaned move is one the text already offered", () => {
+    // The safety property behind "biases, never generates": with a lean set,
+    // the move must still be one of the cues that this person's own words
+    // matched. A lean can reorder that set; it can never add to it.
+    for (const t of CUES_SAMPLE) {
+      const offered = new Set(reflectionsFor(t).map((r) => r.text));
+      for (const lean of [null, "cognitive", "behavioural"] as const) {
+        expect(offered.has(oneReflectionFor(t, [], lean).text)).toBe(true);
+      }
+    }
+  });
+
+  it("NEVER outranks the crisis line — with any lean set", () => {
+    // The rule that cannot be traded. A distress turn yields the crisis line
+    // whatever approach the person asked for.
+    const distress = "I should be coping and I feel worthless";
+    for (const lean of [null, "cognitive", "behavioural"] as const) {
+      const r = oneReflectionFor(distress, [], lean);
+      expect(r.id).toBe("crisis");
+      expect(r.text).toBe(CRISIS_LINE);
+      expect(r.modality).toBeNull();
+    }
+  });
+});
+
+const CUES_SAMPLE = [
+  "I was worried about the deadline",
+  "I should be handling this better",
+  "I feel completely alone in this",
+  "it's all too much at once",
+  "I'm exhausted and can't sleep",
+  "",
+];
