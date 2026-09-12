@@ -29,6 +29,9 @@ import {
 } from "@/lib/session-summary";
 import { runModel, DEFAULT_MODEL, ModelError, modelConfigured } from "@/lib/model";
 import { getStore } from "@/lib/store";
+import { personalContext, personalContextIsBare } from "@/lib/personal-context";
+import { sessionThreads } from "@/lib/session-threads";
+import { today } from "@/lib/today";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -83,9 +86,55 @@ export async function POST(req: Request): Promise<Response> {
   const store = getStore();
   const calledAt = new Date().toISOString();
 
+  // The person's own record, so the summary can decide WHAT to surface first.
+  // Read failures are not fatal: a summary without context is still honest,
+  // and losing the whole summary over it would be the worse trade.
+  let context: string | null = null;
+  try {
+    const snap = await store.read();
+    const { threads } = sessionThreads(
+      {
+        insights: snap.insights ?? [],
+        goals: snap.goals,
+        tasks: snap.tasks,
+        metrics: snap.metrics,
+        entries: snap.entries,
+        sessions: snap.sessions,
+        goalMetrics: snap.goalMetrics ?? [],
+      },
+      { today: today() },
+    );
+    const ctxInput = {
+      goals: snap.goals,
+      areas: snap.areas,
+      piemRatings: snap.piemRatings ?? [],
+      goalAreas: snap.goalAreas ?? [],
+      openThreads: threads.map((t) => ({
+        goalStatement: t.goal.statement,
+        raisedOn: t.raisedOn,
+        // A thread has one date per measure; the thread's own "last logged" is
+        // the most recent across them. null when nothing was ever logged —
+        // which is a different fact from a long-ago date, and stays distinct.
+        lastLoggedOn:
+          t.measures
+            .map((m) => m.lastLoggedOn)
+            .filter((d): d is string => d !== null)
+            .sort()
+            .at(-1) ?? null,
+      })),
+    };
+    // Nothing recorded: send no block at all. Headings full of "none" read as
+    // a portrait of an empty life rather than an empty database.
+    if (!personalContextIsBare(ctxInput)) {
+      context = personalContext(ctxInput, { today: today() });
+    }
+  } catch {
+    context = null;
+  }
+
   try {
     const result = await runModel({
-      prompt: buildSummaryPrompt(input),
+      prompt: buildSummaryPrompt({ ...input, personalContext: context }),
       maxTokens: 4000,
     });
     const summary = parseSessionSummary(result.text, {
