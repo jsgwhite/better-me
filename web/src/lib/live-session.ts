@@ -88,7 +88,7 @@ export type LiveEvent =
       now?: string;
       id?: string;
     }
-  | { type: "UPDATE_SETUP"; patch: Partial<Setup> }
+  | { type: "UPDATE_SETUP"; patch: Partial<Setup>; now?: string; id?: string }
   | { type: "ADD_CLOSING_NOTE"; text: string }
   | { type: "MARK_NUDGE_SHOWN" }
   | { type: "DISMISS_NUDGE" }
@@ -168,6 +168,45 @@ export function advance(state: LiveSession, event: LiveEvent): LiveSession {
     case "UPDATE_SETUP": {
       // Allowed any time before close; never re-arms a dismissed offer.
       if (state.phase === "closed") return state;
+
+      /*
+       * A change of approach mid-session is part of the session record.
+       *
+       * When someone starts cognitive and switches because it is not landing,
+       * WHEN they switched is often the most interesting thing that happened —
+       * and it is lost entirely if the lean is only a setting. So the change
+       * appends a turn of its own, in sequence with everything else.
+       *
+       * Only when the lean actually moved (editing the goal or target must not
+       * produce one) and only once the session is under way (the opening
+       * screen sets the lean through OPEN, not here).
+       */
+      const nextLean = event.patch.lean;
+      const leanChanged =
+        "lean" in event.patch &&
+        nextLean !== state.setup.lean &&
+        state.phase !== "opening";
+      if (leanChanged) {
+        return {
+          ...state,
+          setup: { ...state.setup, ...event.patch },
+          turns: [
+            ...state.turns,
+            {
+              id: turnId(event.id),
+              speaker: "tool",
+              text: nextLean
+                ? `Approach changed to ${nextLean}. Reflections of that kind come first from here.`
+                : "Approach preference cleared. Reflections are picked by what you say from here.",
+              moveKind: "lens_change",
+              // the note ABOUT a lens is not itself a move through one
+              moveModality: null,
+              at: event.now ?? new Date().toISOString(),
+            },
+          ],
+        };
+      }
+
       // Merge verbatim. `makeSetup` here would trim the goal on every
       // keystroke, which eats a space the instant it's typed (the strip's
       // goal field then can't hold a word gap). `goal` is "verbatim, never

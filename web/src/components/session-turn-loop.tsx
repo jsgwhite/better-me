@@ -276,7 +276,14 @@ export function SessionTurnLoop({
       if (autoSpeak) speak(move.text);
     }, 250);
     return () => clearTimeout(timer);
-  }, [session.phase, session.turns, usesEliza, autoSpeak, speak]);
+  }, [
+    session.phase,
+    session.turns,
+    session.setup.lean,
+    usesEliza,
+    autoSpeak,
+    speak,
+  ]);
 
   // one-time wrap-up offer
   useEffect(() => {
@@ -492,12 +499,25 @@ export function SessionTurnLoop({
               className={
                 t.speaker === "person"
                   ? "rounded border border-neutral-800 bg-neutral-900/60 p-3"
-                  : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
+                  : t.moveKind === "lens_change"
+                    ? "rounded border border-dashed border-neutral-700 bg-transparent p-3"
+                    : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
               }
             >
               <p className="text-[10px] uppercase tracking-widest text-neutral-400">
+                {/*
+                  A lens change is a note about the session, not a move in it.
+                  Labelling it "Reflection" would count it as one — including
+                  in the e2e gates that count reflections against person turns.
+                */}
                 {/* its own node so "Reflection" stays an exact-text match */}
-                <span>{t.speaker === "person" ? "You" : "Reflection"}</span>
+                <span>
+                  {t.speaker === "person"
+                    ? "You"
+                    : t.moveKind === "lens_change"
+                      ? "Approach changed"
+                      : "Reflection"}
+                </span>
                 {/*
                   Which lens this move worked through. The app was already
                   choosing one — by whichever cue matched first — and not
@@ -521,7 +541,7 @@ export function SessionTurnLoop({
               <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
                 {t.text}
               </p>
-              {t.speaker === "tool" && (
+              {t.speaker === "tool" && t.moveKind !== "lens_change" && (
                 <div className="mt-2">
                   <SpeakButton
                     text={t.text}
