@@ -33,11 +33,24 @@ test("S2 sessions is reachable from the Self talk landing", async ({ page }) => 
 
   // The landing reads the store, so a session wrapped up a moment ago is here
   // too — it used to read the fixtures, and only /sessions saw a real session.
+  //
+  // NOT an equality check. Spec FILES run in parallel (5 workers here;
+  // `fullyParallel: false` only serialises within a file) and every demo spec
+  // shares one server and one database, so L21 in live-session.spec.ts can
+  // commit a session between these two page loads. An exact count then fails
+  // for a reason that has nothing to do with this screen.
+  //
+  // The store is append-only, so a concurrent write can only ADD. Reading the
+  // list FIRST and requiring the landing to be at least that long is therefore
+  // race-free, and still catches what this assertion exists to catch: a
+  // landing rendering stale fixtures, or fewer sessions than the list.
   const onList = await page.goto("/sessions").then(() =>
     page.getByRole("link", { name: /Session \d/ }).count(),
   );
+  expect(onList).toBeGreaterThan(0);
   await page.goto("/sessions/landing");
-  await expect(page.getByRole("link", { name: /Session \d/ })).toHaveCount(onList);
+  const onLanding = await page.getByRole("link", { name: /Session \d/ }).count();
+  expect(onLanding).toBeGreaterThanOrEqual(onList);
 });
 
 test("S3 list drills into a session detail — the same shell for any session", async ({
