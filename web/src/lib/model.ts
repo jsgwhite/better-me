@@ -17,10 +17,16 @@ export * from "./model-pricing";
  * Server-side LLM calls, through the Anthropic API.
  *
  * Replaces the `opencode` CLI gateway. That one shelled out to a binary which
- * had to be installed and signed in, produced no token counts, and in practice
- * never once returned successfully in this project. The consequence was that
- * every summary the app has ever shown came from `stubSummary` — the model
- * path existed on paper only.
+ * had to be installed and signed in, and produced no token counts at all — so
+ * a call could not be costed, which P1 requires.
+ *
+ * A correction to what an earlier version of this comment claimed: the CLI is
+ * NOT broken. A one-shot `opencode run` answers in about two seconds with a
+ * clear error when the account has no balance. The hangs this project hit were
+ * agent-shaped delegated tasks on particular models, which is a different use.
+ * The reasons to move off it are that it cannot report tokens, needs a binary
+ * installed and signed in, and routes user-facing prose through whatever model
+ * a subscription happens to carry — not that it fails to run.
  *
  * What this adds beyond "it works":
  *
