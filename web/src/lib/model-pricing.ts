@@ -58,11 +58,17 @@ export const MODEL_PRICES: Record<string, { inPerM: number; outPerM: number }> =
 /**
  * The default for anything a person reads.
  *
- * Overridable with BETTER_ME_MODEL for a deliberate, measured downgrade — but
- * the floor is a model that holds the no-gamification line, and that is a
- * question for the eval suite (P3), not for a guess about cost.
+ * Haiku, deliberately: a session turn is roughly 1-2k in and a few hundred out,
+ * so about a third of a cent. The budget here is small and finite, and a loop
+ * that can be triggered repeatedly by clicking is the wrong place to default to
+ * the dearest model.
+ *
+ * Overridable with BETTER_ME_MODEL, and per-call via `runModel({ model })` —
+ * the summary path can be pointed somewhere stronger without touching the turn
+ * loop. Which model actually holds the honesty line is a P3 question; until
+ * that eval exists, this is a cost decision and is labelled as one.
  */
-export const DEFAULT_MODEL = process.env.BETTER_ME_MODEL ?? "claude-opus-5";
+export const DEFAULT_MODEL = process.env.BETTER_ME_MODEL ?? "claude-haiku-4-5";
 
 /**
  * What one call cost, given token counts.
