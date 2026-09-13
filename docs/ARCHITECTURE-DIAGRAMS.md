@@ -33,7 +33,7 @@ flowchart TB
 
     subgraph ext["Outside the process"]
         WHISPER["whisper-cli<br/>on-device transcription"]
-        OC["opencode CLI<br/>BROKEN - see note"]
+        OC["opencode CLI<br/>no token counts;<br/>account out of balance"]
     end
 
     RSC --> STORE
@@ -47,12 +47,19 @@ flowchart TB
     API --> WHISPER
     API -.-> OC
 
-    style OC fill:#7f1d1d,stroke:#ef4444,color:#fee2e2
+    style OC fill:#78350f,stroke:#f59e0b,color:#fef3c7
     style PURE fill:#1e3a2f,stroke:#34d399,color:#d1fae5
 ```
 
-The dashed red edge is the only path to a language model in the whole
-application, and it does not work. Everything green is pure and unit-tested.
+The dashed edge is the only path to a language model in the whole application,
+and no summary the app has shown has ever come through it — the route defaults
+to a deterministic stub.
+
+Tested directly rather than assumed: the CLI answers in about two seconds. It
+is not broken. What disqualifies it is that it reports no token counts, so a
+call cannot be costed and PLAN.md P1 cannot be satisfied. (Both this account
+and the Anthropic one are currently out of credit, which is a separate
+problem.) Everything green is pure and unit-tested.
 
 ---
 
