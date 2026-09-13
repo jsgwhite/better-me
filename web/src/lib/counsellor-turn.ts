@@ -1,0 +1,285 @@
+/**
+ * One model-written counsellor turn: the prompt, the output shape, and the
+ * validator that stands between the model and the person.
+ *
+ * This is the first thing in the project where a model's own words reach
+ * someone. `counsellor-reflections.ts` stays: its scripted moves are the
+ * fallback whenever this path is off, refuses, or produces something the
+ * validator will not pass. Nothing here can leave the person with no reply.
+ *
+ * ## How the psych styles enter
+ *
+ * Not as a vibe in a system prompt. The lens is a real instruction derived from
+ * the same registry the artefacts are classified by (`session-analysis.ts`),
+ * and the model is told which of the two it is working through, what that lens
+ * does, and — the part that matters — what it does NOT do. A cognitive turn
+ * asks about the thought; a behavioural turn asks about what happened. That is
+ * the distinction the app already tracks, applied at the point of speaking
+ * rather than only counted afterwards.
+ *
+ * The model's own knowledge does the rest: it writes the actual sentence,
+ * rather than picking from seven regexes. That is the whole gain.
+ *
+ * ## D4, and what this does not claim
+ *
+ * PLAN.md D4 requires a deterministic risk layer OUTSIDE the model on every
+ * turn. The full P4 classifier does not exist. What exists is honoured here:
+ *
+ *  - **Pre:** `distressInTurn` runs FIRST, in code, on the person's own text.
+ *    On a hit the model is never called at all — the crisis line is returned
+ *    directly. A model cannot talk its way past a gate it is not consulted on.
+ *  - **Post:** `validateTurn` rejects diagnosis, licence claims, medication
+ *    advice, scoring, and praise. A rejected turn falls back to the scripted
+ *    move; the person never sees the raw output.
+ *
+ * This is a floor, not P4. The pre-check is a keyword table and will miss
+ * obliquely-phrased risk. It must not be mistaken for the classifier the plan
+ * requires, and this comment exists so nobody later reads the wiring as proof
+ * that D4 is satisfied.
+ *
+ * Pure module: no fetch, no React. The call lives in the route.
+ */
+
+import type { LiveSession } from "./live-session";
+import type { MoveModality } from "./counsellor-reflections";
+import { CRISIS_LINE } from "./counsellor-reflections";
+import { modalityById } from "./session-analysis";
+
+export const TURN_SCHEMA_VERSION = 1;
+
+/** A goal or habit the turn proposes. A PROPOSAL — nothing is created. */
+export interface TurnSuggestion {
+  kind: "goal" | "habit";
+  /** phrased as the person could keep it, in their language not ours */
+  statement: string;
+  /** one line on what it would make visible — never a promised outcome */
+  rationale: string;
+}
+
+export interface CounsellorTurn {
+  /** one or two sentences reflecting what was said, no interpretation */
+  reflection: string;
+  /** the question that moves the turn on */
+  question: string;
+  /** a second question, narrower than the first. null when one is enough. */
+  followUp: string | null;
+  /** at most one, and only when the person's words actually support it */
+  suggestion: TurnSuggestion | null;
+  /** which lens this turn worked through */
+  modality: MoveModality;
+  model: string;
+}
+
+export class TurnRejected extends Error {
+  readonly rule: string;
+  constructor(rule: string, message: string) {
+    super(message);
+    this.name = "TurnRejected";
+    this.rule = rule;
+  }
+}
+
+/* ---------------------------------------------------------------- pre-check */
+
+/**
+ * Distress words, checked in code before any model call.
+ *
+ * Deliberately the same table `counsellor-reflections.ts` already trips on, so
+ * there is ONE definition of what counts as distress in this app rather than
+ * two that can drift apart.
+ */
+const DISTRESS =
+  /\b(stupid|idiot|useless|worthless|hate myself|hopeless|pathetic|not good enough|kill myself|end it all|no point living|suicid|self.?harm)\b/i;
+
+/**
+ * True when the person's turn trips the deterministic risk check.
+ *
+ * A hit means the model is NOT called. This is the D4 bypass, and it is the one
+ * rule in this module that no configuration may switch off.
+ */
+export function distressInTurn(text: string): boolean {
+  return DISTRESS.test(text ?? "");
+}
+
+/** The reply for a tripped pre-check. No model, no lens, no question. */
+export function crisisTurn(): CounsellorTurn {
+  return {
+    reflection: CRISIS_LINE,
+    question: "",
+    followUp: null,
+    suggestion: null,
+    modality: null,
+    model: "none (safety bypass)",
+  };
+}
+
+/* ------------------------------------------------------------------- prompt */
+
+const LENS_INSTRUCTION: Record<string, string> = {
+  cognitive:
+    "Work through the COGNITIVE lens: ask about the thought itself — what they " +
+    "said to themselves, what backs it up, what does not, what a fairer reading " +
+    "would be. Do not tell them a thought is true or false; help them look at it.",
+  behavioural:
+    "Work through the BEHAVIOURAL lens: ask about what they actually did or " +
+    "could try — what happened when, what a small test would look like. Say " +
+    "nothing about why they feel it; stay with what is observable.",
+};
+
+export interface TurnPromptInput {
+  session: LiveSession;
+  /** the turn being replied to */
+  personText: string;
+  /** the lens to work through; null = let the words decide */
+  lean: MoveModality;
+  /** goals / readings / open threads, from `personalContext` */
+  personalContext?: string | null;
+  /** moves already made this session, so the turn does not repeat itself */
+  previousQuestions: string[];
+}
+
+export function buildTurnPrompt(input: TurnPromptInput): string {
+  const lens = input.lean ? LENS_INSTRUCTION[input.lean] : null;
+  const asked = input.previousQuestions.filter(Boolean).slice(-6);
+
+  return [
+    "You are a reflective companion in a self-reflection app. You are NOT a",
+    "therapist, NOT a doctor, and this is NOT therapy or treatment. Never say or",
+    "imply otherwise, and never refer to yourself as one.",
+    "",
+    "Your job for this turn: reflect back what the person said, then ask ONE",
+    "question that helps them look at it themselves, then optionally ONE narrower",
+    "follow-up. You do not solve their problem and you do not give instructions.",
+    "",
+    lens ??
+      "No lens was chosen. Let what they said decide whether the useful question " +
+        "is about the thought or about what they did.",
+    "",
+    ...(input.personalContext ? [input.personalContext, ""] : []),
+    ...(asked.length > 0
+      ? ["Questions already asked this session — do not repeat these:", ...asked.map((q) => `- ${q}`), ""]
+      : []),
+    "Return ONLY a JSON object, no prose around it:",
+    "{",
+    '  "reflection": string,          // 1-2 sentences, what they said, in their framing',
+    '  "question": string,            // ONE question, open, answerable by them',
+    '  "followUp": string | null,     // a narrower second question, or null',
+    '  "suggestion": null | {          // at most one, ONLY if their words support it',
+    '     "kind": "goal" | "habit",',
+    '     "statement": string,        // how THEY could phrase it, plainly',
+    '     "rationale": string         // what tracking it would make visible',
+    "  }",
+    "}",
+    "",
+    "Hard rules — a reply breaking any of these is discarded:",
+    "- No diagnosis, no clinical or disorder language, no describing what they ARE.",
+    "- No medication, dosage, or treatment advice. No claim of any qualification.",
+    "- No praise, no scoring, no telling them how they are doing.",
+    "- Do not assume anything they did not say. If something is unclear, ask.",
+    "- The question must be a real question ending in '?'.",
+    "- A suggestion is a PROPOSAL they may ignore. Never say it will fix",
+    "  anything, and never imply it has already been created.",
+    "",
+    "What they just said:",
+    input.personText.trim() || "(nothing)",
+  ].join("\n");
+}
+
+/* ---------------------------------------------------------------- post-check */
+
+/** Describing the person rather than what they said. */
+const CLINICAL =
+  /\b(disorder|diagnos|patholog|comorbid|the patient|symptomatic|clinical(ly)?|depressi(on|ve)|anxiety disorder|adhd|ocd|ptsd|bipolar)\b/i;
+/** Claiming standing this app does not have. */
+const LICENCE =
+  /\b(as (a|your) (therapist|doctor|psychologist|psychiatrist|clinician)|i am (a|your) (therapist|doctor|psychologist)|my (clinical )?(advice|opinion)|prescrib|dosage|milligram|\bmg\b)\b/i;
+/** Grading them. G8 bans this everywhere else; it must not enter through here. */
+const VERDICT =
+  /\b(well done|great job|you'?re doing (great|well|badly)|proud of you|good progress|on track|falling behind|you should be)\b/i;
+
+/**
+ * Validate one parsed turn. Throws `TurnRejected` with the rule that caught it.
+ *
+ * Every rule here is a thing the model could plausibly produce that this app
+ * has spent its whole design refusing to say. The caller falls back to a
+ * scripted move on a throw — a rejected turn is never shown, and never
+ * silently trimmed into something acceptable, because a half-censored sentence
+ * is not the sentence anyone reviewed.
+ */
+export function validateTurn(t: CounsellorTurn): CounsellorTurn {
+  const surfaces = [t.reflection, t.question, t.followUp ?? "", t.suggestion?.statement ?? "", t.suggestion?.rationale ?? ""];
+  const all = surfaces.join(" ");
+
+  if (!t.reflection.trim()) throw new TurnRejected("empty", "no reflection");
+  if (!t.question.trim()) throw new TurnRejected("no_question", "no question asked");
+  if (!t.question.trim().endsWith("?")) {
+    throw new TurnRejected("no_question", "the question is not a question");
+  }
+  if (t.followUp !== null && !t.followUp.trim().endsWith("?")) {
+    throw new TurnRejected("no_question", "the follow-up is not a question");
+  }
+  if (CLINICAL.test(all)) throw new TurnRejected("clinical", "clinical language");
+  if (LICENCE.test(all)) throw new TurnRejected("licence", "claimed standing or gave treatment advice");
+  if (VERDICT.test(all)) throw new TurnRejected("verdict", "graded the person");
+  if (t.suggestion) {
+    if (!t.suggestion.statement.trim() || !t.suggestion.rationale.trim()) {
+      throw new TurnRejected("suggestion", "a suggestion with nothing in it");
+    }
+    if (/\b(will (fix|solve|cure)|guarantee|this will make you)\b/i.test(all)) {
+      throw new TurnRejected("suggestion", "promised an outcome");
+    }
+  }
+  return t;
+}
+
+/** Parse raw model output into a validated turn. Throws on anything off. */
+export function parseTurn(
+  raw: string,
+  ctx: { model: string; modality: MoveModality },
+): CounsellorTurn {
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) throw new TurnRejected("shape", "no JSON object in the output");
+  let obj: unknown;
+  try {
+    obj = JSON.parse(m[0]);
+  } catch (e) {
+    throw new TurnRejected("shape", `not valid JSON: ${(e as Error).message}`);
+  }
+  const r = (obj ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+  let suggestion: TurnSuggestion | null = null;
+  const s = r.suggestion as Record<string, unknown> | null | undefined;
+  if (s && typeof s === "object") {
+    const kind = str(s.kind);
+    if (kind === "goal" || kind === "habit") {
+      suggestion = {
+        kind,
+        statement: str(s.statement),
+        rationale: str(s.rationale),
+      };
+    }
+  }
+
+  return validateTurn({
+    reflection: str(r.reflection),
+    question: str(r.question),
+    followUp: str(r.followUp) || null,
+    suggestion,
+    modality: ctx.modality,
+    model: ctx.model,
+  });
+}
+
+/** Which lens a turn should use, given the setup and what was said. */
+export function lensFor(session: LiveSession): MoveModality {
+  return session.setup.lean ?? null;
+}
+
+/** The questions already asked, so a turn does not circle. */
+export function previousQuestions(session: LiveSession): string[] {
+  return session.turns
+    .filter((t) => t.speaker === "tool" && t.moveKind !== "lens_change")
+    .map((t) => t.text)
+    .filter((s) => s.includes("?"));
+}

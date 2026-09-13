@@ -9,6 +9,7 @@
  */
 
 import {
+  LEAN_CHOICES,
   SESSION_TYPES,
   TIME_PRESETS,
   sessionType,
@@ -58,6 +59,60 @@ export function SessionSetup({
         </div>
         <p className="text-xs text-neutral-400">{activeType.blurb}</p>
       </fieldset>
+
+      {/*
+        ELIZA echoes grammar back and never consults the lean, so offering the
+        control for "just listening" would be offering a choice that does
+        nothing. Say that instead of showing a dead control.
+      */}
+      {activeType.responder === "eliza" ? (
+        <p className="text-xs text-neutral-400">
+          “{activeType.label}” echoes your words back; it does not work through
+          a cognitive or behavioural approach, so there is nothing to choose here.
+        </p>
+      ) : (
+      <>
+      {/*
+        Which approach to try first. "No preference" is the default and the
+        first option: real CBT blends the two, and a session locked to one lens
+        is a teaching exercise rather than therapy.
+
+        The blurb below says what a lean does and does not do, so the control
+        cannot be read as picking a treatment.
+      */}
+      <fieldset className="space-y-2">
+        <legend className="text-[11px] uppercase tracking-widest text-neutral-400">
+          Approach to try first{" "}
+          <span className="lowercase tracking-normal text-neutral-400">
+            optional
+          </span>
+        </legend>
+        <div
+          role="radiogroup"
+          aria-label="Approach to try first"
+          className="flex flex-wrap gap-2"
+        >
+          {LEAN_CHOICES.map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              role="radio"
+              aria-checked={setup.lean === c.value}
+              onClick={() => onChange({ lean: c.value })}
+              className={chip(setup.lean === c.value)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-neutral-400">
+          {setup.lean
+            ? "Reflections of this kind come first when more than one fits. The others are still used — this nudges the order, it does not rule anything out."
+            : "Reflections are picked by what you say, with no approach preferred. Most sessions move between the two."}
+        </p>
+      </fieldset>
+      </>
+      )}
 
       <div className="space-y-1.5">
         <label

@@ -25,7 +25,10 @@ import {
   isPersonsTurn,
   personTranscript,
 } from "@/lib/live-session";
-import { oneReflectionFor } from "@/lib/counsellor-reflections";
+import {
+  oneReflectionFor,
+  type MoveModality,
+} from "@/lib/counsellor-reflections";
 import { elizaReflect, ELIZA_DISCLOSURE } from "@/lib/eliza";
 import { sessionType, type Setup } from "@/lib/session-setup";
 import { LocalWhisperTranscriber } from "@/lib/transcription-local";
@@ -43,6 +46,7 @@ import { InsightCaptureFor } from "@/components/insight-capture-for";
 import { startLiveSession, finishLiveSession } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
+import { modalityById } from "@/lib/session-analysis";
 
 
 const SAMPLE_TURNS = [
@@ -244,20 +248,42 @@ export function SessionTurnLoop({
     if (!lastPerson) return;
 
     const toolTurns = session.turns.filter((t) => t.speaker === "tool").length;
-    const move = usesEliza
-      ? { id: "eliza", text: elizaReflect(lastPerson.text, toolTurns) }
+    const move: { id: string; text: string; modality: MoveModality } = usesEliza
+      ? {
+          id: "eliza",
+          text: elizaReflect(lastPerson.text, toolTurns),
+          // ELIZA reflects grammar back, not a therapeutic approach. It belongs
+          // to neither lens and must not be labelled as one.
+          modality: null,
+        }
       : (() => {
-          const r = oneReflectionFor(lastPerson.text, usedMoveIds.current);
-          return { id: r.id, text: r.text };
+          const r = oneReflectionFor(
+            lastPerson.text,
+            usedMoveIds.current,
+            session.setup.lean,
+          );
+          return { id: r.id, text: r.text, modality: r.modality };
         })();
 
     const timer = setTimeout(() => {
       if (!usesEliza) usedMoveIds.current.add(move.id);
-      dispatch({ type: "TOOL_TURN", text: move.text, moveKind: move.id });
+      dispatch({
+        type: "TOOL_TURN",
+        text: move.text,
+        moveKind: move.id,
+        moveModality: move.modality,
+      });
       if (autoSpeak) speak(move.text);
     }, 250);
     return () => clearTimeout(timer);
-  }, [session.phase, session.turns, usesEliza, autoSpeak, speak]);
+  }, [
+    session.phase,
+    session.turns,
+    session.setup.lean,
+    usesEliza,
+    autoSpeak,
+    speak,
+  ]);
 
   // one-time wrap-up offer
   useEffect(() => {
@@ -473,16 +499,49 @@ export function SessionTurnLoop({
               className={
                 t.speaker === "person"
                   ? "rounded border border-neutral-800 bg-neutral-900/60 p-3"
-                  : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
+                  : t.moveKind === "lens_change"
+                    ? "rounded border border-dashed border-neutral-700 bg-transparent p-3"
+                    : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
               }
             >
               <p className="text-[10px] uppercase tracking-widest text-neutral-400">
-                {t.speaker === "person" ? "You" : "Reflection"}
+                {/*
+                  A lens change is a note about the session, not a move in it.
+                  Labelling it "Reflection" would count it as one — including
+                  in the e2e gates that count reflections against person turns.
+                */}
+                {/* its own node so "Reflection" stays an exact-text match */}
+                <span>
+                  {t.speaker === "person"
+                    ? "You"
+                    : t.moveKind === "lens_change"
+                      ? "Approach changed"
+                      : "Reflection"}
+                </span>
+                {/*
+                  Which lens this move worked through. The app was already
+                  choosing one — by whichever cue matched first — and not
+                  saying so. Naming it changes no behaviour; it just stops the
+                  session taking a therapeutic direction the person cannot see.
+
+                  Rendered only when the turn carries a lens. `null` (grounding,
+                  psychoeducation, the crisis line) shows nothing rather than an
+                  "Unclassified" chip, because those belong to neither lens and
+                  a label would imply they were meant to have one.
+                */}
+                {t.speaker === "tool" && t.moveModality && (
+                  <>
+                    {" · "}
+                    <span className="text-amber-500/90">
+                      {modalityById(t.moveModality)?.label ?? t.moveModality}
+                    </span>
+                  </>
+                )}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
                 {t.text}
               </p>
-              {t.speaker === "tool" && (
+              {t.speaker === "tool" && t.moveKind !== "lens_change" && (
                 <div className="mt-2">
                   <SpeakButton
                     text={t.text}

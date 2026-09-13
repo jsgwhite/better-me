@@ -19,6 +19,18 @@
  * Pure module: string in, structured suggestions out. No React, no I/O.
  */
 
+import type { ModalityId } from "./session-analysis";
+
+/**
+ * Which lens a move belongs to, or `null` for one that belongs to neither.
+ *
+ * `null` is a real answer, not a gap. Psychoeducation ("a tired mind is a poor
+ * judge"), the grounding close and the crisis line are none of cognitive or
+ * behavioural, and filing them under one to tidy the table would misdescribe
+ * what the session did.
+ */
+export type MoveModality = ModalityId | null;
+
 export interface Reflection {
   /** Stable id: the cue that selected it. Also shown in the UI for honesty. */
   id: string;
@@ -26,6 +38,8 @@ export interface Reflection {
   cue: string;
   /** The sentence a synthetic voice would read aloud. */
   text: string;
+  /** the therapeutic lens this move works through, or null for neither */
+  modality: MoveModality;
 }
 
 /**
@@ -46,6 +60,7 @@ export const GROUNDING_REFLECTION: Reflection = {
   text:
     "Thank you for saying that out loud. Nothing here needs deciding right now — " +
     "notice how it sits with you, and come back to it when you're ready.",
+  modality: null,
 };
 
 /**
@@ -60,6 +75,11 @@ interface Cue {
   label: string;
   test: RegExp;
   text: string;
+  /**
+   * The lens this cue's SENTENCE actually works through — read off the text,
+   * not assigned to balance the table. See docs/PLAN-LIVE-SESSION-MODALITY.md.
+   */
+  modality: MoveModality;
   distress?: boolean;
 }
 
@@ -74,6 +94,9 @@ const CUES: Cue[] = [
     text:
       "It sounds like the worry felt louder than the evidence you had for it. " +
       "What did the worry predict, and what actually happened?",
+    /* asks what the prediction was and what actually occurred — a behavioural
+     * experiment compressed into one question */
+    modality: "behavioural",
   },
   {
     id: "should",
@@ -82,6 +105,8 @@ const CUES: Cue[] = [
     text:
       "I noticed a 'should' in there. Whose rule is that, and would you hold " +
       "a friend to it as tightly as you're holding yourself?",
+    /* examines the rule behind the thought — restructuring */
+    modality: "cognitive",
   },
   {
     id: "evidence",
@@ -90,6 +115,8 @@ const CUES: Cue[] = [
     text:
       "You're holding a feeling and a fact side by side. Both can be true — " +
       "the feeling is real, and it may still be a stronger signal than the situation warrants.",
+    /* holds a belief against the evidence for it */
+    modality: "cognitive",
   },
   {
     id: "tired",
@@ -99,6 +126,9 @@ const CUES: Cue[] = [
     text:
       "A tired mind is a poor judge of how big a problem is. Rest first, if you can, " +
       "and let this look different in the morning.",
+    /* psychoeducation about tiredness; it works on neither the thought nor the
+     * behaviour, and pretending otherwise would misdescribe the move */
+    modality: null,
   },
   {
     id: "self-critical",
@@ -108,6 +138,8 @@ const CUES: Cue[] = [
     text:
       "That's a hard way to speak to yourself. If a friend said this exact thing to you, " +
       "what would you want them to hear back?",
+    /* the double-standard technique — a cognitive reappraisal of self-talk */
+    modality: "cognitive",
   },
   {
     id: "isolation",
@@ -116,6 +148,8 @@ const CUES: Cue[] = [
     text:
       "Feeling on your own with this makes it heavier. Is there one person you'd be " +
       "willing to tell even a small part of it to?",
+    /* proposes an action to take, not a thought to examine */
+    modality: "behavioural",
   },
   {
     id: "overwhelm",
@@ -127,6 +161,8 @@ const CUES: Cue[] = [
     text:
       "When it's all arriving at once, nothing gets a fair look. What is the one piece " +
       "that, if it eased, would give you the most room?",
+    /* picks something to change and act on */
+    modality: "behavioural",
   },
 ];
 
@@ -149,11 +185,16 @@ export function reflectionsFor(entryText: string): Reflection[] {
   const anyDistress = matched.some((c) => c.distress);
 
   if (anyDistress) {
-    out.push({ id: "crisis", cue: "distress language", text: CRISIS_LINE });
+    out.push({
+      id: "crisis",
+      cue: "distress language",
+      text: CRISIS_LINE,
+      modality: null,
+    });
   }
 
   for (const c of matched.slice(0, MAX_CUE_REFLECTIONS)) {
-    out.push({ id: c.id, cue: c.label, text: c.text });
+    out.push({ id: c.id, cue: c.label, text: c.text, modality: c.modality });
   }
 
   out.push(GROUNDING_REFLECTION);
@@ -174,24 +215,62 @@ export function reflectionsAsSpeech(reflections: Reflection[]): string {
  *    real safety gate yet; this is the placeholder short-circuit).
  *  - otherwise the first cue that matches AND has not been used yet in this
  *    session, so consecutive turns don't repeat the same reflection.
+ *  - `lean` re-orders that search so the person's stated approach is tried
+ *    first. It never filters, and never outranks the distress check above.
  *  - if nothing new matches, the grounding move.
  */
 export function oneReflectionFor(
   personText: string,
   usedMoveIds: Iterable<string> = [],
+  lean: MoveModality = null,
 ): Reflection {
   const hay = (personText ?? "").toLowerCase();
   const matched = CUES.filter((c) => c.test.test(hay));
 
+  /*
+   * The distress short-circuit runs BEFORE any lean is consulted.
+   *
+   * This ordering is the one rule in the whole feature that cannot be traded:
+   * a stated preference must never be able to steer a turn away from the
+   * crisis line. Do not move this below the partition, and do not add a lean
+   * argument to it. A unit gate asserts this with every lean value.
+   */
   const distress = matched.find((c) => c.distress);
   if (distress) {
-    return { id: "crisis", cue: "distress language", text: CRISIS_LINE };
+    return {
+      id: "crisis",
+      cue: "distress language",
+      text: CRISIS_LINE,
+      modality: null,
+    };
   }
 
+  /*
+   * A lean BIASES which already-reviewed sentence wins when several cues
+   * match. It does not filter: the un-preferred cues keep their table order
+   * behind the preferred ones, so a lean shapes a session rather than
+   * censoring it, and a person who leans cognitive can still be met with the
+   * one behavioural move that fits what they just said.
+   *
+   * Nothing is generated. Every sentence reachable with a lean set is one that
+   * was reachable without it.
+   */
+  const ordered = lean
+    ? [
+        ...matched.filter((c) => c.modality === lean),
+        ...matched.filter((c) => c.modality !== lean),
+      ]
+    : matched;
+
   const used = new Set(usedMoveIds);
-  const fresh = matched.find((c) => !used.has(c.id));
+  const fresh = ordered.find((c) => !used.has(c.id));
   if (fresh) {
-    return { id: fresh.id, cue: fresh.label, text: fresh.text };
+    return {
+      id: fresh.id,
+      cue: fresh.label,
+      text: fresh.text,
+      modality: fresh.modality,
+    };
   }
 
   return GROUNDING_REFLECTION;

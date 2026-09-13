@@ -433,3 +433,120 @@ test("L22 an issue raised during a session is attached to that session", async (
   });
   await expect(raised.getByText(statement)).toBeVisible();
 });
+
+test("L23 a tool move names the lens it worked through, and only when it has one", async ({
+  page,
+}) => {
+  /*
+   * M2. The cue table was ALREADY choosing a therapeutic lens — by whichever
+   * regex matched first — and never saying so. This asserts the session now
+   * names it.
+   *
+   * The three canned turns are chosen to exercise both lenses and the neither
+   * case: turn 1 matches no cue (grounding, no lens), turn 2 names worry
+   * (behavioural), turn 3 contains a "should" (cognitive).
+   */
+  await startAndTakeTurns(page, 3);
+  const convo = page.getByRole("list", { name: "Session so far" });
+  const toolItems = convo.locator("li", { hasText: "Reflection" });
+
+  await expect(toolItems.nth(1)).toContainText("Behavioural");
+  await expect(toolItems.nth(2)).toContainText("Cognitive");
+
+  // the grounding move belongs to neither lens and must not claim one
+  await expect(toolItems.nth(0)).not.toContainText("Behavioural");
+  await expect(toolItems.nth(0)).not.toContainText("Cognitive");
+
+  // and it is not labelled "unclassified" either — no label at all
+  await expect(toolItems.nth(0)).not.toContainText("nclassified");
+});
+
+test("L24 an approach can be leaned toward, defaulting to no preference", async ({
+  page,
+}) => {
+  /*
+   * M3. The lean is a nudge, not a mode — so the default must be visibly "no
+   * preference", and the copy must not let the control read as picking a
+   * treatment.
+   */
+  await page.goto(ROUTE);
+  const group = page.getByRole("radiogroup", { name: "Approach to try first" });
+  await expect(group).toBeVisible();
+
+  // default: no preference, and the blurb says approaches are not preferred
+  await expect(
+    group.getByRole("radio", { name: "No preference" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("with no approach preferred")).toBeVisible();
+
+  // choosing one says plainly that it orders rather than rules out
+  await group.getByRole("radio", { name: "Behavioural" }).click();
+  await expect(
+    group.getByRole("radio", { name: "Behavioural" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("it does not rule anything out")).toBeVisible();
+
+  // and the chosen lean is carried into the session's own strip
+  await justStart(page);
+  await expect(page.getByText("behavioural first")).toBeVisible();
+});
+
+test("L25 changing the approach mid-session is recorded in the session itself", async ({
+  page,
+}) => {
+  /*
+   * M5. WHEN someone abandons an approach is often the most interesting thing
+   * in a session, and it is lost entirely if the lean is only a setting. So
+   * the change appends a turn, in sequence with everything else.
+   */
+  /*
+   * NOT startAndTakeTurns: that helper picks "No target", which leaves the
+   * setup bare — and the strip hides itself when there is nothing to show, so
+   * there would be no "edit" to open. Keep the default target so the strip is
+   * on screen.
+   */
+  await page.goto(ROUTE);
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  const convo = page.getByRole("list", { name: "Session so far" });
+  await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
+  await expect(convo.getByText("Approach changed")).toHaveCount(0);
+
+  // switch, from the strip's own edit control
+  await page.getByRole("button", { name: "edit", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Approach to try first" })
+    .getByRole("radio", { name: "Behavioural" })
+    .click();
+
+  // it lands in the transcript, naming the new approach
+  const note = convo.locator("li", { hasText: "Approach changed" });
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText("behavioural");
+
+  // and it is a note, not a counsellor move: it does not offer to be spoken,
+  // and it is not counted as a reflection
+  await expect(note.getByRole("button", { name: "Speak this" })).toHaveCount(0);
+  await expect(convo.getByText("Reflection", { exact: true })).toHaveCount(1);
+});
+
+test("L26 'just listening' does not offer an approach it never consults", async ({
+  page,
+}) => {
+  // ELIZA echoes grammar back and never reads the lean. Showing the control
+  // would be offering a choice that does nothing.
+  await page.goto(ROUTE);
+  await expect(
+    page.getByRole("radiogroup", { name: "Approach to try first" }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("radiogroup", { name: "Today is for" })
+    .getByRole("radio", { name: "Just listening" })
+    .click();
+
+  await expect(
+    page.getByRole("radiogroup", { name: "Approach to try first" }),
+  ).toHaveCount(0);
+  await expect(page.getByText("there is nothing to choose here")).toBeVisible();
+});
