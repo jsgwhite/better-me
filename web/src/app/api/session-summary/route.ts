@@ -7,13 +7,18 @@
  *
  * Two modes, chosen by `BETTER_ME_SUMMARY_MODE`:
  *  - "stub" (the default, and what CI/tests use): a deterministic
- *    `stubSummary` — NO model call, so automated runs never spend opencode-go
- *    budget.
- *  - "live": one `runModel` call on the cheap prose model, parsed strictly;
- *    if it does not return, falls back to the stub rather than erroring.
+ *    `stubSummary` — NO model call, so automated runs never spend real money.
+ *  - "live": one `runModel` call through the Anthropic API, parsed strictly;
+ *    if it does not return, falls back to the stub rather than erroring — and
+ *    SAYS it fell back (`fellBack: true`, `model: "stub"`), because a
+ *    deterministic summary presented as a model's reading would be a lie about
+ *    provenance.
  *
- * Loopback-only, like the transcribe route: this shells out to `opencode` and
- * is a dev-machine feature.
+ * Every call, successful or not, is costed and written to `model_calls`. A
+ * refusal and a timeout are kept rows: they happened, and a spend history that
+ * silently drops them reads as cheaper than the truth.
+ *
+ * Loopback-only, like the transcribe route.
  */
 
 import {
@@ -22,7 +27,11 @@ import {
   stubSummary,
   type SummaryInput,
 } from "@/lib/session-summary";
-import { runModel, DEFAULT_PROSE_MODEL } from "@/lib/opencode";
+import { runModel, DEFAULT_MODEL, ModelError, modelConfigured } from "@/lib/model";
+import { getStore } from "@/lib/store";
+import { personalContext, personalContextIsBare } from "@/lib/personal-context";
+import { sessionThreads } from "@/lib/session-threads";
+import { today } from "@/lib/today";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,19 +73,105 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ summary: stubSummary(input) });
   }
 
-  try {
-    const text = await runModel({
-      model: DEFAULT_PROSE_MODEL,
-      prompt: buildSummaryPrompt(input),
-      timeoutMs: 120_000,
+  if (!modelConfigured()) {
+    // Not an error: an unconfigured app is a normal state and should say so
+    // rather than look like a model that had nothing to offer.
+    return Response.json({
+      summary: stubSummary(input),
+      fellBack: true,
+      reason: "no_key",
     });
-    const summary = parseSessionSummary(text, {
+  }
+
+  const store = getStore();
+  const calledAt = new Date().toISOString();
+
+  // The person's own record, so the summary can decide WHAT to surface first.
+  // Read failures are not fatal: a summary without context is still honest,
+  // and losing the whole summary over it would be the worse trade.
+  let context: string | null = null;
+  try {
+    const snap = await store.read();
+    const { threads } = sessionThreads(
+      {
+        insights: snap.insights ?? [],
+        goals: snap.goals,
+        tasks: snap.tasks,
+        metrics: snap.metrics,
+        entries: snap.entries,
+        sessions: snap.sessions,
+        goalMetrics: snap.goalMetrics ?? [],
+      },
+      { today: today() },
+    );
+    const ctxInput = {
+      goals: snap.goals,
+      areas: snap.areas,
+      piemRatings: snap.piemRatings ?? [],
+      goalAreas: snap.goalAreas ?? [],
+      openThreads: threads.map((t) => ({
+        goalStatement: t.goal.statement,
+        raisedOn: t.raisedOn,
+        // A thread has one date per measure; the thread's own "last logged" is
+        // the most recent across them. null when nothing was ever logged —
+        // which is a different fact from a long-ago date, and stays distinct.
+        lastLoggedOn:
+          t.measures
+            .map((m) => m.lastLoggedOn)
+            .filter((d): d is string => d !== null)
+            .sort()
+            .at(-1) ?? null,
+      })),
+    };
+    // Nothing recorded: send no block at all. Headings full of "none" read as
+    // a portrait of an empty life rather than an empty database.
+    if (!personalContextIsBare(ctxInput)) {
+      context = personalContext(ctxInput, { today: today() });
+    }
+  } catch {
+    context = null;
+  }
+
+  try {
+    const result = await runModel({
+      prompt: buildSummaryPrompt({ ...input, personalContext: context }),
+      maxTokens: 4000,
+    });
+    const summary = parseSessionSummary(result.text, {
       session: input.session,
       recurringTopics: input.recurringTopics,
-      model: DEFAULT_PROSE_MODEL,
+      model: result.model,
+    });
+    await store.logModelCall({
+      calledAt,
+      model: result.model,
+      purpose: "session_summary",
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      cacheReadTokens: result.usage.cacheReadTokens,
+      cacheCreationTokens: result.usage.cacheCreationTokens,
+      costUsd: result.costUsd,
+      ms: result.ms,
+      ok: true,
     });
     return Response.json({ summary });
-  } catch {
+  } catch (e) {
+    // The call happened even though it produced nothing usable — keep the row.
+    await store
+      .logModelCall({
+        calledAt,
+        model: DEFAULT_MODEL,
+        purpose: "session_summary",
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        costUsd: 0,
+        ms: Date.now() - Date.parse(calledAt),
+        ok: false,
+        reason: e instanceof ModelError ? e.kind : "parse",
+      })
+      .catch(() => {});
     // The model did not return usable output. Fall back to the deterministic
     // summary rather than showing nothing — but say which one it is (model:
     // "stub"). Never fabricate.

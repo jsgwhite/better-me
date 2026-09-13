@@ -72,6 +72,14 @@ export interface SummaryInput {
   session: LiveSession;
   /** recurring topics from cross-session analysis, for the "before" section */
   recurringTopics: { label: string; sessionOrdinals: number[]; sessionsTotal: number }[];
+  /**
+   * The person's own recorded goals and direction, from `personalContext`.
+   *
+   * Optional and often absent: the stub path never has it, and a person with
+   * nothing written down gets null rather than a block full of "none". When
+   * present it shapes WHICH topics surface first — never what is claimed.
+   */
+  personalContext?: string | null;
 }
 
 /** Recurring topics whose label also appears (loose match) in this session. */
@@ -118,6 +126,11 @@ export function buildSummaryPrompt(input: SummaryInput): string {
     "You are NOT diagnosing or describing the person — only naming what they said, in their words.",
     goalLine,
     "",
+    // Their own record, if any. It informs ORDER, never content: every quote
+    // still has to come from this session's turns, and the parser rejects one
+    // that does not — so context cannot leak into the output as if it were
+    // something they said today.
+    ...(input.personalContext ? [input.personalContext, ""] : []),
     "Return ONLY a JSON object, no prose:",
     "{",
     '  "topics": [ { "label": string (<=60 chars, their framing), "quote": string (an EXACT span copied from a numbered turn below) } ],',
@@ -129,6 +142,8 @@ export function buildSummaryPrompt(input: SummaryInput): string {
     "- Every quote must be an exact substring of one turn's text.",
     "- No clinical terms (no 'disorder', 'rumination', 'the patient'). No advice. No praise.",
     "- Do not say whether the session went well or whether a goal was met.",
+    "- Anything in WHAT THIS PERSON HAS RECORDED is background only. Never quote",
+    "  it as something they said in this session, and never comment on progress.",
     "",
     "The person's turns:",
     turns || "(none)",

@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit } from "./types";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -691,6 +691,54 @@ export class SqliteStore implements Store {
       .prepare("SELECT value FROM settings WHERE key = ?")
       .get(key) as Row | undefined;
     return r ? str(r.value) : null;
+  }
+
+  async logModelCall(call: Omit<ModelCall, "id">): Promise<ModelCall> {
+    const row: ModelCall = { ...call, id: newId("mc") };
+    this.db
+      .prepare(
+        `INSERT INTO model_calls
+           (id, called_at, model, purpose, input_tokens, output_tokens,
+            cache_read_tokens, cache_creation_tokens, cost_usd, ms, ok, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        row.id,
+        row.calledAt,
+        row.model,
+        row.purpose,
+        row.inputTokens,
+        row.outputTokens,
+        row.cacheReadTokens,
+        row.cacheCreationTokens,
+        row.costUsd,
+        row.ms,
+        row.ok ? 1 : 0,
+        row.reason ?? null,
+      );
+    return row;
+  }
+
+  async listModelCalls(limit = 100): Promise<ModelCall[]> {
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM model_calls ORDER BY called_at DESC, rowid DESC LIMIT ?",
+      )
+      .all(limit) as Row[];
+    return rows.map((r) => ({
+      id: str(r.id),
+      calledAt: str(r.called_at),
+      model: str(r.model),
+      purpose: str(r.purpose),
+      inputTokens: Number(r.input_tokens ?? 0),
+      outputTokens: Number(r.output_tokens ?? 0),
+      cacheReadTokens: Number(r.cache_read_tokens ?? 0),
+      cacheCreationTokens: Number(r.cache_creation_tokens ?? 0),
+      costUsd: Number(r.cost_usd ?? 0),
+      ms: Number(r.ms ?? 0),
+      ok: Number(r.ok ?? 1) === 1,
+      reason: r.reason == null ? null : str(r.reason),
+    }));
   }
 
   // ---- writes -------------------------------------------------------------
