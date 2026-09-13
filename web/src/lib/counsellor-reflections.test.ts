@@ -206,6 +206,8 @@ describe("cue regexes cover the common inflections", () => {
     expect(oneReflectionFor("nothing much happened today").id).toBe("close");
   });
 });
+
+/*
  * M1 — every move knows which lens it works through.
  *
  * These assert the TAG against the SENTENCE, not against a table of ids, so a

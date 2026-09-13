@@ -191,11 +191,14 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
 const CLINICAL =
   /\b(disorder|diagnos|patholog|comorbid|the patient|symptomatic|clinical(ly)?|depressi(on|ve)|anxiety disorder|adhd|ocd|ptsd|bipolar)\b/i;
 /** Claiming standing this app does not have. */
+// NB the dose forms: a bare \bmg\b does NOT match "20mg", because there is no
+// word boundary between a digit and a letter — and "20mg" is exactly how a
+// person writes it. Caught by a test, not by reading.
 const LICENCE =
-  /\b(as (a|your) (therapist|doctor|psychologist|psychiatrist|clinician)|i am (a|your) (therapist|doctor|psychologist)|my (clinical )?(advice|opinion)|prescrib|dosage|milligram|\bmg\b)\b/i;
+  /\b(as (a|your) (therapist|doctor|psychologist|psychiatrist|clinician)|i am (a|your) (therapist|doctor|psychologist)|my (clinical )?(advice|opinion)|prescrib|dosage|milligram)\b|\d\s*(mg|ml|mcg)\b|\bmg\b/i;
 /** Grading them. G8 bans this everywhere else; it must not enter through here. */
 const VERDICT =
-  /\b(well done|great job|you'?re doing (great|well|badly)|proud of you|good progress|on track|falling behind|you should be)\b/i;
+  /\b(well done|great job|you'?re doing (great|well|badly)|proud of you|good progress|on track|falling behind|you should be)\b/i; // honesty-gate: reject-list
 
 /**
  * Validate one parsed turn. Throws `TurnRejected` with the rule that caught it.
