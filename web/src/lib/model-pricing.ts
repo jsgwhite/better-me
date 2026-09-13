@@ -13,6 +13,10 @@
 
 export type ModelErrorKind =
   | "no_key"
+  /** a key is set but the API rejected it */
+  | "bad_key"
+  /** the key is fine; the account has no credit */
+  | "no_credit"
   | "refused"
   | "empty"
   | "unknown_model"

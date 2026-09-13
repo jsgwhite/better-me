@@ -175,6 +175,12 @@ export async function POST(req: Request): Promise<Response> {
     // The model did not return usable output. Fall back to the deterministic
     // summary rather than showing nothing — but say which one it is (model:
     // "stub"). Never fabricate.
-    return Response.json({ summary: stubSummary(input), fellBack: true });
+    // Say WHY it fell back. "no_credit" and "bad_key" are the person's to fix
+    // and a generic failure message would send them looking in the wrong place.
+    return Response.json({
+      summary: stubSummary(input),
+      fellBack: true,
+      reason: e instanceof ModelError ? e.kind : "parse",
+    });
   }
 }

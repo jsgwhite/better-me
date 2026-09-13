@@ -80,6 +80,34 @@ function client(): Anthropic {
 }
 
 /**
+ * Classify an SDK error into something the app can act on.
+ *
+ * Worth the specificity: a real call against a valid key returned "Your credit
+ * balance is too low", which the old catch-all reported as a transport failure
+ * — so the app would have said the model "did not complete" when in fact it
+ * authenticated and the account simply needs topping up. Those need different
+ * words in front of a person.
+ *
+ * The credit case is matched on the message because the API expresses it as a
+ * generic 400 `invalid_request_error` with no distinguishing code. That makes
+ * it the fragile branch: if the wording changes it degrades to "transport",
+ * which is wrong but not harmful, and never silently succeeds.
+ */
+function asModelError(e: unknown): ModelError {
+  const message = e instanceof Error ? e.message : "The model call did not complete.";
+  if (e instanceof Anthropic.AuthenticationError) {
+    return new ModelError("bad_key", "The API key was rejected.");
+  }
+  if (e instanceof Anthropic.APIError && e.status === 400 && /credit balance/i.test(message)) {
+    return new ModelError(
+      "no_credit",
+      "The key works, but the account has no credit for the API.",
+    );
+  }
+  return new ModelError("transport", message);
+}
+
+/**
  * One prompt in, one costed answer out.
  *
  * Streams internally so a long answer cannot trip an HTTP timeout, then
@@ -111,10 +139,7 @@ export async function runModel(opts: RunModelOptions): Promise<ModelResult> {
     message = await stream.finalMessage();
   } catch (e) {
     if (e instanceof ModelError) throw e;
-    throw new ModelError(
-      "transport",
-      e instanceof Error ? e.message : "The model call did not complete.",
-    );
+    throw asModelError(e);
   }
 
   // A refusal arrives as HTTP 200 with no usable content. Check it BEFORE
