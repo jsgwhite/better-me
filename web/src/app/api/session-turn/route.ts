@@ -34,7 +34,8 @@ import {
   type CounsellorTurn,
 } from "@/lib/counsellor-turn";
 import { oneReflectionFor } from "@/lib/counsellor-reflections";
-import { runModel, DEFAULT_MODEL, ModelError, modelConfigured } from "@/lib/model";
+import { runModel, ModelError } from "@/lib/model";
+import { resolveModelChoice } from "@/lib/model-selection";
 import { getStore } from "@/lib/store";
 import { personalContext, personalContextIsBare } from "@/lib/personal-context";
 import { sessionThreads } from "@/lib/session-threads";
@@ -116,8 +117,12 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ turn: crisisTurn(), gated: true });
   }
 
+  // Which model, and whose key — resolved once, from Settings (a real user's
+  // choice) falling back to the environment (this machine's .env.local).
+  const choice = await resolveModelChoice();
+
   // Model off or unconfigured is a normal state, not an error.
-  if (!modelConfigured()) {
+  if (!choice.configured) {
     return NextResponse.json({
       turn: scriptedTurn(session, personText),
       reason: "no_key",
@@ -140,7 +145,12 @@ export async function POST(req: Request): Promise<Response> {
 
   try {
     // 4. CALL
-    const result = await runModel({ prompt, maxTokens: 900 });
+    const result = await runModel({
+      prompt,
+      maxTokens: 900,
+      model: choice.model,
+      apiKey: choice.apiKey ?? undefined,
+    });
     // 5. PARSE + VALIDATE — throws rather than trimming.
     const turn = parseTurn(result.text, {
       model: result.model,
@@ -178,7 +188,7 @@ export async function POST(req: Request): Promise<Response> {
     await store
       .logModelCall({
         calledAt,
-        model: DEFAULT_MODEL,
+        model: choice.model,
         purpose: "session_turn",
         inputTokens: 0,
         outputTokens: 0,

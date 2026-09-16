@@ -93,3 +93,4 @@ design/**/*.html
 
 # probe scratch (gitignored dir already, belt and braces)
 web/.data/
+.markdown-collab/

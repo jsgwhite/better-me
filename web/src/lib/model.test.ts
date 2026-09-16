@@ -9,7 +9,15 @@
  * than from the thing itself.
  */
 import { describe, expect, it } from "vitest";
-import { costOf, MODEL_PRICES, ModelError, DEFAULT_MODEL } from "./model-pricing";
+import {
+  costOf,
+  MODEL_PRICES,
+  ModelError,
+  DEFAULT_MODEL,
+  MODELS,
+  modelDef,
+  modelsFor,
+} from "./model-pricing";
 
 const zero = {
   inputTokens: 0,
@@ -75,5 +83,36 @@ describe("costOf", () => {
 
   it("the default model is one we can actually price", () => {
     expect(MODEL_PRICES[DEFAULT_MODEL]).toBeDefined();
+  });
+});
+
+describe("the model registry", () => {
+  it("every model resolves to exactly one provider", () => {
+    for (const m of MODELS) {
+      expect(modelDef(m.id)?.provider).toBe(m.provider);
+    }
+  });
+
+  it("modelsFor only returns models of the requested provider", () => {
+    for (const g of modelsFor("google")) expect(g.provider).toBe("google");
+    for (const a of modelsFor("anthropic")) expect(a.provider).toBe("anthropic");
+  });
+
+  it("every priced model carries where its price came from", () => {
+    // A number with no source is a number nobody can re-check when it drifts.
+    for (const m of MODELS) {
+      expect(m.pricedOn).toBeTruthy();
+      expect(m.source).toBeTruthy();
+    }
+  });
+
+  it("MODEL_PRICES stays derived from MODELS, not a second hand-kept table", () => {
+    for (const m of MODELS) {
+      expect(MODEL_PRICES[m.id]).toEqual({ inPerM: m.inPerM, outPerM: m.outPerM });
+    }
+  });
+
+  it("costOf still throws on a model absent from the registry", () => {
+    expect(() => costOf("not-a-real-model", zero)).toThrow(ModelError);
   });
 });

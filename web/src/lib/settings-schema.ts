@@ -3,11 +3,36 @@
  *
  * Kept out of the page so the Settings screen is a renderer rather than a list
  * of hard-coded checkboxes, and so a toggle's meaning lives next to its key.
- * Pure — safe to import from anywhere.
+ * Pure — safe to import from anywhere. Imports `MODELS`/`ProviderId` from
+ * `model-pricing.ts`, which is equally pure (no `server-only`, no secrets) —
+ * only the two provider adapters and `model.ts` itself touch a key or a socket.
  */
 
-/** The one secret. Its value is never returned by `listSettings()`. */
+import { MODELS, DEFAULT_MODEL, type ProviderId } from "./model-pricing";
+
+/**
+ * The Anthropic key, kept under its original name for storage compatibility
+ * with every row already written before a second provider existed. A newer
+ * provider's key lives at `model.apiKey.<provider>` — see `providerKeySetting`.
+ */
 export const MODEL_KEY_SETTING = "model.apiKey";
+
+/** Where provider `id`'s secret key is stored. Anthropic keeps its legacy path. */
+export function providerKeySetting(id: ProviderId): string {
+  return id === "anthropic" ? MODEL_KEY_SETTING : `model.apiKey.${id}`;
+}
+
+/** Which model a call should use. Not a secret — just an id from the registry. */
+export const SELECTED_MODEL_SETTING = "model.selected";
+
+/** The chosen model, or the app's cost-conscious default if none is stored
+ *  or the stored id no longer exists in the registry (a model can be retired). */
+export function resolveSelectedModel(
+  stored: { key: string; value: string | null }[],
+): string {
+  const row = stored.find((s) => s.key === SELECTED_MODEL_SETTING)?.value;
+  return row && MODELS.some((m) => m.id === row) ? row : DEFAULT_MODEL;
+}
 
 export interface ToggleDef {
   key: string;

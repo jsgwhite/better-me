@@ -1,66 +1,58 @@
-// Server-only: reads a secret from the environment and opens a network
-// connection. Importing this from a `"use client"` module must stay a build
-// error — the key must never reach a browser bundle.
+// Server-only: dispatches to adapters that read secrets and open sockets.
+// Importing this from a `"use client"` module must stay a build error — no
+// key of any provider may reach a browser bundle.
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import {
   costOf,
   DEFAULT_MODEL,
-  MODEL_PRICES,
+  modelDef,
   ModelError,
   type ModelUsage,
 } from "./model-pricing";
+import { providerFor } from "./providers";
 
 export * from "./model-pricing";
 
 /**
- * Server-side LLM calls, through the Anthropic API.
+ * The multi-provider LLM gateway.
  *
- * Replaces the `opencode` CLI gateway. That one shelled out to a binary which
- * had to be installed and signed in, and produced no token counts at all — so
- * a call could not be costed, which P1 requires.
+ * One call site, `runModel`, for every model this app knows about — Anthropic
+ * and Google today. The model id alone decides which provider handles a call
+ * (`modelDef(id).provider`), so a caller never names a provider directly and
+ * cannot get the pairing wrong.
  *
- * A correction to what an earlier version of this comment claimed: the CLI is
- * NOT broken. A one-shot `opencode run` answers in about two seconds with a
- * clear error when the account has no balance. The hangs this project hit were
- * agent-shaped delegated tasks on particular models, which is a different use.
- * The reasons to move off it are that it cannot report tokens, needs a binary
- * installed and signed in, and routes user-facing prose through whatever model
- * a subscription happens to carry — not that it fails to run.
+ * Why a provider abstraction earns its place here, beyond "the user asked for
+ * a picker": the two adapters disagree in real ways — Anthropic streams and
+ * reports cache tokens and a typed refusal; Gemini is a single REST call with
+ * no cache concept and a `finishReason` string instead. `providers/types.ts`
+ * is the seam that absorbs those differences so nothing above this file
+ * (the route, the prompt builder, the validator) has to know a second
+ * provider exists.
  *
- * What this adds beyond "it works":
+ * What every provider must give this module, regardless of vendor:
  *
  *  - **Every call is costed.** PLAN.md P1 is done when "you can predict a
  *    call's cost before making it". A call returns its own token counts and
- *    dollar cost; `logModelCall` on the store keeps the row. A number you did
- *    not measure is not a number.
- *  - **Streaming.** Long prose over a non-streaming request risks an HTTP
- *    timeout. `runModel` always streams internally and returns the assembled
- *    text; pass `onText` to also receive the answer as it arrives.
- *  - **A refusal is not an error and not an answer.** The API can decline with
- *    HTTP 200 and `stop_reason: "refusal"`. Reading `.content` without
- *    checking would show the person an empty reflection. It is surfaced as its
- *    own error kind so a caller can fall back deliberately.
+ *    dollar cost; `logModelCall` on the store keeps the row.
+ *  - **A refusal is not an error and not an answer.** Both adapters translate
+ *    their vendor's "the model declined" signal into the same `ModelError`
+ *    kind, so a caller never has to know which provider produced it.
  *
  * This module does NOT decide what is safe to show anyone. PLAN.md D4 puts a
- * deterministic risk classifier outside the model, before and after every turn,
- * and that layer does not exist yet. Until it does, nothing here may be wired
- * to a live counsellor turn — see docs/ARCHITECTURE-DIAGRAMS.md §7.
+ * deterministic risk classifier outside the model, before and after every
+ * turn, and that layer does not exist yet. Until it does, nothing here may be
+ * wired to a live counsellor turn without the pre/post checks in
+ * `counsellor-turn.ts` — see docs/ARCHITECTURE-DIAGRAMS.md §7.
  */
 
 export interface ModelResult {
   text: string;
   model: string;
   usage: ModelUsage;
-  /** US dollars, computed from MODEL_PRICES — never estimated or rounded to 0 */
+  /** US dollars, computed from the registry — never estimated or rounded to 0 */
   costUsd: number;
   /** wall-clock milliseconds, for the cost table */
   ms: number;
-}
-
-/** True when a key is present. Lets a page say "not configured" honestly. */
-export function modelConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 }
 
 export interface RunModelOptions {
@@ -71,116 +63,67 @@ export interface RunModelOptions {
   maxTokens?: number;
   system?: string;
   signal?: AbortSignal;
-  /** called with the whole answer so far, for a UI that renders as it arrives */
+  /** called with the whole answer so far. Anthropic streams live; the Google
+   *  adapter has no streaming yet and calls this once, with the full text,
+   *  when the response arrives — see providers/google-provider.ts. */
   onText?: (soFar: string) => void;
-}
-
-function client(): Anthropic {
-  if (!modelConfigured()) {
-    throw new ModelError(
-      "no_key",
-      "ANTHROPIC_API_KEY is not set. Put it in web/.env.local (gitignored).",
-    );
-  }
-  return new Anthropic();
+  /** overrides the provider's environment key — a route passes this after
+   *  reading a Settings-stored key. Omit to use the environment. */
+  apiKey?: string;
 }
 
 /**
- * Classify an SDK error into something the app can act on.
- *
- * Worth the specificity: a real call against a valid key returned "Your credit
- * balance is too low", which the old catch-all reported as a transport failure
- * — so the app would have said the model "did not complete" when in fact it
- * authenticated and the account simply needs topping up. Those need different
- * words in front of a person.
- *
- * The credit case is matched on the message because the API expresses it as a
- * generic 400 `invalid_request_error` with no distinguishing code. That makes
- * it the fragile branch: if the wording changes it degrades to "transport",
- * which is wrong but not harmful, and never silently succeeds.
+ * True when the model this app would actually call has a key configured.
+ * Lets a page say "not configured" honestly, without hardcoding a provider.
  */
-function asModelError(e: unknown): ModelError {
-  const message = e instanceof Error ? e.message : "The model call did not complete.";
-  if (e instanceof Anthropic.AuthenticationError) {
-    return new ModelError("bad_key", "The API key was rejected.");
-  }
-  if (e instanceof Anthropic.APIError && e.status === 400 && /credit balance/i.test(message)) {
-    return new ModelError(
-      "no_credit",
-      "The key works, but the account has no credit for the API.",
-    );
-  }
-  return new ModelError("transport", message);
+export function modelConfigured(model: string = DEFAULT_MODEL): boolean {
+  const def = modelDef(model);
+  return def ? providerFor(def.provider).configured() : false;
 }
 
 /**
- * One prompt in, one costed answer out.
- *
- * Streams internally so a long answer cannot trip an HTTP timeout, then
- * returns the assembled text. Throws `ModelError` rather than returning a
- * half-answer: a caller that falls back to a deterministic stub needs to know
- * it is falling back, not receive an empty string that renders as a finding.
+ * Same question, but also counting a key a caller looked up itself — a route
+ * that reads Settings before calling passes what it found (or `null`). This
+ * is the function a route should actually gate on: `modelConfigured` alone
+ * only sees the environment, which is honest for a single-operator dev
+ * machine but wrong the moment a real user's key lives in the database.
+ */
+export function modelConfiguredWith(
+  model: string,
+  storedKey: string | null,
+): boolean {
+  return Boolean(storedKey) || modelConfigured(model);
+}
+
+/**
+ * One prompt in, one costed answer out — routed to whichever provider owns
+ * `opts.model`. Throws `ModelError` rather than returning a half-answer: a
+ * caller that falls back to a deterministic stub needs to know it is falling
+ * back, not receive an empty string that renders as a finding.
  */
 export async function runModel(opts: RunModelOptions): Promise<ModelResult> {
   const model = opts.model ?? DEFAULT_MODEL;
-  if (!MODEL_PRICES[model]) {
-    throw new ModelError("unknown_model", `${model} is not in MODEL_PRICES.`);
+  const def = modelDef(model);
+  if (!def) {
+    throw new ModelError("unknown_model", `${model} is not in the model registry.`);
   }
 
-  const started = Date.now();
-  let message;
-  try {
-    const stream = client().messages.stream(
-      {
-        model,
-        max_tokens: opts.maxTokens ?? 8000,
-        ...(opts.system ? { system: opts.system } : {}),
-        messages: [{ role: "user", content: opts.prompt }],
-      },
-      { signal: opts.signal },
-    );
-    if (opts.onText) {
-      stream.on("text", (_delta, snapshot) => opts.onText!(snapshot));
-    }
-    message = await stream.finalMessage();
-  } catch (e) {
-    if (e instanceof ModelError) throw e;
-    throw asModelError(e);
-  }
-
-  // A refusal arrives as HTTP 200 with no usable content. Check it BEFORE
-  // reading .content, or an empty answer renders as though the model said
-  // nothing worth saying.
-  if (message.stop_reason === "refusal") {
-    throw new ModelError(
-      "refused",
-      "The model declined this request.",
-      message.stop_details?.category ?? undefined,
-    );
-  }
-
-  const text = message.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("")
-    .trim();
-  if (text.length === 0) {
-    throw new ModelError("empty", `${model} returned no text.`);
-  }
-
-  const usage: ModelUsage = {
-    inputTokens: message.usage.input_tokens,
-    outputTokens: message.usage.output_tokens,
-    cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
-    cacheCreationTokens: message.usage.cache_creation_input_tokens ?? 0,
-  };
+  const result = await providerFor(def.provider).run({
+    model,
+    prompt: opts.prompt,
+    maxTokens: opts.maxTokens ?? 8000,
+    system: opts.system,
+    signal: opts.signal,
+    onText: opts.onText,
+    apiKey: opts.apiKey,
+  });
 
   return {
-    text,
-    model,
-    usage,
-    costUsd: costOf(model, usage),
-    ms: Date.now() - started,
+    text: result.text,
+    model: result.model,
+    usage: result.usage,
+    costUsd: costOf(model, result.usage),
+    ms: result.ms,
   };
 }
 
@@ -191,21 +134,35 @@ export async function runModel(opts: RunModelOptions): Promise<ModelResult> {
  * input side — the output length is not knowable in advance, and inventing an
  * estimate for it would be exactly the kind of number this project does not
  * publish.
+ *
+ * Anthropic-only today: it is the one provider with a dedicated token-counting
+ * endpoint. Gemini's REST surface has no equivalent cheap pre-count, so a
+ * Gemini call falls through to `unsupported` rather than a guessed number.
  */
 export async function priceInput(
   prompt: string,
   model: string = DEFAULT_MODEL,
   system?: string,
 ): Promise<{ inputTokens: number; inputCostUsd: number }> {
-  const price = MODEL_PRICES[model];
-  if (!price) throw new ModelError("unknown_model", `${model} has no price.`);
-  const counted = await client().messages.countTokens({
+  const def = modelDef(model);
+  if (!def) throw new ModelError("unknown_model", `${model} has no price.`);
+  if (def.provider !== "anthropic") {
+    throw new ModelError(
+      "transport",
+      `priceInput is not supported for provider "${def.provider}" yet.`,
+    );
+  }
+  // Anthropic-specific: only this branch needs the SDK, so it is imported
+  // lazily rather than at module scope, keeping the Google-only path free of
+  // an Anthropic dependency it would never use.
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  const counted = await new Anthropic().messages.countTokens({
     model,
     ...(system ? { system } : {}),
     messages: [{ role: "user", content: prompt }],
   });
   return {
     inputTokens: counted.input_tokens,
-    inputCostUsd: (counted.input_tokens / 1_000_000) * price.inPerM,
+    inputCostUsd: (counted.input_tokens / 1_000_000) * def.inPerM,
   };
 }
