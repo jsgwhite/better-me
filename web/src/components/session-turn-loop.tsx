@@ -240,6 +240,21 @@ export function SessionTurnLoop({
   }, [inLoop, session.startedAt]);
 
   // the tool's ONE move, once the person has finished a turn
+  //
+  // ELIZA never changes: it reflects grammar, not a therapeutic approach, and
+  // has nothing to do with the model gateway.
+  //
+  // Otherwise: try /api/session-turn (counsellor-turn.ts's gate → prompt →
+  // call → validate pipeline) FIRST. Its own fallback path (no key, a
+  // refusal, a rejected answer) computes a scripted move server-side too —
+  // but that server-side fallback has no memory of `usedMoveIds`, the ref
+  // this component keeps so consecutive turns don't repeat the same cue. So
+  // a fallback response is NOT trusted here: only a genuine model answer
+  // (turn.model naming a real model, not "scripted" or the safety bypass) is
+  // shown as-is. Every other outcome — network failure, no key, a rejected
+  // turn, the crisis bypass — falls through to the exact same local
+  // computation this effect always ran, so the demo/no-key/CI path is
+  // provably unchanged and every existing gate keeps meaning what it meant.
   useEffect(() => {
     if (session.phase !== "reflecting") return;
     const lastPerson = [...session.turns]
@@ -247,26 +262,21 @@ export function SessionTurnLoop({
       .find((t) => t.speaker === "person");
     if (!lastPerson) return;
 
+    let cancelled = false;
     const toolTurns = session.turns.filter((t) => t.speaker === "tool").length;
-    const move: { id: string; text: string; modality: MoveModality } = usesEliza
-      ? {
-          id: "eliza",
-          text: elizaReflect(lastPerson.text, toolTurns),
-          // ELIZA reflects grammar back, not a therapeutic approach. It belongs
-          // to neither lens and must not be labelled as one.
-          modality: null,
-        }
-      : (() => {
-          const r = oneReflectionFor(
-            lastPerson.text,
-            usedMoveIds.current,
-            session.setup.lean,
-          );
-          return { id: r.id, text: r.text, modality: r.modality };
-        })();
 
-    const timer = setTimeout(() => {
-      if (!usesEliza) usedMoveIds.current.add(move.id);
+    function localMove(): { id: string; text: string; modality: MoveModality } {
+      const r = oneReflectionFor(
+        lastPerson!.text,
+        usedMoveIds.current,
+        session.setup.lean,
+      );
+      return { id: r.id, text: r.text, modality: r.modality };
+    }
+
+    function show(move: { id: string; text: string; modality: MoveModality }) {
+      if (cancelled) return;
+      usedMoveIds.current.add(move.id);
       dispatch({
         type: "TOOL_TURN",
         text: move.text,
@@ -274,8 +284,68 @@ export function SessionTurnLoop({
         moveModality: move.modality,
       });
       if (autoSpeak) speak(move.text);
-    }, 250);
-    return () => clearTimeout(timer);
+    }
+
+    if (usesEliza) {
+      const move = {
+        id: "eliza",
+        text: elizaReflect(lastPerson.text, toolTurns),
+        // ELIZA reflects grammar back, not a therapeutic approach. It belongs
+        // to neither lens and must not be labelled as one.
+        modality: null as MoveModality,
+      };
+      const timer = setTimeout(() => show(move), 250);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+
+    (async () => {
+      try {
+        const res = await fetch("/api/session-turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session, personText: lastPerson.text }),
+        });
+        if (!res.ok) throw new Error(`session-turn ${res.status}`);
+        const data = (await res.json()) as {
+          turn: {
+            reflection: string;
+            question: string;
+            followUp: string | null;
+            suggestion: { statement: string; rationale: string } | null;
+            modality: MoveModality;
+            model: string;
+          };
+          gated?: boolean;
+        };
+        const t = data.turn;
+        const genuine =
+          !data.gated && t.model !== "scripted" && !t.model.startsWith("none");
+        if (genuine) {
+          const text = [
+            t.reflection,
+            t.question,
+            t.followUp,
+            t.suggestion
+              ? `A thought: ${t.suggestion.statement} — ${t.suggestion.rationale}`
+              : null,
+          ]
+            .filter((s): s is string => Boolean(s))
+            .join("\n\n");
+          show({ id: `model:${t.model}`, text, modality: t.modality });
+          return;
+        }
+      } catch {
+        // network/server failure — fall through to the local computation.
+      }
+      if (!cancelled) show(localMove());
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     session.phase,
     session.turns,
