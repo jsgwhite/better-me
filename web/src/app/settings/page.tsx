@@ -246,43 +246,63 @@ export default async function SettingsPage() {
         </h2>
         <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
           <p className="mb-3 max-w-prose text-xs leading-relaxed text-neutral-400">
-            Every feature above routes through this one choice. Prices are per
-            million tokens, published by each provider and re-checked by hand
-            — see the source next to the price.
+            Every feature above routes through this one choice — the session
+            turn loop and the session summary both call whichever model is
+            selected here, through whichever provider it belongs to. Prices
+            are per million tokens, published by the provider and re-checked
+            by hand rather than typed from memory; hover an option to see when
+            and where its price came from.
           </p>
-          <ul className="space-y-2">
-            {(["anthropic", "google"] as const).map((p) => (
-              <li key={p}>
-                <p className="mb-1.5 text-[11px] uppercase tracking-widest text-neutral-500">
-                  {PROVIDER_LABEL[p]}
-                </p>
-                <ul className="space-y-1.5">
+          <form action={selectModel} className="flex flex-wrap items-center gap-2">
+            <select
+              name="model"
+              defaultValue={selectedModel}
+              disabled={!store.writable}
+              aria-label="Model"
+              className="min-w-0 flex-1 rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600 disabled:opacity-40"
+            >
+              {(["anthropic", "google"] as const).map((p) => (
+                <optgroup key={p} label={PROVIDER_LABEL[p]}>
                   {MODELS.filter((m) => m.provider === p).map((m) => (
-                    <li key={m.id}>
-                      <form action={selectModel}>
-                        <input type="hidden" name="model" value={m.id} />
-                        <button
-                          type="submit"
-                          disabled={!store.writable || m.id === selectedModel}
-                          title={`priced ${m.pricedOn}, from ${m.source}`}
-                          className={`flex w-full items-center justify-between gap-3 rounded border px-3 py-1.5 text-left text-sm disabled:cursor-default ${
-                            m.id === selectedModel
-                              ? "border-amber-600 bg-amber-950/40 text-amber-200"
-                              : "border-neutral-700 text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
-                          }`}
-                        >
-                          <span>{m.label}</span>
-                          <span className="shrink-0 font-mono text-[11px] text-neutral-400">
-                            ${m.inPerM.toFixed(2)} / ${m.outPerM.toFixed(2)} per 1M
-                          </span>
-                        </button>
-                      </form>
-                    </li>
+                    <option
+                      key={m.id}
+                      value={m.id}
+                      title={`priced ${m.pricedOn}, from ${m.source}`}
+                    >
+                      {m.label} — ${m.inPerM.toFixed(2)} / ${m.outPerM.toFixed(2)} per 1M
+                    </option>
                   ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
+                </optgroup>
+              ))}
+            </select>
+            <button
+              type="submit"
+              disabled={!store.writable}
+              className="shrink-0 rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Use this model
+            </button>
+          </form>
+          <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-neutral-400">
+            Currently:{" "}
+            <span className="text-neutral-200">
+              {MODELS.find((m) => m.id === selectedModel)?.label ?? selectedModel}
+            </span>
+            {!keySetFor(
+              MODELS.find((m) => m.id === selectedModel)?.provider ?? "anthropic",
+            ) && (
+              <>
+                {" "}— no{" "}
+                {
+                  PROVIDER_LABEL[
+                    MODELS.find((m) => m.id === selectedModel)?.provider ?? "anthropic"
+                  ]
+                }{" "}
+                key stored above, so calls fall back to the environment or,
+                failing that, the scripted answer.
+              </>
+            )}
+          </p>
         </div>
       </section>
     </div>
