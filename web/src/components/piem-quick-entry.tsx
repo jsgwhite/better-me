@@ -70,6 +70,8 @@ export function PiemQuickEntry({
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  /** The day Copy was last pressed on, or null if nothing's been copied yet. */
+  const [copySource, setCopySource] = useState<string | null>(null);
 
   function goToDay(next: string) {
     setDate(next);
@@ -94,6 +96,25 @@ export function PiemQuickEntry({
     const now = Number(values[areaId] ?? DEFAULT_READING);
     const base = Number.isFinite(now) && now >= 1 && now <= 10 ? now : DEFAULT_READING;
     set(areaId, String(Math.min(10, Math.max(1, base + delta))));
+  }
+
+  /**
+   * Copy/Paste, same shape as the habits table's: scroll to the day you
+   * want, press Copy, scroll to where you want it, press Paste. Only fills
+   * boxes still blank on the target day — an area already given a reading
+   * today is never overwritten by an old one.
+   */
+  function copyDay() {
+    setCopySource(date);
+  }
+
+  function pasteDay() {
+    if (!copySource) return;
+    for (const r of initial) {
+      if (r.observedOn === copySource && (values[r.areaId] ?? "") === "") {
+        set(r.areaId, String(r.value));
+      }
+    }
   }
 
   if (areas.length === 0) {
@@ -181,6 +202,21 @@ export function PiemQuickEntry({
           className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
         >
           ›
+        </button>
+        <button
+          type="button"
+          onClick={copyDay}
+          className="ml-auto rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+        >
+          Copy
+        </button>
+        <button
+          type="button"
+          onClick={pasteDay}
+          disabled={!copySource || copySource === date}
+          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+        >
+          Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
         </button>
       </div>
       <fieldset>
