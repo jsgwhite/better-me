@@ -100,5 +100,10 @@ web/.data/
 # numbered copy whenever two writers race the same file. Six of these had
 # already been committed; they are never real work — always a stale snapshot
 # of the file beside them.
-* 2.*
-* 3.*
+# Any digit, not just 2 or 3 (".gates 5.json" got through the first version of
+# this rule), and the extensionless shape too ("modality-slot 2"), which iCloud
+# also produces.
+* [0-9].*
+* [0-9]
+* [0-9][0-9].*
+* [0-9][0-9]
