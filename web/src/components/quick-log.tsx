@@ -55,6 +55,14 @@ export function QuickLog({
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  // Sticky per date: once true, the next explicit Save promotes whatever is
+  // in the boxes into a new EntryLog record (via logAgain) instead of relying
+  // on the entries row alone, since that row is about to be reset and typed
+  // over again. Resets only when the date changes.
+  const [hasExplicitlySaved, setHasExplicitlySaved] = useState(false);
+  // Purely cosmetic: the button reads "Saved" until the next write touches
+  // anything, then reverts to "Save".
+  const [justSaved, setJustSaved] = useState(false);
 
   const entryFor = (metricId: string, on: string) =>
     entries.find((e) => e.metricId === metricId && e.observedOn === on);
@@ -86,6 +94,7 @@ export function QuickLog({
     void saveEntry(next).then((r) =>
       setSaveProblem(r.saved ? null : (r.reason ?? "it did not save")),
     );
+    setJustSaved(false);
   }
 
   const setValue = (id: string, value: number) =>
@@ -114,6 +123,34 @@ export function QuickLog({
         );
       }
     });
+  }
+
+  /**
+   * The row-level, explicit Save: a deliberate checkpoint on top of the
+   * per-keystroke autosave that already keeps `entries` current. The first
+   * press for a date just marks the checkpoint. Any later press for the same
+   * date means the boxes were cleared and re-typed since — so what is in them
+   * now is a second round, and it is promoted to its own EntryLog record
+   * (the same call "log again" makes) before the boxes are cleared again,
+   * so the round just finished is never silently overwritten by the next one.
+   */
+  function saveExplicit() {
+    const loggedNow = metrics.filter(
+      (m) => entryFor(m.id, date)?.state === "logged",
+    );
+    if (loggedNow.length === 0) return;
+    if (hasExplicitlySaved) {
+      for (const m of loggedNow) {
+        const e = entryFor(m.id, date);
+        if (e) logAgain(m.id, e.value);
+      }
+    }
+    setHasExplicitlySaved(true);
+    setJustSaved(true);
+    // Clear the boxes back to their default (blank) state — this is a
+    // client-side reset only, ready for the next round; what was already
+    // written by autosave, and any record just promoted above, are unaffected.
+    setEntries((prev) => prev.filter((e) => e.observedOn !== date));
   }
 
   /** Only carries forward slow-moving quantities — never ratings or binaries. */
@@ -151,7 +188,11 @@ export function QuickLog({
       )}
       <header className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
         <button
-          onClick={() => setDate(shiftDate(date, -1))}
+          onClick={() => {
+            setDate(shiftDate(date, -1));
+            setHasExplicitlySaved(false);
+            setJustSaved(false);
+          }}
           aria-label="Previous day"
           className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800"
         >
@@ -161,7 +202,11 @@ export function QuickLog({
           {date === today ? "Today" : date}
         </div>
         <button
-          onClick={() => setDate(shiftDate(date, 1))}
+          onClick={() => {
+            setDate(shiftDate(date, 1));
+            setHasExplicitlySaved(false);
+            setJustSaved(false);
+          }}
           disabled={date >= today}
           aria-label="Next day"
           className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
@@ -172,6 +217,13 @@ export function QuickLog({
         <span className="ml-auto text-xs text-neutral-400">
           {answered} of {metrics.length} answered
         </span>
+        <button
+          onClick={saveExplicit}
+          disabled={answered === 0}
+          className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+        >
+          {justSaved ? "Saved" : "Save"}
+        </button>
         <button
           onClick={proposeCopy}
           className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
