@@ -144,12 +144,19 @@ export async function POST(req: Request): Promise<Response> {
   const calledAt = new Date().toISOString();
 
   try {
-    // 4. CALL
+    // 4. CALL. Forward the INCOMING request's own abort signal, not just an
+    // internal one: React's dev-mode Strict Mode double-invokes this effect
+    // (mount -> cleanup -> mount) to surface exactly this class of bug, and
+    // the client aborts its stale fetch on that cleanup. Without wiring
+    // req.signal through, both requests still ran to completion and both got
+    // billed - found live, on a real Gemini call, as two logged rows for one
+    // visible reply.
     const result = await runModel({
       prompt,
       maxTokens: 900,
       model: choice.model,
       apiKey: choice.apiKey ?? undefined,
+      signal: req.signal,
     });
     // 5. PARSE + VALIDATE — throws rather than trimming.
     const turn = parseTurn(result.text, {

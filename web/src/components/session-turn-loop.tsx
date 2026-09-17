@@ -301,12 +301,22 @@ export function SessionTurnLoop({
       };
     }
 
+    // A real AbortController, not just the `cancelled` flag: Strict Mode's
+    // dev-only double-invoke means a second copy of this effect can start
+    // before the first's fetch resolves. `cancelled` alone stopped the STALE
+    // response from reaching the UI, but the request itself ran to completion
+    // and was billed anyway — found live, as two logged model_calls rows for
+    // one visible reply. Aborting here, and the route forwarding this same
+    // signal into runModel, stops the stale call before it costs anything.
+    const controller = new AbortController();
+
     (async () => {
       try {
         const res = await fetch("/api/session-turn", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ session, personText: lastPerson.text }),
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error(`session-turn ${res.status}`);
         const data = (await res.json()) as {
@@ -337,7 +347,12 @@ export function SessionTurnLoop({
           show({ id: `model:${t.model}`, text, modality: t.modality });
           return;
         }
-      } catch {
+      } catch (e) {
+        // An abort from our own cleanup is not a failure to fall back from —
+        // this effect run is being discarded entirely, and computing (and
+        // possibly showing) a local move here would race the copy that
+        // superseded it.
+        if (e instanceof DOMException && e.name === "AbortError") return;
         // network/server failure — fall through to the local computation.
       }
       if (!cancelled) show(localMove());
@@ -345,6 +360,7 @@ export function SessionTurnLoop({
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [
     session.phase,
