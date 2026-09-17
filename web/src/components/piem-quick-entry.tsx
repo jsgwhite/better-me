@@ -218,6 +218,12 @@ export function PiemQuickEntry({
         >
           Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
         </button>
+        <Link
+          href="/goals/analysis"
+          className="text-xs text-amber-500 underline hover:text-amber-400"
+        >
+          See analysis
+        </Link>
       </div>
       <fieldset>
         <p className="mb-3 text-xs text-neutral-400">
