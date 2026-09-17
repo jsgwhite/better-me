@@ -51,7 +51,8 @@ export function QuickLog({
   const [date, setDate] = useState(today);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [entryLogs, setEntryLogs] = useState<EntryLog[]>(initialEntryLogs);
-  const [pendingCopy, setPendingCopy] = useState<Metric[] | null>(null);
+  /** The day Copy was last pressed on, or null if nothing's been copied yet. */
+  const [copySource, setCopySource] = useState<string | null>(null);
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
@@ -153,25 +154,31 @@ export function QuickLog({
     setEntries((prev) => prev.filter((e) => e.observedOn !== date));
   }
 
-  /** Only carries forward slow-moving quantities — never ratings or binaries. */
-  function proposeCopy() {
-    const y = shiftDate(date, -1);
+  /**
+   * Copy/Paste, replacing the old one-click "copy from yesterday": scroll to
+   * the day you want, press Copy, scroll to where you want it, press Paste.
+   * `copySource` is just the day that was showing at the Copy press — the
+   * same eligibility-and-apply logic the old yesterday-only version used
+   * (slow-moving quantities only, never ratings or binaries, never over an
+   * already-answered box) now just runs against that day instead of a
+   * hardcoded "yesterday".
+   */
+  function copyDay() {
+    setCopySource(date);
+  }
+
+  function pasteDay() {
+    if (!copySource) return;
     const eligible = metrics.filter(
       (m) =>
         isPrefillable(m) &&
-        entryFor(m.id, y)?.state === "logged" &&
+        entryFor(m.id, copySource)?.state === "logged" &&
         entryFor(m.id, date) === undefined,
     );
-    setPendingCopy(eligible);
-  }
-
-  function confirmCopy() {
-    const y = shiftDate(date, -1);
-    for (const m of pendingCopy ?? []) {
-      const prev = entryFor(m.id, y);
+    for (const m of eligible) {
+      const prev = entryFor(m.id, copySource);
       if (prev?.value !== undefined) setValue(m.id, prev.value);
     }
-    setPendingCopy(null);
   }
 
   const answered = metrics.filter((m) => entryFor(m.id, date)).length;
@@ -225,50 +232,19 @@ export function QuickLog({
           {justSaved ? "Saved" : "Save"}
         </button>
         <button
-          onClick={proposeCopy}
+          onClick={copyDay}
           className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
         >
-          Copy amounts from yesterday
+          Copy
+        </button>
+        <button
+          onClick={pasteDay}
+          disabled={!copySource || copySource === date}
+          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+        >
+          Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
         </button>
       </header>
-
-      {pendingCopy && (
-        <div className="border-b border-neutral-800 bg-neutral-900/60 px-4 py-3 text-xs">
-          {pendingCopy.length === 0 ? (
-            <div className="flex items-center gap-3 text-neutral-400">
-              Nothing to copy — yesterday has no unfilled amounts.
-              <button
-                onClick={() => setPendingCopy(null)}
-                className="ml-auto text-neutral-300 underline"
-              >
-                Close
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <span className="text-neutral-300">
-                Will copy: {pendingCopy.map((m) => m.name).join(", ")}.
-                <span className="text-neutral-400">
-                  {" "}
-                  Ratings and yes/no are never copied.
-                </span>
-              </span>
-              <button
-                onClick={confirmCopy}
-                className="ml-auto rounded bg-amber-700 px-2 py-1 font-medium text-amber-50"
-              >
-                Copy
-              </button>
-              <button
-                onClick={() => setPendingCopy(null)}
-                className="text-neutral-400 underline"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      )}
 
       <ul className="divide-y divide-neutral-800">
         {metrics.map((m) => {

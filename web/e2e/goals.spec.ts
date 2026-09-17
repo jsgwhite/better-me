@@ -231,16 +231,26 @@ test("skip records a state distinct from unanswered", async ({ page }) => {
 });
 
 // ── copy-forward must not fabricate subjective data ─────────────────────────
-test("copy from yesterday never carries ratings or yes/no", async ({ page }) => {
+test("copy/paste never carries ratings or yes/no", async ({ page }) => {
   await page.goto("/goals/log");
-  await page.getByRole("button", { name: "Copy amounts from yesterday" }).click();
+  const pressedText = async (group: string) =>
+    page
+      .getByRole("group", { name: group })
+      .locator('[aria-pressed="true"]')
+      .allTextContents();
 
-  const banner = page.getByText(/Will copy:|Nothing to copy/);
-  await expect(banner).toBeVisible();
+  // Copy today's answers, move to yesterday, note its Mood/Meditated state
+  // BEFORE pasting, paste, then confirm paste left that state untouched —
+  // whatever yesterday's own answer was, not something copied in.
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await page.getByRole("button", { name: "Previous day", exact: true }).click();
+  const moodBefore = await pressedText("Mood value");
+  const meditatedBefore = await pressedText("Meditated value");
 
-  const text = (await banner.textContent()) ?? "";
-  expect(text).not.toContain("Mood");
-  expect(text).not.toContain("Meditated");
+  await page.getByRole("button", { name: /^Paste/ }).click();
+
+  expect(await pressedText("Mood value")).toEqual(moodBefore);
+  expect(await pressedText("Meditated value")).toEqual(meditatedBefore);
   measured.copy_excludes_subjective = true;
 });
 
