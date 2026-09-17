@@ -11,12 +11,14 @@
  *    often it gets given, and a read that is actually given beats a more
  *    precise one that is skipped.
  *
- *    This DOES sit against the rule that replaced the slider here: a thumb
- *    asserts a value the person never gave. The difference is the explicit
- *    Save. Nothing is written by arriving on the page or by tabbing past an
- *    area — the person sees 5/5/5/5 and presses Save, and that press is the
- *    assertion. Blanking a box is still how you decline to record one, so
- *    "not recorded" remains reachable and distinct from a low number.
+ *    The box itself still starts BLANK, not pre-filled with 5 — an untouched
+ *    area must render empty (P3), because a prefilled digit would be a
+ *    fabricated reading the person never gave. "Starts at 5" describes the
+ *    stepper's own arithmetic: pressing ▲ or ▼ on a blank box computes from an
+ *    assumed 5, so the first press writes 6 or 4 straight into the box. That
+ *    press is itself the touch — it is what makes the area recordable, same
+ *    as typing a digit directly. An area nobody presses or types into stays
+ *    blank and is therefore never included in what Save writes.
  *  - No verdict colour, no ✓, no face on the number. Grading the digit would
  *    turn a self-recorded reading into a score, which the app does not do.
  *  - Skippable and non-blocking: "Skip today's read" records nothing.
@@ -32,7 +34,7 @@ import type { Area } from "@/lib/piem";
 import type { PiemRating } from "@/lib/store/types";
 import { shiftDate } from "@/lib/measurements";
 
-/** "Normal". The commonest answer, so the one that should cost no clicks. */
+/** What a stepper press assumes it's starting from on a blank box. */
 const DEFAULT_READING = 5;
 
 export function PiemQuickEntry({
@@ -47,13 +49,12 @@ export function PiemQuickEntry({
   const [date, setDate] = useState(today);
 
   /**
-   * What the boxes show for a day: whatever was already recorded, else 5.
-   * Strings so "" stays a real, distinct "not recorded" — blanking a box is
-   * how you decline an area, and that is not the same as a low number.
+   * What the boxes show for a day: whatever was already recorded, else blank.
+   * Strings so "" stays a real, distinct "not recorded" — an untouched area
+   * must render empty, never a fabricated 5.
    */
   function valuesFor(day: string): Record<string, string> {
     const v: Record<string, string> = {};
-    for (const a of areas) v[a.id] = String(DEFAULT_READING);
     for (const r of initial) {
       if (r.observedOn === day) v[r.areaId] = String(r.value);
     }
@@ -66,6 +67,9 @@ export function PiemQuickEntry({
   const [skipped, setSkipped] = useState(false);
   /** the last Save landed and nothing has been touched since */
   const [saved, setSaved] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
   function goToDay(next: string) {
     setDate(next);
@@ -74,14 +78,23 @@ export function PiemQuickEntry({
     setSavedAt(null);
   }
 
+  // Typing only updates local state now — nothing is written until Save. A read
+  // is a deliberate act you can repeat through the day, so it should not autosave
+  // a half-typed digit.
+  function set(areaId: string, raw: string) {
+    setValues((v) => ({ ...v, [areaId]: raw }));
+    setSavedAt(null);
+    // The button stops claiming "Saved" the moment the reading it referred to
+    // is no longer the reading on screen.
+    setSaved(false);
+  }
+
+  /** A press on a blank box assumes 5 and steps from there — see the note above. */
   function step(areaId: string, delta: number) {
     const now = Number(values[areaId] ?? DEFAULT_READING);
     const base = Number.isFinite(now) && now >= 1 && now <= 10 ? now : DEFAULT_READING;
     set(areaId, String(Math.min(10, Math.max(1, base + delta))));
   }
-  const [saveProblem, setSaveProblem] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   if (areas.length === 0) {
     return (
@@ -117,23 +130,6 @@ export function PiemQuickEntry({
     );
   }
 
-  // Typing only updates local state now — nothing is written until Save. A read
-  // is a deliberate act you can repeat through the day, so it should not autosave
-  // a half-typed digit.
-  function set(areaId: string, raw: string) {
-    setValues((v) => ({ ...v, [areaId]: raw }));
-    setSavedAt(null);
-    // The button stops claiming "Saved" the moment the reading it referred to
-    // is no longer the reading on screen.
-    setSaved(false);
-  }
-
-  function valuesFor__defaults(): Record<string, string> {
-    const v: Record<string, string> = {};
-    for (const a of areas) v[a.id] = String(DEFAULT_READING);
-    return v;
-  }
-
   const filled = areas
     .map((a) => ({ areaId: a.id, raw: values[a.id] ?? "" }))
     .map(({ areaId, raw }) => ({ areaId, n: Number(raw), raw }))
@@ -154,10 +150,10 @@ export function PiemQuickEntry({
         at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
       );
       setSaved(true);
-      // Back to defaults, ready for the next read. A reading can be given many
+      // Back to blank, ready for the next read. A reading can be given many
       // times a day, and leaving the last one in the boxes invites saving the
       // same numbers twice by accident.
-      setValues(valuesFor__defaults());
+      setValues({});
     });
   }
 
@@ -190,11 +186,11 @@ export function PiemQuickEntry({
         </div>
 
         <legend className="mb-1 text-sm font-medium text-neutral-100">
-          {date === today ? "Today’s quick read" : `Quick read for ${date}`}
+          {date === today ? "Today's quick read" : `Quick read for ${date}`}
         </legend>
         <p className="mb-3 text-xs text-neutral-400">
-          5 is normal — step up or down from there. Clear a box to leave that
-          area unrecorded, which is not the same as a low number.
+          1 to 10, first instinct — how each area feels today. Leave any blank,
+          or use the arrows: either one starts from 5, the normal reading.
         </p>
         <div className="flex flex-wrap items-end gap-4">
           {areas.map((area) => (
@@ -214,8 +210,8 @@ export function PiemQuickEntry({
                   style={{ borderColor: area.colour }}
                   className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400"
                 />
-                {/* Stacked so four areas still fit on one row. Each step is one
-                    click away from 5, which is the whole point of starting there. */}
+                {/* Stacked so four areas still fit on one row. Each press
+                    starts from 5 on a blank box — see the top-of-file note. */}
                 <span className="flex flex-col">
                   <button
                     type="button"
