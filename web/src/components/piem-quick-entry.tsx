@@ -159,35 +159,31 @@ export function PiemQuickEntry({
 
   return (
     <section className="mb-6 rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-      <fieldset>
-        {/* The same day control quick-log.tsx uses, so a missed day can be
-            filled in later and the two tables behave alike. */}
-        <div className="mb-3 flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => goToDay(shiftDate(date, -1))}
-            aria-label="Quick read, earlier day"
-            className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800"
-          >
-            ‹
-          </button>
-          <span className="text-sm font-medium text-neutral-100">
-            {date === today ? "Today's read" : date}
-          </span>
-          <button
-            type="button"
-            onClick={() => goToDay(shiftDate(date, 1))}
-            disabled={date >= today}
-            aria-label="Quick read, later day"
-            className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
-          >
-            ›
-          </button>
+      {/* Same header bar as the habits table (quick-log.tsx), so the two
+          day-scrollers on this page read as one shared control, not two. */}
+      <div className="-mx-4 -mt-4 mb-3 flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => goToDay(shiftDate(date, -1))}
+          aria-label="Quick read, earlier day"
+          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
+        >
+          ‹
+        </button>
+        <div className="text-sm font-medium">
+          {date === today ? "Today" : date}
         </div>
-
-        <legend className="mb-1 text-sm font-medium text-neutral-100">
-          {date === today ? "Today's quick read" : `Quick read for ${date}`}
-        </legend>
+        <button
+          type="button"
+          onClick={() => goToDay(shiftDate(date, 1))}
+          disabled={date >= today}
+          aria-label="Quick read, later day"
+          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
+        >
+          ›
+        </button>
+      </div>
+      <fieldset>
         <p className="mb-3 text-xs text-neutral-400">
           1 to 10, first instinct — how each area feels today. Leave any blank,
           or use the arrows: either one starts from 5, the normal reading.
@@ -208,16 +204,18 @@ export function PiemQuickEntry({
                   aria-label={`${area.name}, 1 to 10`}
                   onChange={(e) => set(area.id, e.target.value)}
                   style={{ borderColor: area.colour }}
-                  className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                  className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
-                {/* Stacked so four areas still fit on one row. Each press
+                {/* One stepper, not two — the box's own native spinner is
+                    switched off above so this is the only up/down control,
+                    and it can be sized for an easy tap/click. Each press
                     starts from 5 on a blank box — see the top-of-file note. */}
                 <span className="flex flex-col">
                   <button
                     type="button"
                     onClick={() => step(area.id, 1)}
                     aria-label={`${area.name} up`}
-                    className="rounded px-1 text-[10px] leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                    className="h-6 w-6 rounded text-sm leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
                   >
                     ▲
                   </button>
@@ -225,7 +223,7 @@ export function PiemQuickEntry({
                     type="button"
                     onClick={() => step(area.id, -1)}
                     aria-label={`${area.name} down`}
-                    className="rounded px-1 text-[10px] leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                    className="h-6 w-6 rounded text-sm leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
                   >
                     ▼
                   </button>
