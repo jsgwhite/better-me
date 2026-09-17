@@ -18,7 +18,11 @@ export function Rail() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex w-[228px] shrink-0 flex-col border-r border-neutral-800 bg-neutral-950">
+    // `sticky top-0 h-screen`: the page scrolls, the rail does not move with
+    // it. That keeps the safety disclaimer and the crisis link at its foot on
+    // screen at every scroll position, which is the whole point of putting
+    // them here — and it is what lets <main> be the only scroller.
+    <nav className="sticky top-0 flex h-screen w-[228px] shrink-0 flex-col border-r border-neutral-800 bg-neutral-950">
       <div className="border-b border-neutral-800 px-4 py-4">
         <span className="font-semibold tracking-tight text-neutral-100">
           better-me

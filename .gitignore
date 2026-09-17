@@ -94,3 +94,11 @@ design/**/*.html
 # probe scratch (gitignored dir already, belt and braces)
 web/.data/
 .markdown-collab/
+
+# macOS/iCloud conflict copies ("session-turn-loop 2.tsx", "index 2").
+# This repo lives under an iCloud-synced ~/Documents, and iCloud writes a
+# numbered copy whenever two writers race the same file. Six of these had
+# already been committed; they are never real work — always a stale snapshot
+# of the file beside them.
+* 2.*
+* 3.*

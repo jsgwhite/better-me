@@ -37,9 +37,30 @@ export default function RootLayout({
         suppressHydrationWarning
         className="bg-neutral-900 text-neutral-100 antialiased"
       >
-        <div className="flex h-screen overflow-hidden">
+        {/*
+          ONE scroller: the window.
+
+          This was `h-screen overflow-hidden` with `overflow-y-auto` on BOTH
+          <main> and the rail's nav list — two sibling scroll containers. The
+          wheel then scrolled whichever pane the pointer happened to be over,
+          so the rail and the content drifted out of step with each other.
+          Measured: on a 1600x480 window the rail's list overflows (308 > 295)
+          and becomes that second scroller; at 1600x711 it does not, which is
+          why the fault only showed up on a short or zoomed-out window.
+
+          Now the document scrolls and the rail is `sticky top-0` (see
+          rail.tsx), so the safety block at its foot stays on screen — gate
+          G-S1 requires that — without a second scroller competing. `min-w-0`
+          lets wide content inside <main> scroll on its own axis instead of
+          stretching the flex row.
+
+          Checked and rejected: `h-dvh`. `h-screen` measured equal to the real
+          viewport at both sizes (711 = 711, 480 = 480), so 100vh was never
+          the fault here.
+        */}
+        <div className="flex min-h-screen">
           <Rail />
-          <main className="flex-1 overflow-y-auto">{children}</main>
+          <main className="flex-1 min-w-0">{children}</main>
         </div>
       </body>
     </html>
