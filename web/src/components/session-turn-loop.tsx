@@ -66,6 +66,39 @@ function pickMime(): string | undefined {
   return RECORDER_MIME.find((m) => MediaRecorder.isTypeSupported(m));
 }
 
+/**
+ * A small inline spinner for a real wait — the reply from a live model call,
+ * or local transcription finishing. `aria-hidden`: the status text next to it
+ * (role="status"/"Reflecting…", "Transcribing…") already carries the meaning
+ * for anyone using a screen reader; the spinner is a purely visual cue.
+ */
+function Spinner({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className={`h-3.5 w-3.5 animate-spin ${className}`}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.25"
+        strokeWidth="3"
+      />
+      <path
+        d="M21 12a9 9 0 0 0-9-9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export interface RecurringTopic {
   label: string;
   sessionOrdinals: number[];
@@ -127,6 +160,12 @@ export function SessionTurnLoop({
   >("idle");
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Distinct from `busy`: recording has stopped but local transcription is
+  // still running. Without this, the Stop button looked unresponsive - `busy`
+  // stayed true (unchanged label) for the whole transcription pass, which
+  // could take several real seconds, so a second click looked like "the fix"
+  // when it was really just transcription finishing around the same time.
+  const [transcribing, setTranscribing] = useState(false);
   // The turn being composed: typed from scratch, or a transcription handed
   // back for correction before it is sent. Dictation is never committed
   // silently — it lands here first so it can be read and fixed.
@@ -186,6 +225,30 @@ export function SessionTurnLoop({
       if (typeof window !== "undefined") window.speechSynthesis?.cancel();
     }
   }, [active, stopStream]);
+
+  // A hotkey for the mic, mirroring the existing "type + ⌘/Ctrl+Enter to
+  // send" pattern the person already relies on: one hand stays on the
+  // keyboard through a whole turn instead of reaching for the mouse to
+  // start/stop dictation each time. Window-level (not on the textarea alone)
+  // so it works the instant a reply arrives and focus has moved elsewhere.
+  // ⌘/Ctrl+Shift+M rather than the bare ⌘/Ctrl+M: on macOS, Cmd+M alone is
+  // "minimize window" and the OS can claim it before the page ever sees the
+  // keydown, so the toggle would silently fail there.
+  useEffect(() => {
+    if (!micAvailable) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.key.toLowerCase() !== "m") {
+        return;
+      }
+      if (transcribing) return; // mid-transcription: nothing to toggle yet
+      e.preventDefault();
+      if (busy) stopRecording();
+      else void startRecording();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [micAvailable, busy, transcribing]);
 
   // tell the host the session closed, once — and (only for a real live session,
   // not the ephemeral flow) wrap up the row that was opened when it started.
@@ -441,6 +504,10 @@ export function SessionTurnLoop({
   function stopRecording() {
     const rec = recorderRef.current;
     if (!rec) return;
+    // Flip the button's state the instant the click registers - rec.stop()
+    // is asynchronous and `busy` alone does not change again until the
+    // whole onstop handler (including transcription) finishes.
+    setTranscribing(true);
     rec.onstop = async () => {
       stopStream();
       try {
@@ -471,6 +538,7 @@ export function SessionTurnLoop({
         );
       } finally {
         setBusy(false);
+        setTranscribing(false);
       }
     };
     rec.stop();
@@ -579,15 +647,26 @@ export function SessionTurnLoop({
       {/* transcript */}
       {session.turns.length > 0 && (
         <ol className="space-y-3" aria-label="Session so far">
-          {session.turns.map((t) => (
+          {/*
+            The most recent turn gets a visibly stronger border. In a long
+            session it is easy to lose track of where the conversation
+            currently stands once several near-identical cards have scrolled
+            by — this is a visual cue only, so the "current" text label below
+            (not colour alone) is what actually carries the meaning.
+          */}
+          {(() => {
+            const lastId = session.turns.at(-1)?.id;
+            return session.turns.map((t) => {
+              const isLatest = t.id === lastId;
+              return (
             <li
               key={t.id}
               className={
                 t.speaker === "person"
-                  ? "rounded border border-neutral-800 bg-neutral-900/60 p-3"
+                  ? `rounded border p-3 ${isLatest ? "border-neutral-600 bg-neutral-900/60" : "border-neutral-800 bg-neutral-900/60"}`
                   : t.moveKind === "lens_change"
                     ? "rounded border border-dashed border-neutral-700 bg-transparent p-3"
-                    : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
+                    : `rounded border p-3 ${isLatest ? "border-amber-700/70 bg-neutral-900/50" : "border-neutral-700 bg-neutral-900/30"}`
               }
             >
               <p className="text-[10px] uppercase tracking-widest text-neutral-400">
@@ -623,6 +702,15 @@ export function SessionTurnLoop({
                     </span>
                   </>
                 )}
+                {/*
+                  Text, not just the border colour above, so this is not a
+                  colour-only cue — matters for anyone who cannot see the
+                  amber/grey difference, and it is the plainest way to answer
+                  "where am I in this conversation" once it has scrolled.
+                */}
+                {isLatest && (
+                  <span className="ml-1 text-neutral-500">· current</span>
+                )}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
                 {t.text}
@@ -637,7 +725,9 @@ export function SessionTurnLoop({
                 </div>
               )}
             </li>
-          ))}
+              );
+            });
+          })()}
         </ol>
       )}
 
@@ -656,8 +746,12 @@ export function SessionTurnLoop({
       )}
 
       {session.phase === "reflecting" && (
-        <p role="status" className="text-sm text-neutral-400">
-          Reflecting…
+        <p
+          role="status"
+          className="flex items-center gap-2 text-sm text-neutral-400"
+        >
+          <Spinner />
+          Reflecting… a live model call can take a few seconds.
         </p>
       )}
 
@@ -726,16 +820,27 @@ export function SessionTurnLoop({
                 <button
                   type="button"
                   onClick={busy ? stopRecording : startRecording}
+                  disabled={transcribing}
                   aria-pressed={busy}
-                  aria-label={busy ? "Stop dictation" : "Dictate with the microphone"}
-                  className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm ${
-                    busy
+                  aria-label={
+                    transcribing
+                      ? "Transcribing"
+                      : busy
+                        ? "Stop dictation"
+                        : "Dictate with the microphone"
+                  }
+                  className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm disabled:cursor-wait ${
+                    busy || transcribing
                       ? "border-amber-600 bg-amber-950/40 text-amber-200"
                       : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
                   }`}
                 >
-                  <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
-                  {busy ? "Stop" : "Dictate"}
+                  {transcribing ? (
+                    <Spinner />
+                  ) : (
+                    <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
+                  )}
+                  {transcribing ? "Transcribing…" : busy ? "Stop" : "Dictate"}
                 </button>
               )}
 
@@ -749,6 +854,11 @@ export function SessionTurnLoop({
                 </button>
               )}
               <span className="text-xs text-neutral-400">⌘/Ctrl + Enter</span>
+              {micAvailable && (
+                <span className="text-xs text-neutral-400">
+                  ⌘/Ctrl + Shift + M to {busy ? "stop" : "dictate"}
+                </span>
+              )}
 
               {sampleMode && (
                 <button
