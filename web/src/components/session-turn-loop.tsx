@@ -25,7 +25,10 @@ import {
   isPersonsTurn,
   personTranscript,
 } from "@/lib/live-session";
-import { oneReflectionFor } from "@/lib/counsellor-reflections";
+import {
+  oneReflectionFor,
+  type MoveModality,
+} from "@/lib/counsellor-reflections";
 import { elizaReflect, ELIZA_DISCLOSURE } from "@/lib/eliza";
 import { sessionType, type Setup } from "@/lib/session-setup";
 import { LocalWhisperTranscriber } from "@/lib/transcription-local";
@@ -43,6 +46,7 @@ import { InsightCaptureFor } from "@/components/insight-capture-for";
 import { startLiveSession, finishLiveSession } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
+import { modalityById } from "@/lib/session-analysis";
 
 
 const SAMPLE_TURNS = [
@@ -60,6 +64,39 @@ const RECORDER_MIME = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
 function pickMime(): string | undefined {
   if (typeof MediaRecorder === "undefined") return undefined;
   return RECORDER_MIME.find((m) => MediaRecorder.isTypeSupported(m));
+}
+
+/**
+ * A small inline spinner for a real wait — the reply from a live model call,
+ * or local transcription finishing. `aria-hidden`: the status text next to it
+ * (role="status"/"Reflecting…", "Transcribing…") already carries the meaning
+ * for anyone using a screen reader; the spinner is a purely visual cue.
+ */
+function Spinner({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className={`h-3.5 w-3.5 animate-spin ${className}`}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.25"
+        strokeWidth="3"
+      />
+      <path
+        d="M21 12a9 9 0 0 0-9-9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 export interface RecurringTopic {
@@ -123,6 +160,12 @@ export function SessionTurnLoop({
   >("idle");
   const [sampleIdx, setSampleIdx] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Distinct from `busy`: recording has stopped but local transcription is
+  // still running. Without this, the Stop button looked unresponsive - `busy`
+  // stayed true (unchanged label) for the whole transcription pass, which
+  // could take several real seconds, so a second click looked like "the fix"
+  // when it was really just transcription finishing around the same time.
+  const [transcribing, setTranscribing] = useState(false);
   // The turn being composed: typed from scratch, or a transcription handed
   // back for correction before it is sent. Dictation is never committed
   // silently — it lands here first so it can be read and fixed.
@@ -183,6 +226,30 @@ export function SessionTurnLoop({
     }
   }, [active, stopStream]);
 
+  // A hotkey for the mic, mirroring the existing "type + ⌘/Ctrl+Enter to
+  // send" pattern the person already relies on: one hand stays on the
+  // keyboard through a whole turn instead of reaching for the mouse to
+  // start/stop dictation each time. Window-level (not on the textarea alone)
+  // so it works the instant a reply arrives and focus has moved elsewhere.
+  // ⌘/Ctrl+Shift+M rather than the bare ⌘/Ctrl+M: on macOS, Cmd+M alone is
+  // "minimize window" and the OS can claim it before the page ever sees the
+  // keydown, so the toggle would silently fail there.
+  useEffect(() => {
+    if (!micAvailable) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.key.toLowerCase() !== "m") {
+        return;
+      }
+      if (transcribing) return; // mid-transcription: nothing to toggle yet
+      e.preventDefault();
+      if (busy) stopRecording();
+      else void startRecording();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [micAvailable, busy, transcribing]);
+
   // tell the host the session closed, once — and (only for a real live session,
   // not the ephemeral flow) wrap up the row that was opened when it started.
   const closedFiredRef = useRef(false);
@@ -236,6 +303,21 @@ export function SessionTurnLoop({
   }, [inLoop, session.startedAt]);
 
   // the tool's ONE move, once the person has finished a turn
+  //
+  // ELIZA never changes: it reflects grammar, not a therapeutic approach, and
+  // has nothing to do with the model gateway.
+  //
+  // Otherwise: try /api/session-turn (counsellor-turn.ts's gate → prompt →
+  // call → validate pipeline) FIRST. Its own fallback path (no key, a
+  // refusal, a rejected answer) computes a scripted move server-side too —
+  // but that server-side fallback has no memory of `usedMoveIds`, the ref
+  // this component keeps so consecutive turns don't repeat the same cue. So
+  // a fallback response is NOT trusted here: only a genuine model answer
+  // (turn.model naming a real model, not "scripted" or the safety bypass) is
+  // shown as-is. Every other outcome — network failure, no key, a rejected
+  // turn, the crisis bypass — falls through to the exact same local
+  // computation this effect always ran, so the demo/no-key/CI path is
+  // provably unchanged and every existing gate keeps meaning what it meant.
   useEffect(() => {
     if (session.phase !== "reflecting") return;
     const lastPerson = [...session.turns]
@@ -243,21 +325,114 @@ export function SessionTurnLoop({
       .find((t) => t.speaker === "person");
     if (!lastPerson) return;
 
+    let cancelled = false;
     const toolTurns = session.turns.filter((t) => t.speaker === "tool").length;
-    const move = usesEliza
-      ? { id: "eliza", text: elizaReflect(lastPerson.text, toolTurns) }
-      : (() => {
-          const r = oneReflectionFor(lastPerson.text, usedMoveIds.current);
-          return { id: r.id, text: r.text };
-        })();
 
-    const timer = setTimeout(() => {
-      if (!usesEliza) usedMoveIds.current.add(move.id);
-      dispatch({ type: "TOOL_TURN", text: move.text, moveKind: move.id });
+    function localMove(): { id: string; text: string; modality: MoveModality } {
+      const r = oneReflectionFor(
+        lastPerson!.text,
+        usedMoveIds.current,
+        session.setup.lean,
+      );
+      return { id: r.id, text: r.text, modality: r.modality };
+    }
+
+    function show(move: { id: string; text: string; modality: MoveModality }) {
+      if (cancelled) return;
+      usedMoveIds.current.add(move.id);
+      dispatch({
+        type: "TOOL_TURN",
+        text: move.text,
+        moveKind: move.id,
+        moveModality: move.modality,
+      });
       if (autoSpeak) speak(move.text);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [session.phase, session.turns, usesEliza, autoSpeak, speak]);
+    }
+
+    if (usesEliza) {
+      const move = {
+        id: "eliza",
+        text: elizaReflect(lastPerson.text, toolTurns),
+        // ELIZA reflects grammar back, not a therapeutic approach. It belongs
+        // to neither lens and must not be labelled as one.
+        modality: null as MoveModality,
+      };
+      const timer = setTimeout(() => show(move), 250);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }
+
+    // A real AbortController, not just the `cancelled` flag: Strict Mode's
+    // dev-only double-invoke means a second copy of this effect can start
+    // before the first's fetch resolves. `cancelled` alone stopped the STALE
+    // response from reaching the UI, but the request itself ran to completion
+    // and was billed anyway — found live, as two logged model_calls rows for
+    // one visible reply. Aborting here, and the route forwarding this same
+    // signal into runModel, stops the stale call before it costs anything.
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const res = await fetch("/api/session-turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session, personText: lastPerson.text }),
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`session-turn ${res.status}`);
+        const data = (await res.json()) as {
+          turn: {
+            reflection: string;
+            question: string;
+            followUp: string | null;
+            suggestion: { statement: string; rationale: string } | null;
+            modality: MoveModality;
+            model: string;
+          };
+          gated?: boolean;
+        };
+        const t = data.turn;
+        const genuine =
+          !data.gated && t.model !== "scripted" && !t.model.startsWith("none");
+        if (genuine) {
+          const text = [
+            t.reflection,
+            t.question,
+            t.followUp,
+            t.suggestion
+              ? `A thought: ${t.suggestion.statement} — ${t.suggestion.rationale}`
+              : null,
+          ]
+            .filter((s): s is string => Boolean(s))
+            .join("\n\n");
+          show({ id: `model:${t.model}`, text, modality: t.modality });
+          return;
+        }
+      } catch (e) {
+        // An abort from our own cleanup is not a failure to fall back from —
+        // this effect run is being discarded entirely, and computing (and
+        // possibly showing) a local move here would race the copy that
+        // superseded it.
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        // network/server failure — fall through to the local computation.
+      }
+      if (!cancelled) show(localMove());
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    session.phase,
+    session.turns,
+    session.setup.lean,
+    usesEliza,
+    autoSpeak,
+    speak,
+  ]);
 
   // one-time wrap-up offer
   useEffect(() => {
@@ -329,6 +504,10 @@ export function SessionTurnLoop({
   function stopRecording() {
     const rec = recorderRef.current;
     if (!rec) return;
+    // Flip the button's state the instant the click registers - rec.stop()
+    // is asynchronous and `busy` alone does not change again until the
+    // whole onstop handler (including transcription) finishes.
+    setTranscribing(true);
     rec.onstop = async () => {
       stopStream();
       try {
@@ -359,6 +538,7 @@ export function SessionTurnLoop({
         );
       } finally {
         setBusy(false);
+        setTranscribing(false);
       }
     };
     rec.stop();
@@ -467,22 +647,75 @@ export function SessionTurnLoop({
       {/* transcript */}
       {session.turns.length > 0 && (
         <ol className="space-y-3" aria-label="Session so far">
-          {session.turns.map((t) => (
+          {/*
+            The most recent turn gets a visibly stronger border. In a long
+            session it is easy to lose track of where the conversation
+            currently stands once several near-identical cards have scrolled
+            by — this is a visual cue only, so the "current" text label below
+            (not colour alone) is what actually carries the meaning.
+          */}
+          {(() => {
+            const lastId = session.turns.at(-1)?.id;
+            return session.turns.map((t) => {
+              const isLatest = t.id === lastId;
+              return (
             <li
               key={t.id}
               className={
                 t.speaker === "person"
-                  ? "rounded border border-neutral-800 bg-neutral-900/60 p-3"
-                  : "rounded border border-neutral-700 bg-neutral-900/30 p-3"
+                  ? `rounded border p-3 ${isLatest ? "border-neutral-600 bg-neutral-900/60" : "border-neutral-800 bg-neutral-900/60"}`
+                  : t.moveKind === "lens_change"
+                    ? "rounded border border-dashed border-neutral-700 bg-transparent p-3"
+                    : `rounded border p-3 ${isLatest ? "border-amber-700/70 bg-neutral-900/50" : "border-neutral-700 bg-neutral-900/30"}`
               }
             >
               <p className="text-[10px] uppercase tracking-widest text-neutral-400">
-                {t.speaker === "person" ? "You" : "Reflection"}
+                {/*
+                  A lens change is a note about the session, not a move in it.
+                  Labelling it "Reflection" would count it as one — including
+                  in the e2e gates that count reflections against person turns.
+                */}
+                {/* its own node so "Reflection" stays an exact-text match */}
+                <span>
+                  {t.speaker === "person"
+                    ? "You"
+                    : t.moveKind === "lens_change"
+                      ? "Approach changed"
+                      : "Reflection"}
+                </span>
+                {/*
+                  Which lens this move worked through. The app was already
+                  choosing one — by whichever cue matched first — and not
+                  saying so. Naming it changes no behaviour; it just stops the
+                  session taking a therapeutic direction the person cannot see.
+
+                  Rendered only when the turn carries a lens. `null` (grounding,
+                  psychoeducation, the crisis line) shows nothing rather than an
+                  "Unclassified" chip, because those belong to neither lens and
+                  a label would imply they were meant to have one.
+                */}
+                {t.speaker === "tool" && t.moveModality && (
+                  <>
+                    {" · "}
+                    <span className="text-amber-500/90">
+                      {modalityById(t.moveModality)?.label ?? t.moveModality}
+                    </span>
+                  </>
+                )}
+                {/*
+                  Text, not just the border colour above, so this is not a
+                  colour-only cue — matters for anyone who cannot see the
+                  amber/grey difference, and it is the plainest way to answer
+                  "where am I in this conversation" once it has scrolled.
+                */}
+                {isLatest && (
+                  <span className="ml-1 text-neutral-400">· current</span>
+                )}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
                 {t.text}
               </p>
-              {t.speaker === "tool" && (
+              {t.speaker === "tool" && t.moveKind !== "lens_change" && (
                 <div className="mt-2">
                   <SpeakButton
                     text={t.text}
@@ -492,7 +725,9 @@ export function SessionTurnLoop({
                 </div>
               )}
             </li>
-          ))}
+              );
+            });
+          })()}
         </ol>
       )}
 
@@ -511,8 +746,12 @@ export function SessionTurnLoop({
       )}
 
       {session.phase === "reflecting" && (
-        <p role="status" className="text-sm text-neutral-400">
-          Reflecting…
+        <p
+          role="status"
+          className="flex items-center gap-2 text-sm text-neutral-400"
+        >
+          <Spinner />
+          Reflecting… a live model call can take a few seconds.
         </p>
       )}
 
@@ -581,16 +820,27 @@ export function SessionTurnLoop({
                 <button
                   type="button"
                   onClick={busy ? stopRecording : startRecording}
+                  disabled={transcribing}
                   aria-pressed={busy}
-                  aria-label={busy ? "Stop dictation" : "Dictate with the microphone"}
-                  className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm ${
-                    busy
+                  aria-label={
+                    transcribing
+                      ? "Transcribing"
+                      : busy
+                        ? "Stop dictation"
+                        : "Dictate with the microphone"
+                  }
+                  className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm disabled:cursor-wait ${
+                    busy || transcribing
                       ? "border-amber-600 bg-amber-950/40 text-amber-200"
                       : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
                   }`}
                 >
-                  <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
-                  {busy ? "Stop" : "Dictate"}
+                  {transcribing ? (
+                    <Spinner />
+                  ) : (
+                    <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
+                  )}
+                  {transcribing ? "Transcribing…" : busy ? "Stop" : "Dictate"}
                 </button>
               )}
 
@@ -604,6 +854,11 @@ export function SessionTurnLoop({
                 </button>
               )}
               <span className="text-xs text-neutral-400">⌘/Ctrl + Enter</span>
+              {micAvailable && (
+                <span className="text-xs text-neutral-400">
+                  ⌘/Ctrl + Shift + M to {busy ? "stop" : "dictate"}
+                </span>
+              )}
 
               {sampleMode && (
                 <button

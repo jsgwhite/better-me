@@ -58,6 +58,21 @@ const isExplanatoryComment = (line) =>
  * This is deliberately narrow: it only spans the few characters before the
  * match, so "not a failure" passes while "failure" on its own still trips.
  */
+/**
+ * A line that REJECTS these phrases rather than using them.
+ *
+ * The same principle as `isNegated`, applied to code instead of prose: a
+ * validator whose whole job is to catch "well done" has to name it, and a gate
+ * that forbids writing the rejecter forces the rejection to be dropped — which
+ * would leave the phrase reachable in output that a person actually reads.
+ *
+ * Deliberately explicit and narrow: the line must carry the marker itself, so
+ * every exemption is visible at the point of use and greppable in review. It
+ * does not span lines and cannot be set for a file or a directory.
+ */
+const REJECT_MARKER = "honesty-gate: reject-list";
+const isRejectList = (line) => line.includes(REJECT_MARKER);
+
 const isNegated = (line, match) => {
   const before = line.slice(Math.max(0, match.index - 14), match.index);
   return /\b(not|never|no|without)\s+(a\s+|an\s+|your\s+)?$/i.test(before);
@@ -78,6 +93,7 @@ for (const file of walk(ROOT)) {
   const lines = readFileSync(file, "utf8").split("\n");
   lines.forEach((line, i) => {
     if (isExplanatoryComment(line)) return;
+    if (isRejectList(line)) return;
     for (const { re, why } of BANNED) {
       const m = re.exec(line);
       if (m && !isNegated(line, m)) {

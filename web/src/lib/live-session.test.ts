@@ -15,6 +15,7 @@ import {
   NUDGE_AT_PERSON_TURNS,
   type LiveSession,
 } from "./live-session";
+import { DEFAULT_SETUP } from "./session-setup";
 
 const start = () => advance(newLiveSession("s1", "2026-09-03T00:00:00.000Z"), { type: "OPEN" });
 
@@ -204,5 +205,95 @@ describe("helpers", () => {
     s = toolTurn(s, "a reflection");
     s = personTurn(s, "two", 2);
     expect(personTranscript(s)).toBe("one\n\ntwo");
+  });
+});
+
+/*
+ * M5 — a change of approach mid-session is part of the record.
+ */
+describe("lens change", () => {
+  /** a session under way, with one person turn taken */
+  function underWay(lean: "cognitive" | "behavioural" | null = null) {
+    let s = advance(newLiveSession("s1"), {
+      type: "OPEN",
+      setup: { ...DEFAULT_SETUP, lean },
+      now: "2026-01-01T10:00:00.000Z",
+    });
+    s = advance(s, {
+      type: "PERSON_TURN",
+      text: "something happened",
+      now: "2026-01-01T10:01:00.000Z",
+      id: "p1",
+    });
+    return s;
+  }
+
+  it("appends a turn naming the new approach", () => {
+    const before = underWay(null);
+    const after = advance(before, {
+      type: "UPDATE_SETUP",
+      patch: { lean: "behavioural" },
+      now: "2026-01-01T10:02:00.000Z",
+      id: "x1",
+    });
+    expect(after.turns.length).toBe(before.turns.length + 1);
+    const last = after.turns.at(-1)!;
+    expect(last.moveKind).toBe("lens_change");
+    expect(last.text).toContain("behavioural");
+    expect(last.at).toBe("2026-01-01T10:02:00.000Z");
+    expect(after.setup.lean).toBe("behavioural");
+  });
+
+  it("the note about a lens is not itself a move through one", () => {
+    const after = advance(underWay(null), {
+      type: "UPDATE_SETUP",
+      patch: { lean: "cognitive" },
+      id: "x1",
+    });
+    expect(after.turns.at(-1)!.moveModality).toBeNull();
+  });
+
+  it("records clearing a preference too — that is also a change of course", () => {
+    const after = advance(underWay("cognitive"), {
+      type: "UPDATE_SETUP",
+      patch: { lean: null },
+      id: "x1",
+    });
+    expect(after.turns.at(-1)!.moveKind).toBe("lens_change");
+    expect(after.turns.at(-1)!.text).toContain("cleared");
+  });
+
+  it("does not record a turn when the lean did not actually move", () => {
+    const before = underWay("cognitive");
+    const after = advance(before, {
+      type: "UPDATE_SETUP",
+      patch: { lean: "cognitive" },
+      id: "x1",
+    });
+    expect(after.turns.length).toBe(before.turns.length);
+  });
+
+  it("does not record a turn when some OTHER setting is edited", () => {
+    const before = underWay("cognitive");
+    const after = advance(before, {
+      type: "UPDATE_SETUP",
+      patch: { goal: "sleep better" },
+      id: "x1",
+    });
+    expect(after.turns.length).toBe(before.turns.length);
+    expect(after.setup.goal).toBe("sleep better");
+  });
+
+  it("does not record one before the session is under way", () => {
+    // the opening screen sets the lean through OPEN, not UPDATE_SETUP
+    const fresh = newLiveSession("s1");
+    expect(fresh.phase).toBe("opening");
+    const after = advance(fresh, {
+      type: "UPDATE_SETUP",
+      patch: { lean: "behavioural" },
+      id: "x1",
+    });
+    expect(after.turns.length).toBe(0);
+    expect(after.setup.lean).toBe("behavioural");
   });
 });

@@ -37,6 +37,10 @@ test("ST2 every toggle states what happens while it is off", async ({ page }) =>
 });
 
 test("ST3 a saved API key never reaches the browser", async ({ page }) => {
+  // Settings now stores a key PER PROVIDER (Anthropic, Google, ...) — this
+  // gate exercises the Anthropic card specifically, scoped by its own list
+  // item, so it does not collide with the identical "set"/"not set" badge and
+  // "Remove the stored key" button the Google card also renders.
   const scripts: { url: string; body: string }[] = [];
   page.on("response", async (r) => {
     if (r.url().endsWith(".js") && r.status() === 200) {
@@ -49,14 +53,15 @@ test("ST3 a saved API key never reaches the browser", async ({ page }) => {
   });
 
   await page.goto(ROUTE);
-  const field = page.getByLabel("Model API key");
+  const card = page.getByRole("listitem").filter({ hasText: "Anthropic" });
+  const field = card.getByLabel("Anthropic API key");
   if (await field.isDisabled()) test.skip(true, "store is read-only here");
 
   await field.fill(FAKE_KEY);
-  await page.getByRole("button", { name: "Save" }).click();
+  await card.getByRole("button", { name: "Save" }).click();
 
   // it is stored...
-  await expect(page.getByText("set", { exact: true })).toBeVisible();
+  await expect(card.getByText("set", { exact: true })).toBeVisible();
   // ...and it is not in the DOM
   expect(await page.content()).not.toContain(FAKE_KEY);
 
@@ -68,8 +73,8 @@ test("ST3 a saved API key never reaches the browser", async ({ page }) => {
   }
 
   // and it can be removed again
-  await page.getByRole("button", { name: "Remove the stored key" }).click();
-  await expect(page.getByText("not set")).toBeVisible();
+  await card.getByRole("button", { name: "Remove the stored key" }).click();
+  await expect(card.getByText("not set")).toBeVisible();
 });
 
 test("ST4 no critical or serious accessibility violations", async ({ page }) => {

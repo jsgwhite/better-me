@@ -206,3 +206,130 @@ describe("cue regexes cover the common inflections", () => {
     expect(oneReflectionFor("nothing much happened today").id).toBe("close");
   });
 });
+
+/*
+ * M1 — every move knows which lens it works through.
+ *
+ * These assert the TAG against the SENTENCE, not against a table of ids, so a
+ * reworded cue whose lens changed cannot keep a stale tag silently.
+ */
+describe("move modality", () => {
+  it("tags the worry move behavioural — it asks what actually happened", () => {
+    const r = oneReflectionFor("I was worried about the deadline");
+    expect(r.id).toBe("worry");
+    expect(r.text).toContain("what actually happened");
+    expect(r.modality).toBe("behavioural");
+  });
+
+  it("tags the 'should' move cognitive — it examines the rule", () => {
+    const r = oneReflectionFor("I should be handling this better");
+    expect(r.id).toBe("should");
+    expect(r.text).toContain("Whose rule is that");
+    expect(r.modality).toBe("cognitive");
+  });
+
+  it("tags the isolation move behavioural — it proposes an action", () => {
+    const r = oneReflectionFor("I feel completely alone in this");
+    expect(r.id).toBe("isolation");
+    expect(r.modality).toBe("behavioural");
+  });
+
+  it("leaves psychoeducation, grounding and crisis on no lens at all", () => {
+    // null here is a real answer: these work on neither thought nor behaviour.
+    expect(oneReflectionFor("I'm exhausted and can't sleep").modality).toBeNull();
+    expect(GROUNDING_REFLECTION.modality).toBeNull();
+    expect(oneReflectionFor("I feel worthless").modality).toBeNull();
+  });
+
+  it("never invents a lens: every move is cognitive, behavioural or null", () => {
+    const allowed = new Set(["cognitive", "behavioural", null]);
+    for (const text of [
+      "I was worried about the deadline",
+      "I should be handling this better",
+      "I feel it even though I know better",
+      "I'm exhausted and can't sleep",
+      "I feel completely alone in this",
+      "it's all too much at once",
+      "I feel worthless",
+      "",
+    ]) {
+      expect(allowed.has(oneReflectionFor(text).modality)).toBe(true);
+    }
+  });
+
+  it("the crisis move outranks the lens — a distress turn is still the crisis line", () => {
+    // The rule the whole feature rests on: nothing about lenses may steer a
+    // turn away from the distress short-circuit.
+    const r = oneReflectionFor("I worry a lot and I feel worthless");
+    expect(r.id).toBe("crisis");
+    expect(r.text).toBe(CRISIS_LINE);
+    expect(r.modality).toBeNull();
+  });
+});
+
+/*
+ * M3 — a stated lean biases which move wins.
+ *
+ * The sentences are unchanged; only the search order moves. These assert that
+ * a lean SHAPES a session without censoring it, and — the rule the whole
+ * feature rests on — that it can never reach past the distress check.
+ */
+describe("lean", () => {
+  // names both a 'should' (cognitive) and being alone (behavioural)
+  const BOTH = "I should be handling this better and I feel completely alone";
+
+  it("with no lean, the cue table's own order decides", () => {
+    expect(oneReflectionFor(BOTH, [], null).id).toBe("should");
+  });
+
+  it("a behavioural lean brings the behavioural move forward", () => {
+    const r = oneReflectionFor(BOTH, [], "behavioural");
+    expect(r.id).toBe("isolation");
+    expect(r.modality).toBe("behavioural");
+  });
+
+  it("a cognitive lean keeps the cognitive move first", () => {
+    const r = oneReflectionFor(BOTH, [], "cognitive");
+    expect(r.id).toBe("should");
+    expect(r.modality).toBe("cognitive");
+  });
+
+  it("biases, never filters — the un-preferred move is still reachable", () => {
+    // with the preferred move already used, the other lens still gets a turn
+    const r = oneReflectionFor(BOTH, ["isolation"], "behavioural");
+    expect(r.id).toBe("should");
+  });
+
+  it("a lean never invents a sentence — every leaned move is one the text already offered", () => {
+    // The safety property behind "biases, never generates": with a lean set,
+    // the move must still be one of the cues that this person's own words
+    // matched. A lean can reorder that set; it can never add to it.
+    for (const t of CUES_SAMPLE) {
+      const offered = new Set(reflectionsFor(t).map((r) => r.text));
+      for (const lean of [null, "cognitive", "behavioural"] as const) {
+        expect(offered.has(oneReflectionFor(t, [], lean).text)).toBe(true);
+      }
+    }
+  });
+
+  it("NEVER outranks the crisis line — with any lean set", () => {
+    // The rule that cannot be traded. A distress turn yields the crisis line
+    // whatever approach the person asked for.
+    const distress = "I should be coping and I feel worthless";
+    for (const lean of [null, "cognitive", "behavioural"] as const) {
+      const r = oneReflectionFor(distress, [], lean);
+      expect(r.id).toBe("crisis");
+      expect(r.text).toBe(CRISIS_LINE);
+      expect(r.modality).toBeNull();
+    }
+  });
+});
+
+const CUES_SAMPLE = [
+  "I was worried about the deadline",
+  "I should be handling this better",
+  "I feel completely alone in this",
+  "it's all too much at once",
+  "I'm exhausted and can't sleep",
+  "",
+];

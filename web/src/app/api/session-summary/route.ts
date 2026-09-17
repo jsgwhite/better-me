@@ -27,7 +27,8 @@ import {
   stubSummary,
   type SummaryInput,
 } from "@/lib/session-summary";
-import { runModel, DEFAULT_MODEL, ModelError, modelConfigured } from "@/lib/model";
+import { runModel, ModelError } from "@/lib/model";
+import { resolveModelChoice } from "@/lib/model-selection";
 import { getStore } from "@/lib/store";
 import { personalContext, personalContextIsBare } from "@/lib/personal-context";
 import { sessionThreads } from "@/lib/session-threads";
@@ -73,7 +74,11 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ summary: stubSummary(input) });
   }
 
-  if (!modelConfigured()) {
+  // Which model, and whose key — resolved once, from Settings, falling back
+  // to the environment. Same resolver the turn loop uses, so the two paths
+  // cannot silently disagree about what "configured" means.
+  const choice = await resolveModelChoice();
+  if (!choice.configured) {
     // Not an error: an unconfigured app is a normal state and should say so
     // rather than look like a model that had nothing to offer.
     return Response.json({
@@ -136,6 +141,8 @@ export async function POST(req: Request): Promise<Response> {
     const result = await runModel({
       prompt: buildSummaryPrompt({ ...input, personalContext: context }),
       maxTokens: 4000,
+      model: choice.model,
+      apiKey: choice.apiKey ?? undefined,
     });
     const summary = parseSessionSummary(result.text, {
       session: input.session,
@@ -160,7 +167,7 @@ export async function POST(req: Request): Promise<Response> {
     await store
       .logModelCall({
         calledAt,
-        model: DEFAULT_MODEL,
+        model: choice.model,
         purpose: "session_summary",
         inputTokens: 0,
         outputTokens: 0,
@@ -175,6 +182,12 @@ export async function POST(req: Request): Promise<Response> {
     // The model did not return usable output. Fall back to the deterministic
     // summary rather than showing nothing — but say which one it is (model:
     // "stub"). Never fabricate.
-    return Response.json({ summary: stubSummary(input), fellBack: true });
+    // Say WHY it fell back. "no_credit" and "bad_key" are the person's to fix
+    // and a generic failure message would send them looking in the wrong place.
+    return Response.json({
+      summary: stubSummary(input),
+      fellBack: true,
+      reason: e instanceof ModelError ? e.kind : "parse",
+    });
   }
 }

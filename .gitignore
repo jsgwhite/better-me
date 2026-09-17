@@ -90,3 +90,7 @@ loops/state/
 # seeded design-canvas output (regenerated from design/**/*.dc.html)
 design/**/*.html
 !design/**/*.dc.html
+
+# probe scratch (gitignored dir already, belt and braces)
+web/.data/
+.markdown-collab/
