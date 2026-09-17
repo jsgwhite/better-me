@@ -184,7 +184,7 @@ export function QuickLog({
   const answered = metrics.filter((m) => entryFor(m.id, date)).length;
 
   return (
-    <section className="rounded-lg border border-neutral-800 bg-neutral-950">
+    <section aria-label="Habits log" className="rounded-lg border border-neutral-800 bg-neutral-950">
       {saveProblem && (
         <p
           role="status"

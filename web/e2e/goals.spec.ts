@@ -197,17 +197,18 @@ test("G4 logging five metrics takes at most 6 interactions", async ({ page }) =>
 // ── G5 ──────────────────────────────────────────────────────────────────────
 test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
   await page.goto("/goals/log");
-  await page.getByRole("button", { name: "Previous day" }).click();
-  await expect(page.getByText("2026-08-31")).toBeVisible();
+  // Scoped to the habits log: the reading control above it has its own,
+  // identically-styled day scroller, and the two are deliberately alike.
+  const habits = page.getByRole("region", { name: "Habits log" });
+  await habits.getByRole("button", { name: "Previous day" }).click();
+  await expect(habits.getByText("2026-08-31")).toBeVisible();
 
   await page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }).click();
   await expect(page.getByRole("button", { name: "9", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Return to today: the value must NOT have leaked forward.
-  await page.getByRole("button", { name: "Next day" }).click();
-  // Exact: the date pill reads exactly "Today"; other copy on the page (the
-  // daily-reading control) legitimately contains the word "today".
-  await expect(page.getByText("Today", { exact: true })).toBeVisible();
+  await habits.getByRole("button", { name: "Next day" }).click();
+  await expect(habits.getByText("Today", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
@@ -241,13 +242,16 @@ test("copy/paste never carries ratings or yes/no", async ({ page }) => {
 
   // Copy today's answers, move to yesterday, note its Mood/Meditated state
   // BEFORE pasting, paste, then confirm paste left that state untouched —
-  // whatever yesterday's own answer was, not something copied in.
-  await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await page.getByRole("button", { name: "Previous day", exact: true }).click();
+  // whatever yesterday's own answer was, not something copied in. Scoped to
+  // the habits log: the reading control above it has its own, identically
+  // labelled Copy/Paste pair.
+  const habits = page.getByRole("region", { name: "Habits log" });
+  await habits.getByRole("button", { name: "Copy", exact: true }).click();
+  await habits.getByRole("button", { name: "Previous day", exact: true }).click();
   const moodBefore = await pressedText("Mood value");
   const meditatedBefore = await pressedText("Meditated value");
 
-  await page.getByRole("button", { name: /^Paste/ }).click();
+  await habits.getByRole("button", { name: /^Paste/ }).click();
 
   expect(await pressedText("Mood value")).toEqual(moodBefore);
   expect(await pressedText("Meditated value")).toEqual(meditatedBefore);

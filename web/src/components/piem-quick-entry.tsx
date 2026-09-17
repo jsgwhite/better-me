@@ -226,6 +226,12 @@ export function PiemQuickEntry({
         </Link>
       </div>
       <fieldset>
+        {/* Visually hidden: the header bar above already shows which day this
+            is, but the fieldset still needs an accessible name of its own —
+            "quick read" is how the group is found by role elsewhere. */}
+        <legend className="sr-only">
+          {date === today ? "Today's quick read" : `Quick read for ${date}`}
+        </legend>
         <p className="mb-3 text-xs text-neutral-400">
           1 to 10, first instinct — how each area feels today. Leave any blank,
           or use the arrows: either one starts from 5, the normal reading.
