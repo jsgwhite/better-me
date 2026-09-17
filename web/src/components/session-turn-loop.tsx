@@ -709,7 +709,7 @@ export function SessionTurnLoop({
                   "where am I in this conversation" once it has scrolled.
                 */}
                 {isLatest && (
-                  <span className="ml-1 text-neutral-500">· current</span>
+                  <span className="ml-1 text-neutral-400">· current</span>
                 )}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-200">
