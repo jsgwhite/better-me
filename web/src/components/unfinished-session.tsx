@@ -3,11 +3,16 @@
 /**
  * What to do with a session that was left open.
  *
- * A live session's conversation lives in React state only — it is never
- * written down turn by turn — so a session cannot honestly be "resumed" after
- * the page has gone. Saying "continue" would promise something the app cannot
- * do. What it CAN offer is the truth plus two real choices: close it off, or,
- * when nothing at all was attached to it, remove it.
+ * A live session's conversation is now written down as it happens (the
+ * session_drafts table), so "pick it up where you left off" is a promise this
+ * component can actually keep — but ONLY when a draft is really there. An
+ * older session from before drafts existed, or one whose draft was discarded,
+ * still has nothing to resume, and says so rather than offering a button that
+ * would open an empty conversation.
+ *
+ * Throwing the conversation away and closing the session off are deliberately
+ * different things: discarding removes the draft only, leaving the session row
+ * and anything raised or made during it untouched.
  *
  * Closing marks it `abandoned` rather than `complete`, because that is what
  * happened.
@@ -15,15 +20,18 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { endOpenSession, discardSession } from "@/app/session-actions";
+import { endOpenSession, discardSession, discardDraft } from "@/app/session-actions";
 
 export function UnfinishedSession({
   id,
   isEmpty,
+  hasDraft = false,
 }: {
   id: string;
   /** nothing was said, made or captured — so removing it loses nothing */
   isEmpty: boolean;
+  /** a saved conversation exists, so this one can genuinely be resumed */
+  hasDraft?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -52,8 +60,9 @@ export function UnfinishedSession({
         {isEmpty
           ? "Nothing was said, made or kept in it."
           : "It was never wrapped up, so no closing summary was written."}{" "}
-        A session&apos;s conversation is only held while the page is open, so
-        this one cannot be picked up where it left off.
+        {hasDraft
+          ? "The conversation itself was saved, so you can pick it up where you left off and wrap it up properly."
+          : "No conversation was saved for it, so there is nothing to pick up — only to close it off."}
       </p>
 
       {problem && (
@@ -102,12 +111,32 @@ export function UnfinishedSession({
             </button>
           ))}
 
-        <Link
-          href="/sessions/live"
-          className="ml-auto rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
-        >
-          Start a new session
-        </Link>
+        {hasDraft && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => discardDraft(id))}
+            className="text-xs text-neutral-400 underline hover:text-neutral-200 disabled:opacity-50"
+          >
+            Throw the conversation away
+          </button>
+        )}
+
+        {hasDraft ? (
+          <Link
+            href={`/sessions/live?resume=${encodeURIComponent(id)}`}
+            className="ml-auto rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+          >
+            Pick it up where you left off
+          </Link>
+        ) : (
+          <Link
+            href="/sessions/live"
+            className="ml-auto rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+          >
+            Start a new session
+          </Link>
+        )}
       </div>
     </section>
   );

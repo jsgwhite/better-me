@@ -43,9 +43,10 @@ import {
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
-import { startLiveSession, finishLiveSession } from "@/app/session-actions";
+import { startLiveSession, finishLiveSession, saveDraft } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
+import type { LiveSession } from "@/lib/live-session";
 import { modalityById } from "@/lib/session-analysis";
 
 
@@ -123,6 +124,11 @@ export interface SessionTurnLoopProps {
   /** persist the session on close so it shows in the sessions list (the live
    *  session sets this; the ephemeral full flow does not) */
   persist?: boolean;
+  /** a saved, unfinished conversation to pick up instead of starting fresh */
+  resumed?: LiveSession | null;
+  /** the session row that draft belongs to, so saves patch it rather than
+   *  opening a second row for the same conversation */
+  resumedId?: string | null;
 }
 
 export function SessionTurnLoop({
@@ -136,8 +142,14 @@ export function SessionTurnLoop({
   active = true,
   onClosed,
   persist = false,
+  resumed = null,
+  resumedId = null,
 }: SessionTurnLoopProps) {
+  // A resumed session starts from the saved state, not a blank one — the
+  // lens, the turns taken, the wrap offer already dismissed. Anything less
+  // and the conversation would quietly differ from the one that was left.
   const [session, dispatch] = useReducer(advance, undefined, () =>
+    resumed ??
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
   );
   // Type is the default and always available. "Sample input" is a test-only
@@ -154,7 +166,7 @@ export function SessionTurnLoop({
    * write did not land, and the loop says so rather than quietly discarding the
    * session at the end.
    */
-  const [storeId, setStoreId] = useState<string | null>(null);
+  const [storeId, setStoreId] = useState<string | null>(resumedId);
   const [saveState, setSaveState] = useState<
     "idle" | "opening" | "open" | "saved" | "not_kept"
   >("idle");
@@ -433,6 +445,21 @@ export function SessionTurnLoop({
     autoSpeak,
     speak,
   ]);
+
+  // Keep the conversation on disk as it happens.
+  //
+  // Fire-and-forget on purpose: a draft is a safety net, not part of the turn
+  // loop, so a failed write must never stall or interrupt the session. It
+  // saves the WHOLE session state (lens, setup, turns, counters), because a
+  // resume that restored only the turns would silently drop the rest.
+  //
+  // Only once there is a row to attach to (`storeId`), and never for the
+  // ephemeral full-flow loop, which deliberately keeps nothing.
+  useEffect(() => {
+    if (!persist || !storeId) return;
+    if (session.phase === "closed") return; // wrap-up drops the draft itself
+    void saveDraft(storeId, session).catch(() => {});
+  }, [persist, storeId, session]);
 
   // one-time wrap-up offer
   useEffect(() => {

@@ -9,6 +9,8 @@ import {
   FIRST_SESSION_ORIENTATION,
 } from "@/lib/session-openers";
 import { StepBackLink } from "@/components/step-tabs";
+import { getStore } from "@/lib/store";
+import type { LiveSession } from "@/lib/live-session";
 
 /**
  * /sessions/live — the interactive turn loop (docs/PLAN-SESSION-WORKFLOW.md).
@@ -24,11 +26,18 @@ import { StepBackLink } from "@/components/step-tabs";
 export default async function LiveSessionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ first?: string; summary?: string }>;
+  searchParams: Promise<{ first?: string; summary?: string; resume?: string }>;
 }) {
   if (!LIVE_SESSION_ENABLED) notFound();
 
-  const { first, summary } = await searchParams;
+  const { first, summary, resume } = await searchParams;
+
+  // `?resume=<session id>` picks an unfinished conversation back up. A draft
+  // that is missing or unreadable simply means there is nothing to resume —
+  // the page then opens a fresh session rather than failing, which is the
+  // honest outcome and never loses anything that still exists.
+  const draft = resume ? await getStore().readSessionDraft(resume) : null;
+  const resumedState = (draft?.state as LiveSession | undefined) ?? null;
   const isFirstSession = first === "1" || first === "true";
 
   const ordinalOf = (id: string) =>
@@ -63,6 +72,8 @@ export default async function LiveSessionPage({
         orientation={FIRST_SESSION_ORIENTATION}
         recurringTopics={recurringTopics}
         forceSummaryError={summary === "error"}
+        resumed={resumedState}
+        resumedId={resumedState ? resume ?? null : null}
         persist
       />
     </div>
