@@ -124,6 +124,47 @@ describe("the validator rejects what the app refuses to say", () => {
     });
     expect(t.suggestion?.kind).toBe("habit");
   });
+
+  it("rejects a routine with no habits in it", () => {
+    rejects(
+      {
+        suggestion: {
+          kind: "routine",
+          statement: "Morning routine",
+          rationale: "a shared starting point",
+          items: [],
+        },
+      },
+      "suggestion",
+    );
+  });
+
+  it("rejects a routine bundling more habits than a day could hold", () => {
+    rejects(
+      {
+        suggestion: {
+          kind: "routine",
+          statement: "Morning routine",
+          rationale: "a shared starting point",
+          items: ["a", "b", "c", "d", "e", "f"],
+        },
+      },
+      "suggestion",
+    );
+  });
+
+  it("allows a routine within the item cap", () => {
+    const t = validateTurn({
+      ...ok,
+      suggestion: {
+        kind: "routine",
+        statement: "Morning routine",
+        rationale: "a shared starting point",
+        items: ["stretch", "drink water"],
+      },
+    });
+    expect(t.suggestion?.items).toEqual(["stretch", "drink water"]);
+  });
 });
 
 describe("parsing", () => {
@@ -143,6 +184,22 @@ describe("parsing", () => {
   it("rejects output that is not JSON at all", () => {
     expect(() => parseTurn("here is my reply!", { model: "m", modality: null }))
       .toThrow(TurnRejected);
+  });
+
+  it("caps a routine's items at the model's own limit rather than trusting it", () => {
+    const raw = JSON.stringify({
+      reflection: "You want more structure in the mornings.",
+      question: "What would that structure need to include?",
+      followUp: null,
+      suggestion: {
+        kind: "routine",
+        statement: "Morning routine",
+        rationale: "a shared starting point",
+        items: ["a", "b", "c", "d", "e", "f", "g"],
+      },
+    });
+    const t = parseTurn(raw, { model: "m", modality: null });
+    expect(t.suggestion?.items?.length).toBeLessThanOrEqual(5);
   });
 
   it("drops a suggestion with an unknown kind rather than inventing one", () => {
@@ -187,6 +244,29 @@ describe("the prompt", () => {
     });
     expect(p).toContain("do not repeat these");
     expect(p).toContain("What did you notice?");
+  });
+
+  it("asks for a routine bundle alongside goal/habit when suggestions are on", () => {
+    const p = buildTurnPrompt({
+      session: session(),
+      personText: "x",
+      lean: null,
+      previousQuestions: [],
+    });
+    expect(p).toContain('"goal" | "habit" | "routine"');
+    expect(p).toMatch(/never propose more than \d+ habits/);
+  });
+
+  it("drops the suggestion schema and tells the model not to propose one when off", () => {
+    const p = buildTurnPrompt({
+      session: session(),
+      personText: "x",
+      lean: null,
+      previousQuestions: [],
+      suggestionsOff: true,
+    });
+    expect(p).not.toContain('"kind": "goal"');
+    expect(p).toMatch(/Never propose a goal, habit, or routine this turn/);
   });
 
   it("omits the personal context block entirely when there is none", () => {
