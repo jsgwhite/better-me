@@ -47,6 +47,7 @@ import {
   acceptHabitSuggestion,
   acceptRoutineSuggestion,
 } from "@/app/session-suggestion-actions";
+import { raiseIssue } from "@/app/insight-actions";
 
 interface PendingSuggestion {
   kind: "goal" | "habit" | "routine";
@@ -585,25 +586,31 @@ export function SessionTurnLoop({
   }
 
   /**
-   * Accept the pending suggestion: creates the habit (or the routine and its
-   * habits) and links it to this session, same as InsightCaptureFor already
-   * does for a note. Needs `storeId` — the session must have actually been
-   * persisted, same requirement InsightCaptureFor has, for the same reason:
-   * there is nothing to link to otherwise.
+   * Accept the pending suggestion: creates the goal, habit, or routine (and
+   * its habits) and links it to this session, same as InsightCaptureFor
+   * already does for a note. A "goal" suggestion goes through raiseIssue —
+   * the same action a manually-raised issue already uses, since a suggested
+   * goal is exactly that: a statement to resolve, linked to where it came
+   * from. Needs `storeId` — the session must have actually been persisted,
+   * same requirement InsightCaptureFor has, for the same reason: there is
+   * nothing to link to otherwise.
    */
   function acceptSuggestion() {
     if (!suggestion || !storeId) return;
     setSuggestionState("adding");
     setSuggestionProblem(null);
-    void (suggestion.kind === "routine"
-      ? acceptRoutineSuggestion(
-          storeId,
-          suggestion.statement,
-          suggestion.items ?? [],
-          suggestion.rationale,
-        )
-      : acceptHabitSuggestion(storeId, suggestion.statement, suggestion.rationale)
-    ).then((r) => {
+    const accepted =
+      suggestion.kind === "routine"
+        ? acceptRoutineSuggestion(
+            storeId,
+            suggestion.statement,
+            suggestion.items ?? [],
+            suggestion.rationale,
+          )
+        : suggestion.kind === "goal"
+          ? raiseIssue(suggestion.statement, "session", storeId)
+          : acceptHabitSuggestion(storeId, suggestion.statement, suggestion.rationale);
+    void accepted.then((r) => {
       if (r.saved) {
         setSuggestionState("added");
       } else {
@@ -723,7 +730,7 @@ export function SessionTurnLoop({
       {/* A suggestion is a proposal, shown apart from the transcript rather
           than as a line the tool just states — it needs its own accept/
           dismiss, and it goes away the moment the talk moves on. */}
-      {suggestion && (suggestion.kind === "habit" || suggestion.kind === "routine") && (
+      {suggestion && (
         <div
           role="status"
           className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm"
@@ -734,6 +741,10 @@ export function SessionTurnLoop({
                 A routine: <strong>{suggestion.statement}</strong> —{" "}
                 {(suggestion.items ?? []).join(", ")}
               </>
+            ) : suggestion.kind === "goal" ? (
+              <>
+                A goal: <strong>{suggestion.statement}</strong>
+              </>
             ) : (
               <>
                 A habit to track: <strong>{suggestion.statement}</strong>
@@ -743,7 +754,8 @@ export function SessionTurnLoop({
           <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
           {suggestionState === "added" ? (
             <p className="mt-2 text-xs text-emerald-400">
-              Added — you can rename or remove it any time from Habits.
+              Added — you can rename or remove it any time from{" "}
+              {suggestion.kind === "goal" ? "Goals" : "Habits"}.
             </p>
           ) : (
             <div className="mt-2 flex items-center gap-3">
