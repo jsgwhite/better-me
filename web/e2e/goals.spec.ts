@@ -279,14 +279,19 @@ test("G7b full keyboard path to log a metric", async ({ page }) => {
   await page.goto("/goals/log");
   await page.keyboard.press("Tab");
   let guard = 0;
-  while (guard++ < 60) {
+  // 65, not 60: the reading control and the habits table each gained an
+  // explicit Add button (the fix for Save silently blanking the screen
+  // right after it wrote — see quick-log.tsx/piem-quick-entry.tsx), two
+  // more real, useful tab stops before the first metric.
+  const budget = 65;
+  while (guard++ < budget) {
     const name = await page.evaluate(
       () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? "",
     );
     if (name === "Yes") break;
     await page.keyboard.press("Tab");
   }
-  expect(guard).toBeLessThan(60);
+  expect(guard).toBeLessThan(budget);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Yes", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
   measured.G7b = true;

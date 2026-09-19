@@ -22,7 +22,7 @@ import { StepBackLink } from "@/components/step-tabs";
 export const dynamic = "force-dynamic";
 
 export default async function LogPage() {
-  const { metrics, entries, areas, piemRatings, entryLogs } =
+  const { metrics, entries, areas, piemRatings, piemLogs, entryLogs } =
     await getStore().read();
 
   if (metrics.length === 0) {
@@ -34,7 +34,7 @@ export default async function LogPage() {
         </h1>
         {areas.length > 0 && (
           <div className="mt-6">
-            <PiemQuickEntry areas={areas} initial={piemRatings} today={today()} />
+            <PiemQuickEntry areas={areas} initial={piemRatings} logs={piemLogs} today={today()} />
           </div>
         )}
         <p className="max-w-prose text-sm text-neutral-400">
@@ -55,7 +55,7 @@ export default async function LogPage() {
       </p>
 
       {areas.length > 0 && (
-        <PiemQuickEntry areas={areas} initial={piemRatings} today={today()} />
+        <PiemQuickEntry areas={areas} initial={piemRatings} logs={piemLogs} today={today()} />
       )}
 
       <QuickLog

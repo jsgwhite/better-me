@@ -15,17 +15,19 @@ import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { areaCaption, type AreaReading } from "@/lib/piem-summary";
 import { PiemQuickEntry } from "@/components/piem-quick-entry";
 import type { Area } from "@/lib/piem";
-import type { PiemRating } from "@/lib/store/types";
+import type { PiemLog, PiemRating } from "@/lib/store/types";
 
 export function PiemHomePanel({
   readings,
   areas,
   initial,
+  logs,
   today,
 }: {
   readings: AreaReading[];
   areas: Area[];
   initial: PiemRating[];
+  logs: PiemLog[];
   today: string;
 }) {
   const [entering, setEntering] = useState(false);
@@ -34,7 +36,7 @@ export function PiemHomePanel({
     return (
       <div className="mb-6 space-y-2">
         <ToggleButton entering onClick={() => setEntering(false)} />
-        <PiemQuickEntry areas={areas} initial={initial} today={today} />
+        <PiemQuickEntry areas={areas} initial={initial} logs={logs} today={today} />
       </div>
     );
   }

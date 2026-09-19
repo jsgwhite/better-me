@@ -26,6 +26,7 @@ import {
   type Metric,
 } from "@/lib/measurements";
 import type { EntryLog } from "@/lib/store/types";
+import { DayLogHeader, SavedRounds, clockLabel } from "@/components/day-log-header";
 
 const VERDICT_STYLE: Record<string, string> = {
   met: "text-emerald-400",
@@ -56,14 +57,13 @@ export function QuickLog({
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
-  // Sticky per date: once true, the next explicit Save promotes whatever is
-  // in the boxes into a new EntryLog record (via logAgain) instead of relying
-  // on the entries row alone, since that row is about to be reset and typed
-  // over again. Resets only when the date changes.
-  const [hasExplicitlySaved, setHasExplicitlySaved] = useState(false);
   // Purely cosmetic: the button reads "Saved" until the next write touches
   // anything, then reverts to "Save".
   const [justSaved, setJustSaved] = useState(false);
+  // The round currently being LOOKED AT, by its real loggedAt — never a list
+  // position. null means "the current, editable entry for this date", not
+  // any particular saved round. Read-only: selecting a round never edits it.
+  const [viewingRoundAt, setViewingRoundAt] = useState<string | null>(null);
 
   const entryFor = (metricId: string, on: string) =>
     entries.find((e) => e.metricId === metricId && e.observedOn === on);
@@ -106,17 +106,23 @@ export function QuickLog({
    * Log AGAIN — a metric that already has today's entry gets another row.
    * Never touches `entries`; the more often someone logs, the better, and
    * there is no reason a day's single QuickLog row should be the ceiling.
+   *
+   * `loggedAt`, when given, is a shared timestamp several metrics logged
+   * together (via `addRound`) all get stamped with — that shared value is
+   * what makes them one "round" to re-open later, rather than several
+   * unrelated single logs that happened to land close together.
    */
-  function logAgain(metricId: string, value: number | undefined) {
+  function logAgain(metricId: string, value: number | undefined, loggedAt?: string) {
+    const at = loggedAt ?? new Date().toISOString();
     const optimistic: EntryLog = {
-      id: `pending-${Date.now()}`,
+      id: `pending-${Date.now()}-${metricId}`,
       metricId,
       observedOn: date,
       value,
-      loggedAt: new Date().toISOString(),
+      loggedAt: at,
     };
     setEntryLogs((prev) => [...prev, optimistic]);
-    void addEntryLog(metricId, date, value).then((r) => {
+    void addEntryLog(metricId, date, value, at).then((r) => {
       setSaveProblem(r.saved ? null : (r.reason ?? "it did not save"));
       if (r.saved && r.log) {
         setEntryLogs((prev) =>
@@ -127,31 +133,51 @@ export function QuickLog({
   }
 
   /**
-   * The row-level, explicit Save: a deliberate checkpoint on top of the
-   * per-keystroke autosave that already keeps `entries` current. The first
-   * press for a date just marks the checkpoint. Any later press for the same
-   * date means the boxes were cleared and re-typed since — so what is in them
-   * now is a second round, and it is promoted to its own EntryLog record
-   * (the same call "log again" makes) before the boxes are cleared again,
-   * so the round just finished is never silently overwritten by the next one.
+   * Save: purely a checkpoint. Everything in the boxes is already written —
+   * autosave does that on every keystroke — so this has nothing left to do
+   * but say so. It used to also clear the boxes, which is exactly the bug
+   * this was rewritten to fix: the numbers were still safe on the server,
+   * but blanking the SCREEN right after Save reads as "my data just
+   * vanished." Now nothing on screen changes when you press it.
    */
-  function saveExplicit() {
+  function markSaved() {
+    if (answered === 0) return;
+    setJustSaved(true);
+  }
+
+  /**
+   * Add: the explicit "I'm done with this round, start a fresh one." What is
+   * currently on screen is promoted into its own permanent EntryLog record
+   * (one per logged metric, all sharing one timestamp — see `logAgain`)
+   * before the boxes clear, so the round just finished is never silently
+   * overwritten by whatever gets typed into the next one.
+   */
+  function addRound() {
     const loggedNow = metrics.filter(
       (m) => entryFor(m.id, date)?.state === "logged",
     );
     if (loggedNow.length === 0) return;
-    if (hasExplicitlySaved) {
-      for (const m of loggedNow) {
-        const e = entryFor(m.id, date);
-        if (e) logAgain(m.id, e.value);
-      }
+    const roundAt = new Date().toISOString();
+    for (const m of loggedNow) {
+      const e = entryFor(m.id, date);
+      if (e) logAgain(m.id, e.value, roundAt);
     }
-    setHasExplicitlySaved(true);
-    setJustSaved(true);
-    // Clear the boxes back to their default (blank) state — this is a
-    // client-side reset only, ready for the next round; what was already
-    // written by autosave, and any record just promoted above, are unaffected.
+    setJustSaved(false);
     setEntries((prev) => prev.filter((e) => e.observedOn !== date));
+  }
+
+  /** Every distinct saved round for this date, oldest first, by its real
+   *  timestamp — never by position, so an added or removed habit since
+   *  cannot point this at the wrong round. */
+  function roundsForDate(): { at: string }[] {
+    const seen = new Set<string>();
+    const list: { at: string }[] = [];
+    for (const l of entryLogs) {
+      if (l.observedOn !== date || seen.has(l.loggedAt)) continue;
+      seen.add(l.loggedAt);
+      list.push({ at: l.loggedAt });
+    }
+    return list.sort((a, b) => a.at.localeCompare(b.at));
   }
 
   /**
@@ -182,6 +208,23 @@ export function QuickLog({
   }
 
   const answered = metrics.filter((m) => entryFor(m.id, date)).length;
+  const rounds = roundsForDate();
+  // The round being looked at, resolved to {metricId: value} — undefined
+  // (not present) means the metric had no value in that round, which the
+  // read-only view below shows as "—", same as any other unrecorded value.
+  const viewing = viewingRoundAt
+    ? new Map(
+        entryLogs
+          .filter((l) => l.observedOn === date && l.loggedAt === viewingRoundAt)
+          .map((l) => [l.metricId, l.value] as const),
+      )
+    : null;
+
+  function goToDay(next: string) {
+    setDate(next);
+    setJustSaved(false);
+    setViewingRoundAt(null);
+  }
 
   return (
     <section aria-label="Habits log" className="rounded-lg border border-neutral-800 bg-neutral-950">
@@ -193,43 +236,31 @@ export function QuickLog({
           Showing what you typed, but it is not being kept — {saveProblem}.
         </p>
       )}
-      <header className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
-        <button
-          onClick={() => {
-            setDate(shiftDate(date, -1));
-            setHasExplicitlySaved(false);
-            setJustSaved(false);
-          }}
-          aria-label="Previous day"
-          className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800"
-        >
-          ‹
-        </button>
-        <div className="text-sm font-medium">
-          {date === today ? "Today" : date}
-        </div>
-        <button
-          onClick={() => {
-            setDate(shiftDate(date, 1));
-            setHasExplicitlySaved(false);
-            setJustSaved(false);
-          }}
-          disabled={date >= today}
-          aria-label="Next day"
-          className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
-        >
-          ›
-        </button>
-
+      <DayLogHeader
+        date={date}
+        today={today}
+        onPrev={() => goToDay(shiftDate(date, -1))}
+        onNext={() => goToDay(shiftDate(date, 1))}
+        prevLabel="Previous day"
+        nextLabel="Next day"
+      >
         <span className="ml-auto text-xs text-neutral-400">
           {answered} of {metrics.length} answered
         </span>
         <button
-          onClick={saveExplicit}
+          onClick={markSaved}
           disabled={answered === 0}
           className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
           {justSaved ? "Saved" : "Save"}
+        </button>
+        <button
+          onClick={addRound}
+          disabled={answered === 0}
+          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+          title="Keep what's here as its own record and start a fresh entry"
+        >
+          Add
         </button>
         <button
           onClick={copyDay}
@@ -244,65 +275,102 @@ export function QuickLog({
         >
           Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
         </button>
-      </header>
+      </DayLogHeader>
 
-      <ul className="divide-y divide-neutral-800">
-        {metrics.map((m) => {
-          const entry = entryFor(m.id, date);
-          const verdict = verdictFor(m, entry);
-          const extraLogs = logsFor(m.id, date);
-          return (
-            <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-              <div className="w-28 shrink-0">
-                <div className="text-sm">{m.name}</div>
-                <div className="text-[10px] uppercase tracking-wide text-neutral-400">
-                  {KIND_LABEL[m.valueKind]}
+      <SavedRounds
+        rounds={rounds}
+        activeAt={viewingRoundAt}
+        onSelect={setViewingRoundAt}
+        onBackToToday={() => setViewingRoundAt(null)}
+      />
+
+      {viewing ? (
+        <ul className="divide-y divide-neutral-800">
+          {metrics.map((m) => {
+            const value = viewing.get(m.id);
+            return (
+              <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div className="w-28 shrink-0">
+                  <div className="text-sm">{m.name}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-neutral-400">
+                    {KIND_LABEL[m.valueKind]}
+                  </div>
                 </div>
-              </div>
+                <div className="flex-1 text-sm text-neutral-200">
+                  {value === undefined
+                    ? "—"
+                    : m.valueKind === "bool"
+                      ? value > 0
+                        ? "yes"
+                        : "no"
+                      : `${value}${m.unit ? ` ${m.unit}` : ""}`}
+                </div>
+                <span className="shrink-0 text-[10px] uppercase tracking-wide text-neutral-500">
+                  saved {clockLabel(viewingRoundAt!)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <ul className="divide-y divide-neutral-800">
+          {metrics.map((m) => {
+            const entry = entryFor(m.id, date);
+            const verdict = verdictFor(m, entry);
+            const extraLogs = logsFor(m.id, date);
+            return (
+              <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div className="w-28 shrink-0">
+                  <div className="text-sm">{m.name}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-neutral-400">
+                    {KIND_LABEL[m.valueKind]}
+                  </div>
+                </div>
 
-              <div className="flex flex-1 items-center gap-2">
-                <Control
-                  metric={m}
-                  entry={entry}
-                  onChange={(n) => setValue(m.id, n)}
-                />
-              </div>
+                <div className="flex flex-1 items-center gap-2">
+                  <Control
+                    metric={m}
+                    entry={entry}
+                    onChange={(n) => setValue(m.id, n)}
+                  />
+                </div>
 
-              {/* Logging is not a quota: today's entry is never a ceiling —
-                  another log can always be added, and each one is counted,
-                  visibly, rather than silently overwriting the day's row. */}
-              {entry?.state === "logged" && (
+                {/* Logging is not a quota: today's entry is never a ceiling —
+                    another log can always be added, and each one is counted,
+                    visibly, rather than silently overwriting the day's row. */}
+                {entry?.state === "logged" && (
+                  <button
+                    onClick={() => logAgain(m.id, entry.value)}
+                    className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
+                  >
+                    {extraLogs.length > 0
+                      ? `log again (${extraLogs.length + 1} today)`
+                      : "log again"}
+                  </button>
+                )}
+
                 <button
-                  onClick={() => logAgain(m.id, entry.value)}
-                  className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
+                  onClick={() => skip(m.id)}
+                  aria-label={`Skip ${m.name}`}
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                    entry?.state === "skipped"
+                      ? "bg-neutral-800 text-neutral-300"
+                      : "text-neutral-400 hover:text-neutral-400"
+                  }`}
                 >
-                  {extraLogs.length > 0
-                    ? `log again (${extraLogs.length + 1} today)`
-                    : "log again"}
+                  skip
                 </button>
-              )}
 
-              <button
-                onClick={() => skip(m.id)}
-                aria-label={`Skip ${m.name}`}
-                className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
-                  entry?.state === "skipped"
-                    ? "bg-neutral-800 text-neutral-300"
-                    : "text-neutral-400 hover:text-neutral-400"
-                }`}
-              >
-                skip
-              </button>
-
-              <div
-                className={`w-20 shrink-0 text-right text-xs ${VERDICT_STYLE[verdict]}`}
-              >
-                {label(m, entry, verdict)}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                <div
+                  className={`w-20 shrink-0 text-right text-xs ${VERDICT_STYLE[verdict]}`}
+                >
+                  {label(m, entry, verdict)}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

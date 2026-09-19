@@ -82,6 +82,7 @@ export default async function RunRoutinePage({
         entryLogs={snap.entryLogs ?? []}
         areas={snap.areas ?? []}
         piemRatings={snap.piemRatings ?? []}
+        piemLogs={snap.piemLogs ?? []}
         responses={responses}
         intentionText={intentionText}
         liveEnabled={LIVE_SESSION_ENABLED}

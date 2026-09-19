@@ -31,10 +31,13 @@ test("P1 the log shows a quick-read fieldset with one 1-10 input per area", asyn
 
 test("P2 a value persists across a reload after an explicit Save", async ({ page }) => {
   await page.goto(ROUTE);
+  // Scoped to the reading control: the habits table below it has its own,
+  // identically-labelled Save button.
+  const reading = page.getByRole("region", { name: "Daily reading" });
   const physical = page.getByRole("spinbutton", { name: /Physical, 1 to 10/i });
   await physical.fill("8");
   // No autosave: typing alone must NOT persist — Save is a deliberate act.
-  await page.getByRole("button", { name: "Save reading" }).click();
+  await reading.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status")).toContainText(/Saved at/);
 
   await page.reload();
@@ -44,7 +47,9 @@ test("P2 a value persists across a reload after an explicit Save", async ({ page
 
   // A reading can be saved again the same day — the second Save is also kept.
   await page.getByRole("spinbutton", { name: /Physical, 1 to 10/i }).fill("6");
-  await page.getByRole("button", { name: "Save reading" }).click();
+  await page.getByRole("region", { name: "Daily reading" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
   await expect(page.getByRole("status")).toContainText(/Saved at/);
   await page.reload();
   await expect(

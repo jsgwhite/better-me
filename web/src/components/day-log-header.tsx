@@ -1,0 +1,128 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+/**
+ * The day-scroller header bar shared by every "log a day" surface — the
+ * habits table and the PIEM reading, and anything else that gets this
+ * treatment later. One component so they stay pixel-identical by
+ * construction instead of by two people remembering to copy each other's
+ * classes.
+ *
+ * Pure presentation: it owns none of the date state, just the ‹ date › shell
+ * and a slot for whatever action buttons that surface needs (Save, Copy,
+ * Paste, …) — those differ per surface and stay in the caller.
+ */
+export function DayLogHeader({
+  date,
+  today,
+  onPrev,
+  onNext,
+  prevLabel,
+  nextLabel,
+  children,
+}: {
+  date: string;
+  today: string;
+  onPrev: () => void;
+  onNext: () => void;
+  prevLabel: string;
+  nextLabel: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-4 py-3">
+      <button
+        type="button"
+        onClick={onPrev}
+        aria-label={prevLabel}
+        className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
+      >
+        ‹
+      </button>
+      <div className="text-sm font-medium">{date === today ? "Today" : date}</div>
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={date >= today}
+        aria-label={nextLabel}
+        className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
+      >
+        ›
+      </button>
+      {children}
+    </div>
+  );
+}
+
+/** "8:14 AM" — an exact time, never a rounded label like "Noon": which record
+ *  a click reopens must be unambiguous, not approximate. */
+export function clockLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export interface SavedRound {
+  /** the real loggedAt timestamp — the actual key a round is fetched by,
+   *  never a list position (a habit added or removed since does not shift
+   *  which round this points at). */
+  at: string;
+}
+
+/**
+ * The row of "8:14 AM" / "12:03 PM" links for a day that already has more
+ * than one saved round. Selecting one is a read-only look-back — see the
+ * caller for how it renders that round's values — never a live edit
+ * surface, so glancing at an old round can never overwrite it by accident.
+ */
+export function SavedRounds({
+  rounds,
+  activeAt,
+  onSelect,
+  onBackToToday,
+}: {
+  rounds: SavedRound[];
+  activeAt: string | null;
+  onSelect: (at: string) => void;
+  onBackToToday: () => void;
+}) {
+  // toLocaleTimeString's exact output (whether "11:13" or "11:13 AM") can
+  // differ between the server's ICU build and the browser's — rendering it
+  // during SSR risks a hydration mismatch over a label, not the data. A
+  // placeholder until mount costs one frame and sidesteps that entirely.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  if (rounds.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-800 bg-neutral-900/40 px-4 py-2 text-xs">
+      <span className="text-neutral-400">Saved:</span>
+      {rounds.map((r) => (
+        <button
+          key={r.at}
+          type="button"
+          onClick={() => onSelect(r.at)}
+          aria-pressed={activeAt === r.at}
+          className={`rounded px-2 py-0.5 ${
+            activeAt === r.at
+              ? "bg-amber-700 text-amber-50"
+              : "border border-neutral-700 text-neutral-300 hover:border-neutral-500"
+          }`}
+        >
+          {mounted ? clockLabel(r.at) : "…"}
+        </button>
+      ))}
+      {activeAt && (
+        <button
+          type="button"
+          onClick={onBackToToday}
+          className="ml-auto text-neutral-400 underline hover:text-neutral-200"
+        >
+          Back to the current entry
+        </button>
+      )}
+    </div>
+  );
+}

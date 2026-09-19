@@ -24,6 +24,10 @@
  *  - Skippable and non-blocking: "Skip today's read" records nothing.
  *  - A day scroller, so a missed day can be filled in later. The same control
  *    quick-log.tsx uses, for the same reason.
+ *  - Save never clears the boxes — it used to, and it read as "my reading
+ *    just vanished" even though `savePiemReading` had already written it to
+ *    piem_logs (kept forever) and piem_ratings (the latest-per-day view). Add
+ *    is the explicit "start a fresh round" action; see its own comment below.
  */
 "use client";
 
@@ -31,8 +35,9 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { savePiemReading } from "@/app/piem-actions";
 import type { Area } from "@/lib/piem";
-import type { PiemRating } from "@/lib/store/types";
+import type { PiemLog, PiemRating } from "@/lib/store/types";
 import { shiftDate } from "@/lib/measurements";
+import { DayLogHeader, SavedRounds, clockLabel } from "@/components/day-log-header";
 
 /** What a stepper press assumes it's starting from on a blank box. */
 const DEFAULT_READING = 5;
@@ -40,10 +45,15 @@ const DEFAULT_READING = 5;
 export function PiemQuickEntry({
   areas,
   initial,
+  logs,
   today,
 }: {
   areas: Area[];
   initial: PiemRating[];
+  /** the full timestamped history — piem_logs, never overwritten — used only
+   *  to list and re-open past rounds; today's editable boxes still come
+   *  from `initial`, the latest-per-day view. */
+  logs: PiemLog[];
   today: string;
 }) {
   const [date, setDate] = useState(today);
@@ -65,19 +75,24 @@ export function PiemQuickEntry({
     valuesFor(today),
   );
   const [skipped, setSkipped] = useState(false);
-  /** the last Save landed and nothing has been touched since */
+  /** the last Save/Add landed and nothing has been touched since */
   const [saved, setSaved] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   /** The day Copy was last pressed on, or null if nothing's been copied yet. */
   const [copySource, setCopySource] = useState<string | null>(null);
+  /** The round currently being LOOKED AT, by its real loggedAt — never a
+   *  list position. null means "today's editable boxes", not a saved round.
+   *  Read-only: selecting a round never edits it. */
+  const [viewingRoundAt, setViewingRoundAt] = useState<string | null>(null);
 
   function goToDay(next: string) {
     setDate(next);
     setValues(valuesFor(next));
     setSaved(false);
     setSavedAt(null);
+    setViewingRoundAt(null);
   }
 
   // Typing only updates local state now — nothing is written until Save. A read
@@ -157,7 +172,20 @@ export function PiemQuickEntry({
     .filter(({ raw, n }) => raw !== "" && Number.isInteger(n) && n >= 1 && n <= 10)
     .map(({ areaId, n }) => ({ areaId, value: n }));
 
-  function save() {
+  /**
+   * Save and Add both write the same way — `savePiemReading` already appends
+   * to piem_logs (kept forever, one row per area) AND upserts piem_ratings
+   * (the latest-per-day view) on every call, so nothing here decides what
+   * gets kept; that was already true before this rewrite. The only
+   * difference is what happens on screen afterward:
+   *  - Save: nothing changes. What's in the boxes stays in the boxes —
+   *    it is already written, so there is nothing left to protect by
+   *    clearing it.
+   *  - Add: the boxes clear, ready for a distinct next reading. Safe to do
+   *    because the round just finished is already durable in piem_logs by
+   *    the time this runs, keyed by the loggedAt this same call returns.
+   */
+  function doSave(thenClear: boolean) {
     if (filled.length === 0) return;
     setSaveProblem(null);
     startTransition(async () => {
@@ -171,42 +199,65 @@ export function PiemQuickEntry({
         at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
       );
       setSaved(true);
-      // Back to blank, ready for the next read. A reading can be given many
-      // times a day, and leaving the last one in the boxes invites saving the
-      // same numbers twice by accident.
-      setValues({});
+      if (thenClear) setValues({});
     });
   }
 
+  /** Every distinct saved round for this date, oldest first, by its real
+   *  timestamp — never by position, so an area added or removed since
+   *  cannot point this at the wrong round. */
+  const rounds = (() => {
+    const seen = new Set<string>();
+    const list: { at: string }[] = [];
+    for (const l of logs) {
+      if (l.observedOn !== date || seen.has(l.loggedAt)) continue;
+      seen.add(l.loggedAt);
+      list.push({ at: l.loggedAt });
+    }
+    return list.sort((a, b) => a.at.localeCompare(b.at));
+  })();
+
+  const viewing = viewingRoundAt
+    ? new Map(
+        logs
+          .filter((l) => l.observedOn === date && l.loggedAt === viewingRoundAt)
+          .map((l) => [l.areaId, l.value] as const),
+      )
+    : null;
+
   return (
-    <section className="mb-6 rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-      {/* Same header bar as the habits table (quick-log.tsx), so the two
-          day-scrollers on this page read as one shared control, not two. */}
-      <div className="-mx-4 -mt-4 mb-3 flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
+    <section aria-label="Daily reading" className="mb-6 rounded-lg border border-neutral-800 bg-neutral-950">
+      {/* Same header bar as the habits table (quick-log.tsx) — a shared
+          component now, so the two read as one control, not two. */}
+      <DayLogHeader
+        date={date}
+        today={today}
+        onPrev={() => goToDay(shiftDate(date, -1))}
+        onNext={() => goToDay(shiftDate(date, 1))}
+        prevLabel="Quick read, earlier day"
+        nextLabel="Quick read, later day"
+      >
         <button
           type="button"
-          onClick={() => goToDay(shiftDate(date, -1))}
-          aria-label="Quick read, earlier day"
-          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
+          onClick={() => doSave(false)}
+          disabled={pending || filled.length === 0}
+          className="ml-auto rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
-          ‹
+          {saved ? "Saved" : "Save"}
         </button>
-        <div className="text-sm font-medium">
-          {date === today ? "Today" : date}
-        </div>
         <button
           type="button"
-          onClick={() => goToDay(shiftDate(date, 1))}
-          disabled={date >= today}
-          aria-label="Quick read, later day"
-          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
+          onClick={() => doSave(true)}
+          disabled={pending || filled.length === 0}
+          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+          title="Keep this reading as its own record and start a fresh one"
         >
-          ›
+          Add
         </button>
         <button
           type="button"
           onClick={copyDay}
-          className="ml-auto rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
         >
           Copy
         </button>
@@ -224,91 +275,109 @@ export function PiemQuickEntry({
         >
           See analysis
         </Link>
-      </div>
-      <fieldset>
+      </DayLogHeader>
+
+      <SavedRounds
+        rounds={rounds}
+        activeAt={viewingRoundAt}
+        onSelect={setViewingRoundAt}
+        onBackToToday={() => setViewingRoundAt(null)}
+      />
+
+      <fieldset className="p-4">
         {/* Visually hidden: the header bar above already shows which day this
             is, but the fieldset still needs an accessible name of its own —
             "quick read" is how the group is found by role elsewhere. */}
         <legend className="sr-only">
           {date === today ? "Today's quick read" : `Quick read for ${date}`}
         </legend>
-        <p className="mb-3 text-xs text-neutral-400">
-          1 to 10, first instinct — how each area feels today. Leave any blank,
-          or use the arrows: either one starts from 5, the normal reading.
-        </p>
-        <div className="flex flex-wrap items-end gap-4">
-          {areas.map((area) => (
-            <label key={area.id} className="flex flex-col gap-1">
-              <span className="text-xs text-neutral-300">{area.name}</span>
-              <div className="flex items-center gap-1">
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  step={1}
-                  inputMode="numeric"
-                  value={values[area.id] ?? ""}
-                  placeholder="–"
-                  aria-label={`${area.name}, 1 to 10`}
-                  onChange={(e) => set(area.id, e.target.value)}
+
+        {viewing ? (
+          <div className="flex flex-wrap items-end gap-4">
+            {areas.map((area) => (
+              <div key={area.id} className="flex flex-col gap-1">
+                <span className="text-xs text-neutral-300">{area.name}</span>
+                <div
                   style={{ borderColor: area.colour }}
-                  className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                />
-                {/* One stepper, not two — the box's own native spinner is
-                    switched off above so this is the only up/down control,
-                    and it can be sized for an easy tap/click. Each press
-                    starts from 5 on a blank box — see the top-of-file note. */}
-                <span className="flex flex-col">
-                  <button
-                    type="button"
-                    onClick={() => step(area.id, 1)}
-                    aria-label={`${area.name} up`}
-                    className="h-6 w-6 rounded text-sm leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => step(area.id, -1)}
-                    aria-label={`${area.name} down`}
-                    className="h-6 w-6 rounded text-sm leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-                  >
-                    ▼
-                  </button>
-                </span>
+                  className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100"
+                >
+                  {viewing.get(area.id) ?? "—"}
+                </div>
               </div>
-            </label>
-          ))}
-          {/* Offering "skip" straight after a save would be about a reading
-              that has already been given. */}
-          {!saved && (
-            <button
-              type="button"
-              onClick={() => setSkipped(true)}
-              className="ml-auto self-center text-xs text-neutral-400 hover:text-neutral-200"
-            >
-              Skip today&apos;s read
-            </button>
-          )}
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={save}
-            disabled={pending || filled.length === 0}
-            className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
-          >
-            {saved ? "Saved" : "Save reading"}
-          </button>
-          <span className="text-xs text-neutral-400">
-            You can save a reading more than once a day — each is kept.
-          </span>
-          {savedAt && (
-            <span className="text-xs text-neutral-400" role="status">
-              Saved at {savedAt}.
+            ))}
+            <span className="self-center text-[10px] uppercase tracking-wide text-neutral-500">
+              saved {clockLabel(viewingRoundAt!)}
             </span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-neutral-400">
+              1 to 10, first instinct — how each area feels today. Leave any blank,
+              or use the arrows: either one starts from 5, the normal reading.
+            </p>
+            <div className="flex flex-wrap items-end gap-4">
+              {areas.map((area) => (
+                <label key={area.id} className="flex flex-col gap-1">
+                  <span className="text-xs text-neutral-300">{area.name}</span>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      step={1}
+                      inputMode="numeric"
+                      value={values[area.id] ?? ""}
+                      placeholder="–"
+                      aria-label={`${area.name}, 1 to 10`}
+                      onChange={(e) => set(area.id, e.target.value)}
+                      style={{ borderColor: area.colour }}
+                      className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
+                    {/* One stepper, not two — the box's own native spinner is
+                        switched off above so this is the only up/down control,
+                        and it can be sized for an easy tap/click. Each press
+                        starts from 5 on a blank box — see the top-of-file note. */}
+                    <span className="flex flex-col">
+                      <button
+                        type="button"
+                        onClick={() => step(area.id, 1)}
+                        aria-label={`${area.name} up`}
+                        className="h-6 w-6 rounded text-sm leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                      >
+                        ▲
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => step(area.id, -1)}
+                        aria-label={`${area.name} down`}
+                        className="h-6 w-6 rounded text-sm leading-none text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                      >
+                        ▼
+                      </button>
+                    </span>
+                  </div>
+                </label>
+              ))}
+              {/* Offering "skip" straight after a save would be about a reading
+                  that has already been given. */}
+              {!saved && (
+                <button
+                  type="button"
+                  onClick={() => setSkipped(true)}
+                  className="ml-auto self-center text-xs text-neutral-400 hover:text-neutral-200"
+                >
+                  Skip today&apos;s read
+                </button>
+              )}
+            </div>
+            {savedAt && (
+              <p className="mt-3 text-xs text-neutral-400" role="status">
+                Saved at {savedAt}. You can save a reading more than once a
+                day — each is kept.
+              </p>
+            )}
+          </>
+        )}
         {saveProblem && (
           <p className="mt-3 text-xs text-amber-400" role="status">
             Not saved — {saveProblem}. What you typed is still here.
