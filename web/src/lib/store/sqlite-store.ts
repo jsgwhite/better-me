@@ -510,6 +510,47 @@ export class SqliteStore implements Store {
     return { id, ...e };
   }
 
+  /** Delete every entry_logs row from one round — every metric shares the
+   *  same loggedAt, which is exactly how a round is identified elsewhere. */
+  async deleteEntryLogRound(observedOn: string, loggedAt: string): Promise<void> {
+    this.db
+      .prepare(`DELETE FROM entry_logs WHERE observed_on = ? AND logged_at = ?`)
+      .run(observedOn, loggedAt);
+  }
+
+  /**
+   * Delete every piem_logs row from one round, by the same shared-timestamp
+   * key savePiemReading already stamps them with — then, for each area that
+   * round touched, recompute piem_ratings (the latest-per-day view) from
+   * whatever's left. Skipping this step would leave piem_ratings quietly
+   * pointing at a reading that no longer exists in the history it's
+   * supposed to summarize.
+   */
+  async deletePiemLogRound(observedOn: string, loggedAt: string): Promise<void> {
+    const areas = this.db
+      .prepare(`SELECT DISTINCT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+      .all(observedOn, loggedAt) as { area_id: string }[];
+    this.db
+      .prepare(`DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+      .run(observedOn, loggedAt);
+    for (const { area_id } of areas) {
+      const latest = this.db
+        .prepare(
+          `SELECT value FROM piem_logs WHERE observed_on = ? AND area_id = ? ORDER BY logged_at DESC LIMIT 1`,
+        )
+        .get(observedOn, area_id) as { value: number } | undefined;
+      if (latest) {
+        this.db
+          .prepare(`INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`)
+          .run(observedOn, area_id, latest.value);
+      } else {
+        this.db
+          .prepare(`DELETE FROM piem_ratings WHERE observed_on = ? AND area_id = ?`)
+          .run(observedOn, area_id);
+      }
+    }
+  }
+
   async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
     const id = newId("in");
     this.db

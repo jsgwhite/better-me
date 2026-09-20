@@ -12,11 +12,17 @@
  *  3. "Same as yesterday" only prefills quantities and durations. Copying a
  *     mood forward fabricates emotional data.
  *  4. Copy shows a diff and must be confirmed, rather than silently writing.
+ *
+ * Save button: everything here already autosaves per keystroke (`write()`
+ * below), so Save has nothing left to persist. What it actually does is what
+ * used to be a separate "Finish round" action: promote whatever's on screen
+ * into its own permanent record and clear the boxes for a new one — one
+ * button, not two, matching the daily reading's.
  */
 "use client";
 
-import { useState } from "react";
-import { saveEntry, addEntryLog } from "@/app/log-actions";
+import { useEffect, useState } from "react";
+import { saveEntry, addEntryLog, deleteEntryLogRound } from "@/app/log-actions";
 import {
   KIND_LABEL,
   isPrefillable,
@@ -26,7 +32,8 @@ import {
   type Metric,
 } from "@/lib/measurements";
 import type { EntryLog } from "@/lib/store/types";
-import { DayLogHeader, SavedRounds, clockLabel } from "@/components/day-log-header";
+import { DayLogHeader, SavedRounds } from "@/components/day-log-header";
+import { getHideCopyPaste, setHideCopyPaste, onHideCopyPasteChange } from "@/lib/settings";
 
 const VERDICT_STYLE: Record<string, string> = {
   met: "text-emerald-400",
@@ -57,16 +64,17 @@ export function QuickLog({
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
-  // For the passive "saved as you type" status line — every write already
-  // autosaves, so there is nothing for a Save button to do here that isn't
-  // already done; a button that fires and changes nothing was worse than no
-  // button (a real UX review caught this: two identically-styled primary
-  // buttons on the page, one of which was decorative).
-  const [lastWriteAt, setLastWriteAt] = useState<string | null>(null);
   // The round currently being LOOKED AT, by its real loggedAt — never a list
   // position. null means "the current, editable entry for this date", not
   // any particular saved round. Read-only: selecting a round never edits it.
   const [viewingRoundAt, setViewingRoundAt] = useState<string | null>(null);
+  // A cosmetic preference (not app state), so it only settles in after
+  // mount; defaulting to "shown" until then costs nothing.
+  const [hideCopyPaste, setHideCopyPasteState] = useState(false);
+  useEffect(() => {
+    setHideCopyPasteState(getHideCopyPaste());
+    return onHideCopyPasteChange(setHideCopyPasteState);
+  }, []);
 
   const entryFor = (metricId: string, on: string) =>
     entries.find((e) => e.metricId === metricId && e.observedOn === on);
@@ -98,7 +106,6 @@ export function QuickLog({
     void saveEntry(next).then((r) =>
       setSaveProblem(r.saved ? null : (r.reason ?? "it did not save")),
     );
-    setLastWriteAt(new Date().toISOString());
   }
 
   const setValue = (id: string, value: number) =>
@@ -111,9 +118,9 @@ export function QuickLog({
    * there is no reason a day's single QuickLog row should be the ceiling.
    *
    * `loggedAt`, when given, is a shared timestamp several metrics logged
-   * together (via `addRound`) all get stamped with — that shared value is
-   * what makes them one "round" to re-open later, rather than several
-   * unrelated single logs that happened to land close together.
+   * together (via `save`) all get stamped with — that shared value is what
+   * makes them one "round" to re-open later, rather than several unrelated
+   * single logs that happened to land close together.
    */
   function logAgain(metricId: string, value: number | undefined, loggedAt?: string) {
     const at = loggedAt ?? new Date().toISOString();
@@ -136,15 +143,12 @@ export function QuickLog({
   }
 
   /**
-   * Finish round: the explicit "I'm done with this round, start a fresh
-   * one." What is currently on screen is promoted into its own permanent
+   * Save: what is currently on screen is promoted into its own permanent
    * EntryLog record (one per logged metric, all sharing one timestamp — see
    * `logAgain`) before the boxes clear, so the round just finished is never
-   * silently overwritten by whatever gets typed into the next one. This is
-   * the only button in this header that changes anything — a plain "Save"
-   * had nothing left to do once autosave already wrote every keystroke.
+   * silently overwritten by whatever gets typed into the next one.
    */
-  function finishRound() {
+  function save() {
     const loggedNow = metrics.filter(
       (m) => entryFor(m.id, date)?.state === "logged",
     );
@@ -155,6 +159,16 @@ export function QuickLog({
       if (e) logAgain(m.id, e.value, roundAt);
     }
     setEntries((prev) => prev.filter((e) => e.observedOn !== date));
+  }
+
+  function deleteRound(at: string) {
+    setEntryLogs((prev) =>
+      prev.filter((l) => !(l.observedOn === date && l.loggedAt === at)),
+    );
+    setViewingRoundAt(null);
+    void deleteEntryLogRound(date, at).then((r) => {
+      if (!r.saved) setSaveProblem(r.reason ?? "the delete did not complete");
+    });
   }
 
   /** Every distinct saved round for this date, oldest first, by its real
@@ -229,7 +243,6 @@ export function QuickLog({
       <DayLogHeader
         headingId="habits-log-heading"
         title="Habits log"
-        subtitle="Autosaves as you type — there's no Save button to press."
         date={date}
         today={today}
         onPrev={() => goToDay(shiftDate(date, -1))}
@@ -237,131 +250,115 @@ export function QuickLog({
         prevLabel="Previous day"
         nextLabel="Next day"
       >
-        <span className="ml-auto text-xs text-neutral-400" role="status">
+        <span className="ml-auto text-xs text-neutral-400">
           {answered} of {metrics.length} answered
-          {lastWriteAt && ` · saved ${clockLabel(lastWriteAt)}`}
         </span>
         <button
-          onClick={finishRound}
+          onClick={save}
           disabled={answered === 0}
           className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
-          Finish round
+          Save
         </button>
+        {!hideCopyPaste && (
+          <>
+            <button
+              onClick={copyDay}
+              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+            >
+              Copy
+            </button>
+            <button
+              onClick={pasteDay}
+              disabled={!copySource || copySource === date}
+              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+            >
+              Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
+            </button>
+          </>
+        )}
         <button
-          onClick={copyDay}
-          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+          onClick={() => setHideCopyPaste(!hideCopyPaste)}
+          className="text-xs text-neutral-400 underline hover:text-neutral-200"
         >
-          Copy
-        </button>
-        <button
-          onClick={pasteDay}
-          disabled={!copySource || copySource === date}
-          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
-        >
-          Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
+          {hideCopyPaste ? "Show copy/paste" : "Hide copy/paste"}
         </button>
       </DayLogHeader>
-      <p className="border-b border-neutral-800 bg-neutral-900/30 px-4 py-2 text-xs text-neutral-400">
-        <strong className="text-neutral-300">Finish round</strong> keeps what&apos;s
-        here as its own entry and clears the boxes for a new one — for logging
-        this table more than once today.
-      </p>
 
       <SavedRounds
         rounds={rounds}
         activeAt={viewingRoundAt}
-        onSelect={setViewingRoundAt}
+        onSelect={(at) => setViewingRoundAt((cur) => (cur === at ? null : at))}
         onBackToToday={() => setViewingRoundAt(null)}
+        onDelete={deleteRound}
       />
 
-      {viewing ? (
-        <ul className="divide-y divide-neutral-800">
-          {metrics.map((m) => {
-            const value = viewing.get(m.id);
-            return (
-              <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="w-28 shrink-0">
-                  <div className="text-sm">{m.name}</div>
-                  <div className="text-[10px] uppercase tracking-wide text-neutral-400">
-                    {KIND_LABEL[m.valueKind]}
-                  </div>
+      <ul className="divide-y divide-neutral-800">
+        {metrics.map((m) => {
+          const liveEntry = entryFor(m.id, date);
+          const roundEntry: Entry | undefined = viewing?.has(m.id)
+            ? { metricId: m.id, observedOn: date, state: "logged", value: viewing.get(m.id) }
+            : undefined;
+          const entry = viewing ? roundEntry : liveEntry;
+          const verdict = viewing ? "none" : verdictFor(m, entry);
+          const extraLogs = logsFor(m.id, date);
+          return (
+            <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+              <div className="w-28 shrink-0">
+                <div className="text-sm">{m.name}</div>
+                <div className="text-[10px] uppercase tracking-wide text-neutral-400">
+                  {KIND_LABEL[m.valueKind]}
                 </div>
-                <div className="flex-1 text-sm text-neutral-200">
-                  {value === undefined
-                    ? "—"
-                    : m.valueKind === "bool"
-                      ? value > 0
-                        ? "yes"
-                        : "no"
-                      : `${value}${m.unit ? ` ${m.unit}` : ""}`}
-                </div>
-                <span className="shrink-0 text-[10px] uppercase tracking-wide text-neutral-500">
-                  saved {clockLabel(viewingRoundAt!)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <ul className="divide-y divide-neutral-800">
-          {metrics.map((m) => {
-            const entry = entryFor(m.id, date);
-            const verdict = verdictFor(m, entry);
-            const extraLogs = logsFor(m.id, date);
-            return (
-              <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="w-28 shrink-0">
-                  <div className="text-sm">{m.name}</div>
-                  <div className="text-[10px] uppercase tracking-wide text-neutral-400">
-                    {KIND_LABEL[m.valueKind]}
-                  </div>
-                </div>
+              </div>
 
-                <div className="flex flex-1 items-center gap-2">
-                  <Control
-                    metric={m}
-                    entry={entry}
-                    onChange={(n) => setValue(m.id, n)}
-                  />
-                </div>
+              <div className="flex flex-1 items-center gap-2">
+                <Control
+                  metric={m}
+                  entry={entry}
+                  disabled={!!viewing}
+                  onChange={(n) => setValue(m.id, n)}
+                />
+              </div>
 
-                {/* Logging is not a quota: today's entry is never a ceiling —
-                    another log can always be added, and each one is counted,
-                    visibly, rather than silently overwriting the day's row. */}
-                {entry?.state === "logged" && (
+              {!viewing && (
+                <>
+                  {/* Logging is not a quota: today's entry is never a ceiling —
+                      another log can always be added, and each one is counted,
+                      visibly, rather than silently overwriting the day's row. */}
+                  {entry?.state === "logged" && (
+                    <button
+                      onClick={() => logAgain(m.id, entry.value)}
+                      className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
+                    >
+                      {extraLogs.length > 0
+                        ? `log again (${extraLogs.length + 1} today)`
+                        : "log again"}
+                    </button>
+                  )}
+
                   <button
-                    onClick={() => logAgain(m.id, entry.value)}
-                    className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
+                    onClick={() => skip(m.id)}
+                    aria-label={`Skip ${m.name}`}
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                      entry?.state === "skipped"
+                        ? "bg-neutral-800 text-neutral-300"
+                        : "text-neutral-400 hover:text-neutral-400"
+                    }`}
                   >
-                    {extraLogs.length > 0
-                      ? `log again (${extraLogs.length + 1} today)`
-                      : "log again"}
+                    skip
                   </button>
-                )}
+                </>
+              )}
 
-                <button
-                  onClick={() => skip(m.id)}
-                  aria-label={`Skip ${m.name}`}
-                  className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
-                    entry?.state === "skipped"
-                      ? "bg-neutral-800 text-neutral-300"
-                      : "text-neutral-400 hover:text-neutral-400"
-                  }`}
-                >
-                  skip
-                </button>
-
-                <div
-                  className={`w-20 shrink-0 text-right text-xs ${VERDICT_STYLE[verdict]}`}
-                >
-                  {label(m, entry, verdict)}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+              <div
+                className={`w-20 shrink-0 text-right text-xs ${viewing ? "text-neutral-500" : VERDICT_STYLE[verdict]}`}
+              >
+                {label(m, entry, verdict)}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -376,14 +373,19 @@ function label(m: Metric, e: Entry | undefined, verdict: string) {
   return shown;
 }
 
-/** One control per valueKind. Gate G3 asserts all five render. */
+/** One control per valueKind. Gate G3 asserts all five render. `disabled`
+ *  reuses the exact same markup for a read-only saved round — never a
+ *  different summary layout — so looking at an old round looks like the
+ *  screen a moment before, just inert. */
 function Control({
   metric,
   entry,
+  disabled = false,
   onChange,
 }: {
   metric: Metric;
   entry: Entry | undefined;
+  disabled?: boolean;
   onChange: (n: number) => void;
 }) {
   const logged = entry?.state === "logged";
@@ -400,12 +402,13 @@ function Control({
           ].map((o) => (
             <button
               key={o.v}
+              disabled={disabled}
               aria-pressed={value === o.v}
               onClick={() => onChange(o.v)}
-              className={`rounded border px-2.5 py-1 text-xs ${
+              className={`rounded border px-2.5 py-1 text-xs disabled:cursor-not-allowed ${
                 value === o.v
                   ? "border-emerald-600 bg-emerald-900/40 text-emerald-300"
-                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500 disabled:hover:border-neutral-700"
               }`}
             >
               {o.t}
@@ -418,9 +421,10 @@ function Control({
       return (
         <div className="flex items-center gap-1.5">
           <button
+            disabled={disabled}
             aria-label={`Decrease ${metric.name}`}
             onClick={() => onChange(Math.max(0, (value ?? 0) - 1))}
-            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700"
           >
             −
           </button>
@@ -428,9 +432,10 @@ function Control({
             {value ?? "–"}
           </span>
           <button
+            disabled={disabled}
             aria-label={`Increase ${metric.name}`}
             onClick={() => onChange((value ?? 0) + 1)}
-            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700"
           >
             +
           </button>
@@ -448,12 +453,13 @@ function Control({
           {Array.from({ length: 11 }, (_, n) => (
             <button
               key={n}
+              disabled={disabled}
               aria-pressed={value === n}
               onClick={() => onChange(n)}
-              className={`h-6 w-6 rounded text-[11px] tabular-nums ${
+              className={`h-6 w-6 rounded text-[11px] tabular-nums disabled:cursor-not-allowed ${
                 value === n
                   ? "bg-amber-700 text-amber-50"
-                  : "bg-neutral-900 text-neutral-400 hover:bg-neutral-800"
+                  : "bg-neutral-900 text-neutral-400 hover:bg-neutral-800 disabled:hover:bg-neutral-900"
               }`}
             >
               {n}
@@ -468,13 +474,14 @@ function Control({
         <input
           type="number"
           inputMode="decimal"
+          disabled={disabled}
           aria-label={label}
           value={value ?? ""}
           placeholder="–"
           onChange={(e) =>
             e.target.value !== "" && onChange(Number(e.target.value))
           }
-          className="w-24 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm tabular-nums outline-none focus:border-amber-600"
+          className="w-24 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm tabular-nums outline-none focus:border-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
         />
       );
   }

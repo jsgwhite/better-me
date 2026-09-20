@@ -38,7 +38,9 @@ test("P2 a value persists across a reload after an explicit Save", async ({ page
   await physical.fill("8");
   // No autosave: typing alone must NOT persist — Save is a deliberate act.
   await reading.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(reading.getByRole("status")).toContainText(/Saved at/);
+  // Save clears the boxes (it also starts a fresh round) — the reload below
+  // is what actually proves the value landed, not anything shown right now.
+  await expect(physical).toHaveValue("");
 
   await page.reload();
   await expect(
@@ -50,9 +52,6 @@ test("P2 a value persists across a reload after an explicit Save", async ({ page
   await page.getByRole("region", { name: "Daily reading" })
     .getByRole("button", { name: "Save", exact: true })
     .click();
-  await expect(
-    page.getByRole("region", { name: "Daily reading" }).getByRole("status"),
-  ).toContainText(/Saved at/);
   await page.reload();
   await expect(
     page.getByRole("spinbutton", { name: /Physical, 1 to 10/i }),

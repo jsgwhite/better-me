@@ -97,17 +97,31 @@ export interface SavedRound {
  * than one saved round. Selecting one is a read-only look-back — see the
  * caller for how it renders that round's values — never a live edit
  * surface, so glancing at an old round can never overwrite it by accident.
+ *
+ * Clicking the ALREADY-active chip deselects it — the caller wires that in
+ * its own onSelect (toggling rather than always setting), so this component
+ * stays a dumb list of buttons. While a round is active, an Edit link (back
+ * to the current, writable entry) and a Delete link (with an inline
+ * confirm — no browser confirm(), no surprise) sit next to it.
  */
 export function SavedRounds({
   rounds,
   activeAt,
   onSelect,
   onBackToToday,
+  onDelete,
+  trailing,
 }: {
   rounds: SavedRound[];
   activeAt: string | null;
   onSelect: (at: string) => void;
   onBackToToday: () => void;
+  /** omit to hide Delete entirely (a surface with nothing worth deleting
+   *  yet, or that doesn't support it) */
+  onDelete?: (at: string) => void;
+  /** rendered pinned to the right, always — even with zero rounds, so a
+   *  permanent link (e.g. "See analysis") always has the same home. */
+  trailing?: React.ReactNode;
 }) {
   // toLocaleTimeString's exact output (whether "11:13" or "11:13 AM") can
   // differ between the server's ICU build and the browser's — rendering it
@@ -115,16 +129,20 @@ export function SavedRounds({
   // placeholder until mount costs one frame and sidesteps that entirely.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  if (rounds.length === 0) return null;
+  if (rounds.length === 0 && !trailing) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-800 bg-neutral-900/40 px-4 py-2 text-xs">
-      <span className="text-neutral-400">Saved:</span>
+      {rounds.length > 0 && <span className="text-neutral-400">Saved:</span>}
       {rounds.map((r) => (
         <button
           key={r.at}
           type="button"
-          onClick={() => onSelect(r.at)}
+          onClick={() => {
+            setConfirmingDelete(false);
+            onSelect(r.at);
+          }}
           aria-pressed={activeAt === r.at}
           className={`rounded px-2 py-0.5 ${
             activeAt === r.at
@@ -135,15 +153,49 @@ export function SavedRounds({
           {mounted ? clockLabel(r.at) : "…"}
         </button>
       ))}
-      {activeAt && (
-        <button
-          type="button"
-          onClick={onBackToToday}
-          className="ml-auto text-neutral-400 underline hover:text-neutral-200"
-        >
-          Back to the current entry
-        </button>
-      )}
+      {activeAt &&
+        (confirmingDelete ? (
+          <span className="flex items-center gap-2 text-neutral-300">
+            Delete this round?
+            <button
+              type="button"
+              onClick={() => {
+                onDelete?.(activeAt);
+                setConfirmingDelete(false);
+              }}
+              className="font-medium text-amber-400 underline hover:text-amber-300"
+            >
+              Yes
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(false)}
+              className="underline hover:text-neutral-200"
+            >
+              Cancel
+            </button>
+          </span>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onBackToToday}
+              className="text-neutral-400 underline hover:text-neutral-200"
+            >
+              Edit
+            </button>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="text-neutral-400 underline hover:text-neutral-200"
+              >
+                Delete
+              </button>
+            )}
+          </>
+        ))}
+      {trailing && <span className="ml-auto">{trailing}</span>}
     </div>
   );
 }

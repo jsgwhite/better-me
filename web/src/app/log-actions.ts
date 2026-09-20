@@ -85,6 +85,29 @@ export async function addEntryLog(
   }
 }
 
+/** Permanently delete one saved round — every EntryLog sharing that exact
+ *  timestamp. The person's own undo for a mistaken Save; never touches the
+ *  day's live `entries` row, which is independent of any round. */
+export async function deleteEntryLogRound(
+  observedOn: string,
+  loggedAt: string,
+): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.deleteEntryLogRound(observedOn, loggedAt);
+    revalidatePath("/goals/log");
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the delete did not complete",
+    };
+  }
+}
+
 /** Remove a day's entry entirely — "not logged" is a state you can get back to. */
 export async function clearEntry(
   metricId: string,
