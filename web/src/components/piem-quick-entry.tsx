@@ -226,10 +226,13 @@ export function PiemQuickEntry({
     : null;
 
   return (
-    <section aria-label="Daily reading" className="mb-6 rounded-lg border border-neutral-800 bg-neutral-950">
+    <section aria-labelledby="daily-reading-heading" className="mb-6 rounded-lg border border-neutral-800 bg-neutral-950">
       {/* Same header bar as the habits table (quick-log.tsx) — a shared
           component now, so the two read as one control, not two. */}
       <DayLogHeader
+        headingId="daily-reading-heading"
+        title="Daily reading"
+        subtitle="1 to 10, first instinct — how each area feels."
         date={date}
         today={today}
         onPrev={() => goToDay(shiftDate(date, -1))}
@@ -250,9 +253,8 @@ export function PiemQuickEntry({
           onClick={() => doSave(true)}
           disabled={pending || filled.length === 0}
           className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
-          title="Keep this reading as its own record and start a fresh one"
         >
-          Add
+          Finish round
         </button>
         <button
           type="button"
@@ -276,6 +278,12 @@ export function PiemQuickEntry({
           See analysis
         </Link>
       </DayLogHeader>
+      <p className="border-b border-neutral-800 bg-neutral-900/30 px-4 py-2 text-xs text-neutral-400">
+        <strong className="text-neutral-300">Save</strong> keeps this reading
+        without clearing the boxes.{" "}
+        <strong className="text-neutral-300">Finish round</strong> keeps it too,
+        then clears them for a new reading — for logging more than once today.
+      </p>
 
       <SavedRounds
         rounds={rounds}

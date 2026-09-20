@@ -57,9 +57,12 @@ export function QuickLog({
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
-  // Purely cosmetic: the button reads "Saved" until the next write touches
-  // anything, then reverts to "Save".
-  const [justSaved, setJustSaved] = useState(false);
+  // For the passive "saved as you type" status line — every write already
+  // autosaves, so there is nothing for a Save button to do here that isn't
+  // already done; a button that fires and changes nothing was worse than no
+  // button (a real UX review caught this: two identically-styled primary
+  // buttons on the page, one of which was decorative).
+  const [lastWriteAt, setLastWriteAt] = useState<string | null>(null);
   // The round currently being LOOKED AT, by its real loggedAt — never a list
   // position. null means "the current, editable entry for this date", not
   // any particular saved round. Read-only: selecting a round never edits it.
@@ -95,7 +98,7 @@ export function QuickLog({
     void saveEntry(next).then((r) =>
       setSaveProblem(r.saved ? null : (r.reason ?? "it did not save")),
     );
-    setJustSaved(false);
+    setLastWriteAt(new Date().toISOString());
   }
 
   const setValue = (id: string, value: number) =>
@@ -133,26 +136,15 @@ export function QuickLog({
   }
 
   /**
-   * Save: purely a checkpoint. Everything in the boxes is already written —
-   * autosave does that on every keystroke — so this has nothing left to do
-   * but say so. It used to also clear the boxes, which is exactly the bug
-   * this was rewritten to fix: the numbers were still safe on the server,
-   * but blanking the SCREEN right after Save reads as "my data just
-   * vanished." Now nothing on screen changes when you press it.
+   * Finish round: the explicit "I'm done with this round, start a fresh
+   * one." What is currently on screen is promoted into its own permanent
+   * EntryLog record (one per logged metric, all sharing one timestamp — see
+   * `logAgain`) before the boxes clear, so the round just finished is never
+   * silently overwritten by whatever gets typed into the next one. This is
+   * the only button in this header that changes anything — a plain "Save"
+   * had nothing left to do once autosave already wrote every keystroke.
    */
-  function markSaved() {
-    if (answered === 0) return;
-    setJustSaved(true);
-  }
-
-  /**
-   * Add: the explicit "I'm done with this round, start a fresh one." What is
-   * currently on screen is promoted into its own permanent EntryLog record
-   * (one per logged metric, all sharing one timestamp — see `logAgain`)
-   * before the boxes clear, so the round just finished is never silently
-   * overwritten by whatever gets typed into the next one.
-   */
-  function addRound() {
+  function finishRound() {
     const loggedNow = metrics.filter(
       (m) => entryFor(m.id, date)?.state === "logged",
     );
@@ -162,7 +154,6 @@ export function QuickLog({
       const e = entryFor(m.id, date);
       if (e) logAgain(m.id, e.value, roundAt);
     }
-    setJustSaved(false);
     setEntries((prev) => prev.filter((e) => e.observedOn !== date));
   }
 
@@ -222,12 +213,11 @@ export function QuickLog({
 
   function goToDay(next: string) {
     setDate(next);
-    setJustSaved(false);
     setViewingRoundAt(null);
   }
 
   return (
-    <section aria-label="Habits log" className="rounded-lg border border-neutral-800 bg-neutral-950">
+    <section aria-labelledby="habits-log-heading" className="rounded-lg border border-neutral-800 bg-neutral-950">
       {saveProblem && (
         <p
           role="status"
@@ -237,6 +227,9 @@ export function QuickLog({
         </p>
       )}
       <DayLogHeader
+        headingId="habits-log-heading"
+        title="Habits log"
+        subtitle="Autosaves as you type — there's no Save button to press."
         date={date}
         today={today}
         onPrev={() => goToDay(shiftDate(date, -1))}
@@ -244,23 +237,16 @@ export function QuickLog({
         prevLabel="Previous day"
         nextLabel="Next day"
       >
-        <span className="ml-auto text-xs text-neutral-400">
+        <span className="ml-auto text-xs text-neutral-400" role="status">
           {answered} of {metrics.length} answered
+          {lastWriteAt && ` · saved ${clockLabel(lastWriteAt)}`}
         </span>
         <button
-          onClick={markSaved}
+          onClick={finishRound}
           disabled={answered === 0}
           className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
-          {justSaved ? "Saved" : "Save"}
-        </button>
-        <button
-          onClick={addRound}
-          disabled={answered === 0}
-          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
-          title="Keep what's here as its own record and start a fresh entry"
-        >
-          Add
+          Finish round
         </button>
         <button
           onClick={copyDay}
@@ -276,6 +262,11 @@ export function QuickLog({
           Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
         </button>
       </DayLogHeader>
+      <p className="border-b border-neutral-800 bg-neutral-900/30 px-4 py-2 text-xs text-neutral-400">
+        <strong className="text-neutral-300">Finish round</strong> keeps what&apos;s
+        here as its own entry and clears the boxes for a new one — for logging
+        this table more than once today.
+      </p>
 
       <SavedRounds
         rounds={rounds}

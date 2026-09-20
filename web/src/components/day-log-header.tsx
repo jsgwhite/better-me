@@ -14,6 +14,9 @@ import { useEffect, useState } from "react";
  * Paste, …) — those differ per surface and stay in the caller.
  */
 export function DayLogHeader({
+  headingId,
+  title,
+  subtitle,
   date,
   today,
   onPrev,
@@ -22,6 +25,16 @@ export function DayLogHeader({
   nextLabel,
   children,
 }: {
+  /** id the enclosing <section> points at with aria-labelledby — the
+   *  heading rendered here IS the section's accessible name, so the two
+   *  must never drift (that's why this is one prop, not two strings kept
+   *  in sync by hand). */
+  headingId: string;
+  /** Visible, not just announced: two identical cards with only a
+   *  screen-reader-only label read as one confused thing, not two. */
+  title: string;
+  /** One line under the title — what this table is and isn't. */
+  subtitle?: string;
   date: string;
   today: string;
   onPrev: () => void;
@@ -31,26 +44,34 @@ export function DayLogHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-4 py-3">
-      <button
-        type="button"
-        onClick={onPrev}
-        aria-label={prevLabel}
-        className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
-      >
-        ‹
-      </button>
-      <div className="text-sm font-medium">{date === today ? "Today" : date}</div>
-      <button
-        type="button"
-        onClick={onNext}
-        disabled={date >= today}
-        aria-label={nextLabel}
-        className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
-      >
-        ›
-      </button>
-      {children}
+    <div className="border-b border-neutral-800">
+      <div className="px-4 pt-3">
+        <h2 id={headingId} className="text-sm font-semibold text-neutral-100">
+          {title}
+        </h2>
+        {subtitle && <p className="mt-0.5 text-xs text-neutral-400">{subtitle}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <button
+          type="button"
+          onClick={onPrev}
+          aria-label={prevLabel}
+          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
+        >
+          ‹
+        </button>
+        <div className="text-sm font-medium">{date === today ? "Today" : date}</div>
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={date >= today}
+          aria-label={nextLabel}
+          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
+        >
+          ›
+        </button>
+        {children}
+      </div>
     </div>
   );
 }
