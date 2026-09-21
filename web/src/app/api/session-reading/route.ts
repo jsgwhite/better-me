@@ -68,10 +68,17 @@ export async function POST(req: Request): Promise<Response> {
   if (!session) {
     return new Response("No such session.", { status: 404 });
   }
+  // A real whisper capture (transcripts table) if one exists; otherwise the
+  // session's own summary — which is not a paraphrase, it's built directly
+  // from the person's own typed/dictated turns, and the page already shows
+  // it verbatim as "What you said". Most live sessions are typed rather
+  // than voice-captured, so THIS is the source that actually has content
+  // for the common case — found live, testing against a real typed
+  // session that had no transcripts row at all.
   const transcript = snap.transcripts.find((t) => t.sessionId === sessionId);
   const transcriptText = transcript
     ? transcript.segments.map((s) => s.text.trim()).join(" ")
-    : "";
+    : (session.summary ?? "").trim();
 
   // 1. GATE — deterministic, before any call, and not configurable away.
   const gate = readingGateFor(transcriptText, modalityId);
