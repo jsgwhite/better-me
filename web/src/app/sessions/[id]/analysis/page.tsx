@@ -86,8 +86,13 @@ export default async function SessionAnalysisPage({
         Session {session.ordinal} — what it left behind
       </h1>
       <p className="mb-2 max-w-prose text-sm text-neutral-400">
-        Everything below is what this session actually produced. Nothing here is
-        interpreted or scored.
+        {/* Was an unconditional claim: true when nothing on the page was
+            model-written, false the moment a reading exists — reordering
+            the analysis to the top of the page (right below this line)
+            made that gap impossible to miss rather than a technicality. */}
+        {analyses.length === 0
+          ? "Everything below is what this session actually produced. Nothing here is interpreted or scored."
+          : "Everything from “What you said” down is what this session actually produced, uninterpreted. Only the reading above it is a model's own words."}
       </p>
       {/* One line of series context, and only one. This screen's denominator is
           ONE session; anything more would be a comparison drawn from n = 1. */}
@@ -122,7 +127,13 @@ export default async function SessionAnalysisPage({
         </dl>
       </section>
 
-      {/* 2. what was said */}
+      {/* 2. the model's reading, if any — moved up here from the bottom of
+          the page: it's the reason most people open this page a second
+          time, and it was previously buried below the raw transcript, the
+          artefacts, and the topic list. */}
+      <ModalitySlot sessionId={id} analyses={analyses} />
+
+      {/* 3. what was said */}
       <section className="mb-8" aria-labelledby="said-h">
         <h2
           id="said-h"
@@ -152,10 +163,10 @@ export default async function SessionAnalysisPage({
         )}
       </section>
 
-      {/* 3. what was raised */}
+      {/* 4. what was raised */}
       <RaisedDuringSession raised={raised} />
 
-      {/* 3b. what came of what was raised */}
+      {/* 4b. what came of what was raised */}
       <section className="mb-8" aria-labelledby="came-h">
         <h2
           id="came-h"
@@ -174,7 +185,7 @@ export default async function SessionAnalysisPage({
         )}
       </section>
 
-      {/* 4. what was made */}
+      {/* 5. what was made */}
       <section className="mb-8" aria-labelledby="made-h">
         <h2
           id="made-h"
@@ -195,10 +206,10 @@ export default async function SessionAnalysisPage({
         )}
       </section>
 
-      {/* 4b. which approaches this session actually practised */}
+      {/* 5b. which approaches this session actually practised */}
       <ApproachesUsed artefacts={artefacts} scope="this session" />
 
-      {/* 5. topics, with their provenance stated */}
+      {/* 6. topics, with their provenance stated */}
       <section className="mb-8" aria-labelledby="topics-h">
         <h2
           id="topics-h"
@@ -245,8 +256,6 @@ export default async function SessionAnalysisPage({
         )}
       </section>
 
-      {/* 6. the reserved slot */}
-      <ModalitySlot sessionId={id} analyses={analyses} />
     </div>
   );
 }
