@@ -43,6 +43,18 @@ import {
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
+import {
+  acceptHabitSuggestion,
+  acceptRoutineSuggestion,
+} from "@/app/session-suggestion-actions";
+import { raiseIssue } from "@/app/insight-actions";
+
+interface PendingSuggestion {
+  kind: "goal" | "habit" | "routine";
+  statement: string;
+  rationale: string;
+  items?: string[];
+}
 import { startLiveSession, finishLiveSession } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
@@ -155,6 +167,15 @@ export function SessionTurnLoop({
    * session at the end.
    */
   const [storeId, setStoreId] = useState<string | null>(null);
+  // The latest turn's suggestion, if any and not yet accepted or dismissed.
+  // Cleared on accept, on dismiss, and whenever a new turn arrives (a
+  // suggestion is about THAT turn — it does not linger once the talk moves
+  // on). Never persisted: declining costs nothing and needs no record.
+  const [suggestion, setSuggestion] = useState<PendingSuggestion | null>(null);
+  const [suggestionState, setSuggestionState] = useState<
+    "idle" | "adding" | "added" | "problem"
+  >("idle");
+  const [suggestionProblem, setSuggestionProblem] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<
     "idle" | "opening" | "open" | "saved" | "not_kept"
   >("idle");
@@ -325,6 +346,12 @@ export function SessionTurnLoop({
       .find((t) => t.speaker === "person");
     if (!lastPerson) return;
 
+    // A new turn is under way — any suggestion from the last one is about
+    // that turn, not this one.
+    setSuggestion(null);
+    setSuggestionState("idle");
+    setSuggestionProblem(null);
+
     let cancelled = false;
     const toolTurns = session.turns.filter((t) => t.speaker === "tool").length;
 
@@ -387,7 +414,12 @@ export function SessionTurnLoop({
             reflection: string;
             question: string;
             followUp: string | null;
-            suggestion: { statement: string; rationale: string } | null;
+            suggestion: {
+              kind: "goal" | "habit" | "routine";
+              statement: string;
+              rationale: string;
+              items?: string[];
+            } | null;
             modality: MoveModality;
             model: string;
           };
@@ -397,16 +429,12 @@ export function SessionTurnLoop({
         const genuine =
           !data.gated && t.model !== "scripted" && !t.model.startsWith("none");
         if (genuine) {
-          const text = [
-            t.reflection,
-            t.question,
-            t.followUp,
-            t.suggestion
-              ? `A thought: ${t.suggestion.statement} — ${t.suggestion.rationale}`
-              : null,
-          ]
+          const text = [t.reflection, t.question, t.followUp]
             .filter((s): s is string => Boolean(s))
             .join("\n\n");
+          // Held separately from the turn text — a suggestion is a proposal
+          // with its own Add/Dismiss, not a line the transcript just states.
+          if (t.suggestion) setSuggestion(t.suggestion);
           show({ id: `model:${t.model}`, text, modality: t.modality });
           return;
         }
@@ -550,6 +578,52 @@ export function SessionTurnLoop({
     setAutoSpeak(next);
   }
 
+  function toggleSuggestions() {
+    dispatch({
+      type: "UPDATE_SETUP",
+      patch: { suggestionsOff: !session.setup.suggestionsOff },
+    });
+  }
+
+  /**
+   * Accept the pending suggestion: creates the goal, habit, or routine (and
+   * its habits) and links it to this session, same as InsightCaptureFor
+   * already does for a note. A "goal" suggestion goes through raiseIssue —
+   * the same action a manually-raised issue already uses, since a suggested
+   * goal is exactly that: a statement to resolve, linked to where it came
+   * from. Needs `storeId` — the session must have actually been persisted,
+   * same requirement InsightCaptureFor has, for the same reason: there is
+   * nothing to link to otherwise.
+   */
+  function acceptSuggestion() {
+    if (!suggestion || !storeId) return;
+    setSuggestionState("adding");
+    setSuggestionProblem(null);
+    const accepted =
+      suggestion.kind === "routine"
+        ? acceptRoutineSuggestion(
+            storeId,
+            suggestion.statement,
+            suggestion.items ?? [],
+            suggestion.rationale,
+          )
+        : suggestion.kind === "goal"
+          ? raiseIssue(suggestion.statement, "session", storeId)
+          : acceptHabitSuggestion(storeId, suggestion.statement, suggestion.rationale);
+    void accepted.then((r) => {
+      if (r.saved) {
+        setSuggestionState("added");
+      } else {
+        setSuggestionState("problem");
+        setSuggestionProblem(r.reason ?? "it did not save");
+      }
+    });
+  }
+
+  function dismissSuggestion() {
+    setSuggestion(null);
+  }
+
   const runSummaryJob = useCallback(async () => {
     const runId = ++summaryRunId.current;
     setSummaryStatus("running");
@@ -632,6 +706,15 @@ export function SessionTurnLoop({
           />
           Read replies aloud
         </label>
+        <label className="flex items-center gap-2 text-sm text-neutral-300">
+          <input
+            type="checkbox"
+            checked={!session.setup.suggestionsOff}
+            onChange={toggleSuggestions}
+            className="accent-amber-600"
+          />
+          Suggest habits and routines
+        </label>
         {/* Test scaffolding — canned turns, removed after the testing phase. */}
         <label className="ml-auto flex items-center gap-2 text-xs text-neutral-400">
           <input
@@ -643,6 +726,68 @@ export function SessionTurnLoop({
           Sample input (test)
         </label>
       </div>
+
+      {/* A suggestion is a proposal, shown apart from the transcript rather
+          than as a line the tool just states — it needs its own accept/
+          dismiss, and it goes away the moment the talk moves on. */}
+      {suggestion && (
+        <div
+          role="status"
+          className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm"
+        >
+          <p className="text-neutral-100">
+            {suggestion.kind === "routine" ? (
+              <>
+                A routine: <strong>{suggestion.statement}</strong> —{" "}
+                {(suggestion.items ?? []).join(", ")}
+              </>
+            ) : suggestion.kind === "goal" ? (
+              <>
+                A goal: <strong>{suggestion.statement}</strong>
+              </>
+            ) : (
+              <>
+                A habit to track: <strong>{suggestion.statement}</strong>
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
+          {suggestionState === "added" ? (
+            <p className="mt-2 text-xs text-emerald-400">
+              Added — you can rename or remove it any time from{" "}
+              {suggestion.kind === "goal" ? "Goals" : "Habits"}.
+            </p>
+          ) : (
+            <div className="mt-2 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={acceptSuggestion}
+                disabled={!storeId || suggestionState === "adding"}
+                className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+              >
+                {suggestionState === "adding" ? "Adding…" : "Add"}
+              </button>
+              <button
+                type="button"
+                onClick={dismissSuggestion}
+                className="text-xs text-neutral-400 underline hover:text-neutral-200"
+              >
+                Dismiss
+              </button>
+              {!storeId && (
+                <span className="text-xs text-neutral-500">
+                  Waiting for the session to save before this can link to it.
+                </span>
+              )}
+            </div>
+          )}
+          {suggestionProblem && (
+            <p className="mt-2 text-xs text-amber-400" role="status">
+              Not added — {suggestionProblem}.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* transcript */}
       {session.turns.length > 0 && (

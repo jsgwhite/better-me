@@ -193,6 +193,35 @@ describe("logging more than once a day", () => {
     expect(log.id).toBeTruthy();
     expect((await f.read()).entryLogs).toHaveLength(before);
   });
+
+  it("deleteEntryLogRound removes only the rows sharing that exact timestamp", async () => {
+    store.seed(fixtureSnapshot());
+    const roundAt = "2026-09-04T09:00:00Z";
+    await store.addEntryLog({ metricId: "m_mood", observedOn: day, value: 7, loggedAt: roundAt });
+    await store.addEntryLog({ metricId: "m_gym", observedOn: day, value: 1, loggedAt: roundAt });
+    // a different round, same day — must survive
+    await store.addEntryLog({ metricId: "m_mood", observedOn: day, value: 8, loggedAt: "2026-09-04T18:00:00Z" });
+
+    await store.deleteEntryLogRound(day, roundAt);
+
+    const remaining = (await store.read()).entryLogs.filter((l) => l.observedOn === day);
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].loggedAt).toBe("2026-09-04T18:00:00Z");
+  });
+
+  it("deleting a round never touches the day's live entries row", async () => {
+    store.seed(fixtureSnapshot());
+    await store.putEntry({ metricId: "m_mood", observedOn: day, state: "logged", value: 6 });
+    const roundAt = "2026-09-04T09:00:00Z";
+    await store.addEntryLog({ metricId: "m_mood", observedOn: day, value: 7, loggedAt: roundAt });
+
+    await store.deleteEntryLogRound(day, roundAt);
+
+    const entry = (await store.read()).entries.find(
+      (e) => e.metricId === "m_mood" && e.observedOn === day,
+    );
+    expect(entry?.value).toBe(6);
+  });
 });
 
 describe("the piem daily reading", () => {
@@ -612,6 +641,41 @@ describe("piem logs (append-only history)", () => {
     const mine = piemLogs.filter((l) => l.observedOn === "2026-09-10" && l.areaId === area);
     expect(mine).toHaveLength(2);
     expect(mine.map((l) => l.value).sort()).toEqual([5, 8]);
+  });
+
+  it("deletePiemLogRound removes only that round and falls piem_ratings back to what's left", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    const day = "2026-09-10";
+    await store.addPiemLog({ areaId: area, observedOn: day, value: 5, loggedAt: `${day}T08:00:00Z` });
+    await store.putPiem({ observedOn: day, areaId: area, value: 5 });
+    await store.addPiemLog({ areaId: area, observedOn: day, value: 8, loggedAt: `${day}T20:00:00Z` });
+    await store.putPiem({ observedOn: day, areaId: area, value: 8 });
+
+    // Delete the LATEST round — piem_ratings must fall back to the morning
+    // one still on record, never keep pointing at the deleted reading.
+    await store.deletePiemLogRound(day, `${day}T20:00:00Z`);
+
+    const snap = await store.read();
+    const logs = snap.piemLogs.filter((l) => l.observedOn === day && l.areaId === area);
+    expect(logs).toHaveLength(1);
+    expect(logs[0].value).toBe(5);
+    const rating = snap.piemRatings.find((r) => r.observedOn === day && r.areaId === area);
+    expect(rating?.value).toBe(5);
+  });
+
+  it("deletePiemLogRound clears piem_ratings entirely when no round is left", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    const day = "2026-09-12";
+    await store.addPiemLog({ areaId: area, observedOn: day, value: 6, loggedAt: `${day}T08:00:00Z` });
+    await store.putPiem({ observedOn: day, areaId: area, value: 6 });
+
+    await store.deletePiemLogRound(day, `${day}T08:00:00Z`);
+
+    const snap = await store.read();
+    expect(snap.piemLogs.some((l) => l.observedOn === day && l.areaId === area)).toBe(false);
+    expect(snap.piemRatings.some((r) => r.observedOn === day && r.areaId === area)).toBe(false);
   });
 });
 

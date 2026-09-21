@@ -79,6 +79,30 @@ export async function savePiemReading(
   }
 }
 
+/** Permanently delete one saved round — every piem_logs row sharing that
+ *  exact timestamp. The store also recomputes piem_ratings from whatever's
+ *  left for the areas that round touched, so the latest-per-day view never
+ *  quietly points at a reading that no longer exists. */
+export async function deletePiemLogRound(
+  observedOn: string,
+  loggedAt: string,
+): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.deletePiemLogRound(observedOn, loggedAt);
+    refresh();
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the delete did not complete",
+    };
+  }
+}
+
 /** Remove one area's reading for a day — "not recorded" is a state, not a low number. */
 export async function clearPiem(
   observedOn: string,

@@ -51,11 +51,18 @@ export async function saveEntry(e: Entry): Promise<SaveResult> {
  * holds. There is no ceiling — logging more often is always allowed, and
  * this never touches the day's `entries` row, so nothing downstream (trend,
  * coverage, verdicts) changes shape because of an extra log.
+ *
+ * `loggedAt`, when given, lets several metrics logged together share one
+ * exact timestamp — that shared value is the real, stable key a "round" of
+ * habits saved together is grouped and re-opened by (never a list position,
+ * which a habit added or removed since would silently shift). Omitted for a
+ * single "log again" click, which stamps its own moment as usual.
  */
 export async function addEntryLog(
   metricId: string,
   observedOn: string,
   value?: number,
+  loggedAt?: string,
 ): Promise<LogResult> {
   const store = getStore();
   if (!store.writable) {
@@ -66,7 +73,7 @@ export async function addEntryLog(
       metricId,
       observedOn,
       value,
-      loggedAt: new Date().toISOString(),
+      loggedAt: loggedAt ?? new Date().toISOString(),
     });
     revalidatePath("/goals/log");
     return { saved: true, log };
@@ -74,6 +81,29 @@ export async function addEntryLog(
     return {
       saved: false,
       reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
+/** Permanently delete one saved round — every EntryLog sharing that exact
+ *  timestamp. The person's own undo for a mistaken Save; never touches the
+ *  day's live `entries` row, which is independent of any round. */
+export async function deleteEntryLogRound(
+  observedOn: string,
+  loggedAt: string,
+): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.deleteEntryLogRound(observedOn, loggedAt);
+    revalidatePath("/goals/log");
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the delete did not complete",
     };
   }
 }

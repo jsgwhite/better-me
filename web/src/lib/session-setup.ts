@@ -101,6 +101,12 @@ export interface Setup {
    * filters one out. It also never outranks the distress check.
    */
   lean: MoveModality;
+  /**
+   * Off by the person's own hand, mid-session — not a global setting. A turn
+   * built while this is true never asks the model for a suggestion at all
+   * (cheaper, and nothing to reject), rather than asking and discarding one.
+   */
+  suggestionsOff: boolean;
 }
 
 export const DEFAULT_SETUP: Setup = {
@@ -108,6 +114,7 @@ export const DEFAULT_SETUP: Setup = {
   goal: null,
   target: DEFAULT_TARGET,
   lean: null,
+  suggestionsOff: false,
 };
 
 /** The lean options, in the order the opening screen offers them. */

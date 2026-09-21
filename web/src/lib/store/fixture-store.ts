@@ -130,6 +130,14 @@ export class FixtureStore implements Store {
     return { ...e, id: newId("pl") };
   }
 
+  async deleteEntryLogRound(): Promise<void> {
+    // no-op: read-only fixture world, same as every other write here
+  }
+
+  async deletePiemLogRound(): Promise<void> {
+    // no-op: read-only fixture world, same as every other write here
+  }
+
   async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
     // Read-only: hand back a shaped row so callers type-check, persist nothing.
     return { ...e, id: newId("in") };

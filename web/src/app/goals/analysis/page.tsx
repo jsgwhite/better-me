@@ -16,11 +16,28 @@
 import Link from "next/link";
 import { StepBackLink } from "@/components/step-tabs";
 import { AreaIcon, Face, Gauge } from "@/components/piem";
-import { areaById, type AreaId } from "@/lib/piem";
+import { Sparkline } from "@/components/sparkline";
+import { areaById, type Area, type AreaId } from "@/lib/piem";
 import { getStore } from "@/lib/store";
 import { correlatePiem, describeAssoc, type Assoc } from "@/lib/correlation";
 import { readAreas, MIN_DAYS, type AreaReading } from "@/lib/piem-summary";
-import type { Goal } from "@/lib/measurements";
+import { today as todayISO } from "@/lib/today";
+import type { Entry, Goal, Metric } from "@/lib/measurements";
+import type { PiemRating } from "@/lib/store/types";
+
+/**
+ * Sparkline is Entry[]/Metric-shaped (built for logged metrics); a PIEM
+ * reading is a plain {areaId, observedOn, value}. Rather than forking the
+ * chart, adapt the one area's ratings into that same shape — same 30-day
+ * window, same "fewer than 2 points draws nothing" rule, just relabelled.
+ */
+function areaSparkline(area: Area, ratings: PiemRating[], endOn: string) {
+  const entries: Entry[] = ratings
+    .filter((r) => r.areaId === area.id)
+    .map((r) => ({ metricId: area.id, observedOn: r.observedOn, state: "logged", value: r.value }));
+  const metric: Metric = { id: area.id, name: area.name, valueKind: "rating", evaluation: "none" };
+  return <Sparkline metric={metric} entries={entries} endOn={endOn} width={72} height={22} />;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +65,7 @@ export default async function GoalsAnalysisPage({
     goalAreas: goalAreaMap,
   });
   const recorded = piemRatings.length;
+  const today = todayISO();
 
   // Split the correlation areas so the "not enough recorded yet" state is said
   // ONCE for all the areas that share it, instead of repeated per area.
@@ -85,6 +103,8 @@ export default async function GoalsAnalysisPage({
                   goals={goals}
                   goalAreaMap={goalAreaMap}
                   defaultOpen={sp.area === r.area.id}
+                  piemRatings={piemRatings}
+                  today={today}
                 />
               </li>
             ))}
@@ -247,11 +267,15 @@ function AreaDetail({
   goals,
   goalAreaMap,
   defaultOpen,
+  piemRatings,
+  today,
 }: {
   reading: AreaReading;
   goals: Goal[];
   goalAreaMap: Map<string, AreaId[]>;
   defaultOpen: boolean;
+  piemRatings: PiemRating[];
+  today: string;
 }) {
   const mine = goals.filter((g) =>
     (goalAreaMap.get(g.id) ?? []).includes(r.area.id),
@@ -264,6 +288,7 @@ function AreaDetail({
       <summary className="flex cursor-pointer items-center gap-2.5">
         <AreaIcon area={r.area} size={20} />
         <span className="text-sm font-medium text-neutral-100">{r.area.name}</span>
+        {areaSparkline(r.area, piemRatings, today)}
         {r.verdict === null ? (
           <span className="rounded border border-dashed border-neutral-700 px-1.5 text-[10px] text-neutral-400">
             nothing to read

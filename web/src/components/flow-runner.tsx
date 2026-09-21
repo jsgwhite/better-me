@@ -23,7 +23,7 @@ import { PiemQuickEntry } from "@/components/piem-quick-entry";
 import { coverage, type Entry, type Goal, type Metric } from "@/lib/measurements";
 import type { AggregatedTopic } from "@/lib/topic-analysis";
 import type { Area } from "@/lib/piem";
-import type { PiemRating } from "@/lib/store/types";
+import type { PiemLog, PiemRating } from "@/lib/store/types";
 import {
   FIRST_SESSION_ORIENTATION,
   type Bridge,
@@ -60,6 +60,7 @@ export interface FlowRunnerProps {
   goals: Goal[];
   areas: Area[];
   piemRatings: PiemRating[];
+  piemLogs: PiemLog[];
   today: string;
   /** recurring topics offered as "carry into the talk" chips */
   recurringTopics: AggregatedTopic[];
@@ -85,6 +86,7 @@ export function FlowRunner({
   goals,
   areas,
   piemRatings,
+  piemLogs,
   today,
   recurringTopics,
   sessionsTotal,
@@ -139,7 +141,7 @@ export function FlowRunner({
             </p>
 
             {areas.length > 0 && (
-              <PiemQuickEntry areas={areas} initial={piemRatings} today={today} />
+              <PiemQuickEntry areas={areas} initial={piemRatings} logs={piemLogs} today={today} />
             )}
 
             <section className="space-y-3">

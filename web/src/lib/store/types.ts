@@ -158,6 +158,11 @@ export interface Store {
    */
   addEntryLog(e: Omit<EntryLog, "id">): Promise<EntryLog>;
 
+  /** Permanently delete one round — every entry_logs row sharing this exact
+   *  (observedOn, loggedAt) pair. The person's own undo for a mistaken
+   *  "Save". */
+  deleteEntryLogRound(observedOn: string, loggedAt: string): Promise<void>;
+
   /** Keep a note — "anything worth keeping an eye on". Returns the row. */
   createInsight(e: Omit<Insight, "id">): Promise<Insight>;
 
@@ -230,6 +235,13 @@ export interface Store {
    * view. Returns the created row.
    */
   addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog>;
+
+  /** Permanently delete one round — every piem_logs row sharing this exact
+   *  (observedOn, loggedAt) pair. Never touches piem_ratings; if that round
+   *  was the latest for its day, the ratings row is simply whatever the
+   *  reading actually is now — stale, not deleted here, same as any other
+   *  upserted value. */
+  deletePiemLogRound(observedOn: string, loggedAt: string): Promise<void>;
 
   /**
    * Settings, with secrets redacted. A secret's value is NEVER returned —

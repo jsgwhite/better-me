@@ -26,7 +26,7 @@ import type { Bridge } from "@/lib/session-openers";
 import type { AggregatedTopic } from "@/lib/topic-analysis";
 import type { Entry, Metric } from "@/lib/measurements";
 import type { Area } from "@/lib/piem";
-import type { PiemRating, EntryLog } from "@/lib/store/types";
+import type { PiemLog, PiemRating, EntryLog } from "@/lib/store/types";
 import type { RoutineStep, StepKind } from "@/lib/routines";
 
 const Loading = () => (
@@ -63,6 +63,7 @@ export interface RoutineRunnerProps {
   entryLogs: EntryLog[];
   areas: Area[];
   piemRatings: PiemRating[];
+  piemLogs: PiemLog[];
   /** existing text answers for today, by stepId */
   responses: Record<string, string>;
   /** the day's intention text, for a lookback step */
@@ -205,7 +206,7 @@ function StepBody({
             {prompt}
           </h2>
           {p.areas.length > 0 ? (
-            <PiemQuickEntry areas={p.areas} initial={p.piemRatings} today={p.today} />
+            <PiemQuickEntry areas={p.areas} initial={p.piemRatings} logs={p.piemLogs} today={p.today} />
           ) : (
             <p className="text-sm text-neutral-400">
               No areas set up to read yet.

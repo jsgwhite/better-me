@@ -33,7 +33,7 @@ export default async function FlowPage({
   searchParams: Promise<{ fast?: string }>;
 }) {
   const { fast } = await searchParams;
-  const { metrics, entries, goals, sessions, areas, piemRatings } =
+  const { metrics, entries, goals, sessions, areas, piemRatings, piemLogs } =
     await getStore().read();
 
   const ordinalOf = (id: string) =>
@@ -60,6 +60,7 @@ export default async function FlowPage({
         goals={goals}
         areas={areas}
         piemRatings={piemRatings}
+        piemLogs={piemLogs}
         today={today()}
         recurringTopics={analysis.recurring}
         sessionsTotal={analysis.sessionsTotal}

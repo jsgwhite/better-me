@@ -278,21 +278,49 @@ function RoutineCard({
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() =>
-            run(() =>
-              addStep(routine.id, {
-                kind: newKind,
-                metricId: null,
-              }),
-            )
-          }
-          className="rounded border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 hover:border-neutral-400 disabled:opacity-50"
-        >
-          Add step
-        </button>
+        {newKind === "measure" ? (
+          // A "Log a habit" step logs one metric (or, left unset, the whole
+          // log). Rather than a second dropdown, small text buttons — one
+          // per habit already tracked, plus "Whole log" — keep this a single
+          // click without another form control to learn.
+          <span className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => addStep(routine.id, { kind: "measure", metricId: null }))}
+              className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-400 disabled:opacity-50"
+            >
+              Whole log
+            </button>
+            {metrics.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                disabled={pending}
+                onClick={() => run(() => addStep(routine.id, { kind: "measure", metricId: m.id }))}
+                className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-50"
+              >
+                {m.name}
+              </button>
+            ))}
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              run(() =>
+                addStep(routine.id, {
+                  kind: newKind,
+                  metricId: null,
+                }),
+              )
+            }
+            className="rounded border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 hover:border-neutral-400 disabled:opacity-50"
+          >
+            Add step
+          </button>
+        )}
       </div>
 
       {confirmDel ? (
