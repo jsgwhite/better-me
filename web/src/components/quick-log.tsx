@@ -250,7 +250,7 @@ export function QuickLog({
         prevLabel="Previous day"
         nextLabel="Next day"
       >
-        <span className="ml-auto text-xs text-neutral-400">
+        <span className="text-xs text-neutral-400">
           {answered} of {metrics.length} answered
         </span>
         <button
@@ -273,8 +273,16 @@ export function QuickLog({
               disabled={!copySource || copySource === date}
               className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
             >
-              Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
+              Paste
             </button>
+            {/* The source day as plain adjacent text, not packed into the
+                button label — "Paste (from 2026-09-14)" made the button
+                itself one of the widest things in the row. */}
+            {copySource && (
+              <span className="text-xs text-neutral-400">
+                from {copySource === today ? "today" : copySource}
+              </span>
+            )}
           </>
         )}
         <button

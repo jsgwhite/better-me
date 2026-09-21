@@ -269,7 +269,7 @@ export function PiemQuickEntry({
           type="button"
           onClick={save}
           disabled={saving || filled.length === 0}
-          className="ml-auto rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+          className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
           Save
         </button>
@@ -288,8 +288,16 @@ export function PiemQuickEntry({
               disabled={!copySource || copySource === date}
               className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
             >
-              Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
+              Paste
             </button>
+            {/* The source day as plain adjacent text, not packed into the
+                button label — "Paste (from 2026-09-14)" made the button
+                itself one of the widest things in the row. */}
+            {copySource && (
+              <span className="text-xs text-neutral-400">
+                from {copySource === today ? "today" : copySource}
+              </span>
+            )}
           </>
         )}
         <button

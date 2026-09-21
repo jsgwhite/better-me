@@ -51,26 +51,39 @@ export function DayLogHeader({
         </h2>
         {subtitle && <p className="mt-0.5 text-xs text-neutral-400">{subtitle}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <button
-          type="button"
-          onClick={onPrev}
-          aria-label={prevLabel}
-          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
-        >
-          ‹
-        </button>
-        <div className="text-sm font-medium">{date === today ? "Today" : date}</div>
-        <button
-          type="button"
-          onClick={onNext}
-          disabled={date >= today}
-          aria-label={nextLabel}
-          className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
-        >
-          ›
-        </button>
-        {children}
+      {/*
+        Two explicit groups, not one flat flex-wrap list with `ml-auto` on
+        whichever child needed to be pushed right. `ml-auto` mid-siblings
+        only looks right while everything fits on one line — the moment the
+        row wraps (a narrow viewport, or a long "Paste (from 2026-09-14)"
+        label), that one pushed child strands alone on its own line while
+        the rest wrap separately, reading as ragged rather than intentional.
+        `justify-between` on two independently-wrapping groups keeps the
+        date-nav and the actions each coherent as a block, however they
+        wrap.
+      */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onPrev}
+            aria-label={prevLabel}
+            className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800"
+          >
+            ‹
+          </button>
+          <div className="text-sm font-medium">{date === today ? "Today" : date}</div>
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={date >= today}
+            aria-label={nextLabel}
+            className="rounded px-2 py-1.5 text-lg leading-none text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
+          >
+            ›
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">{children}</div>
       </div>
     </div>
   );
