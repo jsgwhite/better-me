@@ -68,7 +68,10 @@ export default async function SessionAnalysisPage({
     { today: today(), sessionId: id },
   );
 
-  const transcript = transcriptForSession(id);
+  // A real, stored transcript (an on-device whisper capture) first; the
+  // fixture only ever matches the one seeded demo session's fixture id,
+  // which cannot collide with a real session's id.
+  const transcript = snap.transcripts.find((t) => t.sessionId === id) ?? transcriptForSession(id);
   const extraction = extractionForSession(id);
 
   return (
@@ -225,7 +228,13 @@ export default async function SessionAnalysisPage({
               </div>
             )}
             <p className="mt-2 text-[11px] text-neutral-400">
-              {transcript ? "Extracted by" : "A hand-authored sample, not a real analysis ·"}{" "}
+              {/* The extraction names its own provenance — this reads THAT,
+                  not whether a transcript happens to exist alongside it,
+                  which coincided for exactly one fixture session and would
+                  otherwise mislabel any other pairing. */}
+              {extraction.model.startsWith("sample")
+                ? "A hand-authored sample, not a real analysis ·"
+                : "Extracted by"}{" "}
               {extraction.model}
             </p>
           </>

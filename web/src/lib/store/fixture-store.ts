@@ -10,6 +10,7 @@
  */
 
 import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall } from "./types";
+import type { ModalityAnalysis, ModalityObservation } from "../session-analysis";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
@@ -175,6 +176,18 @@ export class FixtureStore implements Store {
   async updateSession(): Promise<void> {}
 
   async deleteSession(): Promise<void> {}
+
+  async createSessionAnalysis(input: {
+    sessionId: string;
+    modalityId: string;
+    model: string;
+    observations: ModalityObservation[];
+    questions: string[];
+    limits: string;
+  }): Promise<ModalityAnalysis> {
+    // Read-only: hand back a shaped row so callers type-check, persist nothing.
+    return { ...input, version: 1, createdAt: new Date().toISOString() };
+  }
 
   async createArtefact(): Promise<{ id: string }> {
     // Read-only: hand back a shaped id so callers type-check, persist nothing.

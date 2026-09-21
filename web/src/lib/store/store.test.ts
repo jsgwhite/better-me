@@ -603,6 +603,57 @@ describe("sessions: real times only, and artefacts that actually persist", () =>
   });
 });
 
+describe("session analyses (a model's own reading of a session)", () => {
+  it("createSessionAnalysis persists one modality, readable back with the session", async () => {
+    const s = await store.createSession({ date: "2026-09-11", summary: "x" });
+    const a = await store.createSessionAnalysis({
+      sessionId: s.id,
+      modalityId: "cognitive",
+      model: "test/model",
+      observations: [{ text: "noticed a pattern", quote: "I kept thinking" }],
+      questions: ["What made that thought feel certain?"],
+      limits: "Cannot see what happened after the session.",
+    });
+    expect(a.version).toBe(1);
+
+    const { sessionAnalyses } = await store.read();
+    const mine = sessionAnalyses.find((x) => x.sessionId === s.id);
+    expect(mine?.modalities).toHaveLength(1);
+    expect(mine?.modalities[0]).toMatchObject({
+      modalityId: "cognitive",
+      model: "test/model",
+      version: 1,
+    });
+  });
+
+  it("re-running the same modality adds a new version rather than replacing it", async () => {
+    const s = await store.createSession({ date: "2026-09-11", summary: "x" });
+    await store.createSessionAnalysis({
+      sessionId: s.id, modalityId: "cognitive", model: "m",
+      observations: [], questions: [], limits: "x",
+    });
+    const second = await store.createSessionAnalysis({
+      sessionId: s.id, modalityId: "cognitive", model: "m",
+      observations: [], questions: [], limits: "x",
+    });
+    expect(second.version).toBe(2);
+
+    const { sessionAnalyses } = await store.read();
+    const mine = sessionAnalyses.find((x) => x.sessionId === s.id);
+    expect(mine?.modalities.map((m) => m.version).sort()).toEqual([1, 2]);
+  });
+
+  it("FixtureStore.createSessionAnalysis is read-only — reports a shaped row but persists nothing", async () => {
+    const f = new FixtureStore();
+    const a = await f.createSessionAnalysis({
+      sessionId: "s1", modalityId: "cognitive", model: "m",
+      observations: [], questions: [], limits: "x",
+    });
+    expect(a.version).toBe(1);
+    expect((await f.read()).sessionAnalyses).toHaveLength(0);
+  });
+});
+
 describe("goal ↔ metrics (many-to-many)", () => {
   it("backfills goal_metrics from a seeded goal's primary metric", async () => {
     store.seed(fixtureSnapshot());

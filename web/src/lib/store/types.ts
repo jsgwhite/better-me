@@ -15,7 +15,7 @@ import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Routine, RoutineStep, StepResponse } from "../routines";
-import type { SessionAnalysis } from "../session-analysis";
+import type { ModalityAnalysis, ModalityObservation, SessionAnalysis } from "../session-analysis";
 
 /** Everything a page needs in one round trip. */
 export interface Snapshot {
@@ -205,6 +205,22 @@ export interface Store {
    * person cannot act on. Callers only offer this when nothing is attached.
    */
   deleteSession(id: string): Promise<void>;
+
+  /**
+   * Persist one modality's real reading of a session — a model's own
+   * observations, quoting the transcript, plus its open questions and what
+   * it cannot see. One row per modality per run; re-running the same
+   * modality on the same session adds a new version rather than replacing
+   * the old one, so an earlier reading is never silently lost.
+   */
+  createSessionAnalysis(input: {
+    sessionId: string;
+    modalityId: string;
+    model: string;
+    observations: ModalityObservation[];
+    questions: string[];
+    limits: string;
+  }): Promise<ModalityAnalysis>;
 
   /**
    * Persist an artefact (a thought record and friends) against a session.
