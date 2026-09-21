@@ -246,7 +246,7 @@ export default async function SessionAnalysisPage({
       </section>
 
       {/* 6. the reserved slot */}
-      <ModalitySlot analyses={analyses} />
+      <ModalitySlot sessionId={id} analyses={analyses} />
     </div>
   );
 }
