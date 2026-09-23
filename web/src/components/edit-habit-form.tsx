@@ -136,7 +136,7 @@ export function EditHabitForm({
   const showUnit = kind !== "bool" && kind !== "rating";
 
   return (
-    <div className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+    <div className="space-y-5 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
       <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
         Edit habit
       </h2>

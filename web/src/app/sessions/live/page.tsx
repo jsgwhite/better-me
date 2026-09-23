@@ -32,10 +32,22 @@ export default async function LiveSessionPage({
   const { first, summary } = await searchParams;
   const isFirstSession = first === "1" || first === "true";
 
-  const { insights } = await getStore().read();
+  const { insights, sessions: realSessions } = await getStore().read();
   const pendingNotes = (insights ?? [])
     .filter((i) => i.raiseNextSession && !i.consumedAt)
     .map((i) => ({ id: i.id, text: i.text }));
+
+  // The bridge/recurringTopics below are still the fixture-based demo data
+  // (session-openers.ts's own comment already flags that as a placeholder,
+  // waiting on a real longitudinal profile). Grounding the opening-questions
+  // model call in the REAL most-recent completed session's own words, on top
+  // of that, is a small honest step short of replacing it outright — the
+  // fixture questions were reading as generic because they never actually
+  // reflected anything a real session said.
+  const lastRealSession = [...(realSessions ?? [])]
+    .filter((s) => s.status === "complete" && s.summary.trim())
+    .sort((a, b) => b.ordinal - a.ordinal)[0];
+  const lastSessionSummary = lastRealSession?.summary ?? null;
 
   const ordinalOf = (id: string) =>
     sessions.find((s) => s.id === id)?.ordinal ?? 0;
@@ -70,6 +82,7 @@ export default async function LiveSessionPage({
         isFirstSession={isFirstSession}
         orientation={FIRST_SESSION_ORIENTATION}
         recurringTopics={recurringTopics}
+        lastSessionSummary={lastSessionSummary}
         pendingNotes={pendingNotes}
         forceSummaryError={summary === "error"}
         persist

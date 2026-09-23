@@ -122,6 +122,11 @@ export interface SessionTurnLoopProps {
   isFirstSession: boolean;
   orientation: readonly string[];
   recurringTopics: RecurringTopic[];
+  /** the most recent COMPLETE real session's own summary, verbatim — sent to
+   *  the opening-questions model call alongside recurringTopics, so it has
+   *  something to actually ground on rather than repeating the same fixture
+   *  topics every time. null when there is no real prior session yet. */
+  lastSessionSummary?: string | null;
   /** "raise next session" notes still waiting to be shown — see
    *  next-session-note.tsx. Empty/omitted for hosts that don't have this
    *  concept (the ephemeral full flow). */
@@ -146,6 +151,7 @@ export function SessionTurnLoop({
   isFirstSession,
   orientation,
   recurringTopics,
+  lastSessionSummary = null,
   pendingNotes = [],
   forceSummaryError = false,
   initialSetup,
@@ -912,6 +918,7 @@ export function SessionTurnLoop({
           isFirstSession={isFirstSession}
           orientation={orientation}
           recurringTopics={recurringTopics}
+          lastSessionSummary={lastSessionSummary}
           pendingNotes={pendingNotes}
           initialSetup={initialSetup}
           carried={carried}

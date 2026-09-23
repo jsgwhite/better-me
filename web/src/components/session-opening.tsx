@@ -35,6 +35,7 @@ export function SessionOpening({
   isFirstSession,
   orientation,
   recurringTopics = [],
+  lastSessionSummary = null,
   pendingNotes = [],
   onStart,
   initialSetup,
@@ -47,6 +48,9 @@ export function SessionOpening({
    *  model call below so its opening questions are grounded in the same
    *  facts, never a separate, un-cross-checked idea of what recurs. */
   recurringTopics?: RecurringTopic[];
+  /** the real last session's own summary, verbatim — see SessionTurnLoop's
+   *  own prop for why. */
+  lastSessionSummary?: string | null;
   /** "raise next session" notes still waiting to be shown — see
    *  next-session-note.tsx. Shown once here, then marked consumed the
    *  moment the session actually starts (not merely on render, so leaving
@@ -83,6 +87,7 @@ export function SessionOpening({
             isFirstSession,
             bridgeInvitation: bridge?.invitation ?? null,
             recurringTopics,
+            lastSessionSummary,
             goal: initialSetup?.goal ?? null,
           }),
         });

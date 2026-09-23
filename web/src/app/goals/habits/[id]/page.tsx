@@ -11,6 +11,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AreaIcon } from "@/components/piem";
 import { Sparkline } from "@/components/sparkline";
+import { HabitMonthView } from "@/components/habit-month-view";
 import { EditHabitForm } from "@/components/edit-habit-form";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
@@ -65,7 +66,7 @@ export default async function HabitDetailPage({
         </p>
       )}
 
-      <section className="mb-8 mt-6 space-y-2 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+      <section className="mb-8 mt-6 space-y-2 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
         <div className="mb-2 flex flex-wrap items-baseline gap-3">
           <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
             Last 30 days
@@ -82,20 +83,11 @@ export default async function HabitDetailPage({
           <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
             Full history
           </h2>
-          <ul className="max-h-64 space-y-1 overflow-y-auto rounded border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-300">
-            {history.map((e) => (
-              <li key={e.observedOn} className="flex gap-3 tabular-nums">
-                <span className="w-24 shrink-0 text-neutral-400">{e.observedOn}</span>
-                <span>
-                  {e.state === "skipped"
-                    ? "skipped"
-                    : e.value !== undefined
-                      ? String(e.value)
-                      : "yes"}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <HabitMonthView
+            metric={metric}
+            entries={history}
+            initialMonth={(history[0]?.observedOn ?? today()).slice(0, 7)}
+          />
         </section>
       )}
 

@@ -38,6 +38,7 @@ interface Body {
   isFirstSession?: boolean;
   bridgeInvitation?: string | null;
   recurringTopics?: { label: string; sessionOrdinals: number[]; sessionsTotal: number }[];
+  lastSessionSummary?: string | null;
   goal?: string | null;
 }
 
@@ -67,6 +68,7 @@ export async function POST(req: Request): Promise<Response> {
     isFirstSession: !!body.isFirstSession,
     bridgeInvitation: body.bridgeInvitation ?? null,
     recurringTopics: body.recurringTopics ?? [],
+    lastSessionSummary: body.lastSessionSummary ?? null,
     goal: body.goal ?? null,
   });
 

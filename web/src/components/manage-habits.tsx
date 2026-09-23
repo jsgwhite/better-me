@@ -69,13 +69,15 @@ export function ManageHabits({
           {metrics.map((m) => {
             const mineAreas = areas.filter((a) => (metricAreaMap.get(m.id) ?? []).includes(a.id));
             return (
-              <li key={m.id} className="flex items-center gap-3 px-3 py-2">
+              <li key={m.id} className="flex items-center gap-3 px-3 py-2 hover:bg-neutral-900/60">
                 <span className="flex shrink-0 gap-1">
                   {mineAreas.map((a) => (
                     <AreaIcon key={a.id} area={a} size={14} title={a.name} />
                   ))}
                 </span>
-                <span className="flex-1 text-sm text-neutral-200">{m.name}</span>
+                <Link href={`/goals/habits/${m.id}`} className="flex-1 text-sm text-neutral-200">
+                  {m.name}
+                </Link>
                 <span className="shrink-0 text-[11px] uppercase tracking-wide text-neutral-400">
                   {KIND_LABEL[m.valueKind]}
                 </span>

@@ -29,6 +29,11 @@ export interface OpeningQuestionsInput {
   isFirstSession: boolean;
   bridgeInvitation: string | null;
   recurringTopics: { label: string; sessionOrdinals: number[]; sessionsTotal: number }[];
+  /** the real most recent completed session's own summary, verbatim — the
+   *  thing that actually happened, as opposed to recurringTopics, which (for
+   *  now) is still fixture-derived demo data. Grounds the questions in
+   *  something real even before a genuine topic-extraction pipeline exists. */
+  lastSessionSummary?: string | null;
   goal?: string | null;
 }
 
@@ -50,10 +55,13 @@ export function buildOpeningQuestionsPrompt(input: OpeningQuestionsInput): strin
     input.bridgeInvitation
       ? `An existing bridge line is already shown above these: "${input.bridgeInvitation}". Do not repeat it — write different questions.`
       : "",
+    input.lastSessionSummary
+      ? `What actually happened, in the person's own words, at their last session:\n"${input.lastSessionSummary}"`
+      : "",
     input.goal
       ? `They said this session would be worth their time if: "${input.goal}"`
       : "",
-    "Write 2-3 short, open, one-sentence questions a person could tap to start talking. Plain spoken register, not clinical. Ground them in the recurring topics above when any exist; otherwise keep them general.",
+    "Write 2-3 short, open, one-sentence questions a person could tap to start talking. Plain spoken register, not clinical. Prefer grounding them in what actually happened last session (above) when it's given — that's real, specific content, more useful than the general recurring-topic labels. Fall back to the recurring topics, then to general questions, in that order.",
     'Return ONLY a JSON array of strings, no prose around it: ["question 1", "question 2"]',
   ]
     .filter(Boolean)
