@@ -191,6 +191,7 @@ export function SessionTurnLoop({
   // back for correction before it is sent. Dictation is never committed
   // silently — it lands here first so it can be read and fixed.
   const [draft, setDraft] = useState("");
+  const draftRef = useRef<HTMLTextAreaElement | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
   // the async summary job (docs/UI-SESSION-FLOW.md §4)
@@ -469,6 +470,23 @@ export function SessionTurnLoop({
     }
   }, [session, elapsedMs]);
 
+  // Grow the draft box to fit whatever it holds, and keep it in view.
+  //
+  // Fixed at 3 rows, a long dictated sentence appended after transcription
+  // (stopRecording, below) left the new text hidden below the fold — the
+  // box itself never grew, and nothing brought it back into view once the
+  // conversation above it had scrolled the page down. Height is recomputed
+  // from scrollHeight on every change (typing, dictation, Clear); the
+  // scroll happens once, from stopRecording, when a real chunk of dictated
+  // text just landed — not on every keystroke, which would fight a person
+  // scrolling up to reread an earlier reflection.
+  useEffect(() => {
+    const el = draftRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft]);
+
   function submitPersonTurn(text: string) {
     setNotice(null);
     // Open the row on the FIRST thing actually said, not when the loop opens.
@@ -560,6 +578,18 @@ export function SessionTurnLoop({
         // Hand the transcription to the draft for review — never send it
         // straight through. Append if a draft is already in progress.
         setDraft((d) => (d ? `${d} ${text}` : text));
+        // The box just grew (the effect above resizes it) — bring the NEW
+        // text into view and focus it, so a long dictated sentence doesn't
+        // land unseen below a page that scrolled down over a long
+        // conversation. requestAnimationFrame: after the resize effect has
+        // actually run, not before.
+        requestAnimationFrame(() => {
+          const el = draftRef.current;
+          if (!el) return;
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
       } catch {
         setNotice(
           "Local transcription did not complete. The recording was not saved. Sample input still works.",
@@ -667,17 +697,11 @@ export function SessionTurnLoop({
 
   return (
     <section className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
-      <header className="space-y-2">
-        <h2 className="text-lg font-semibold text-neutral-100">Live session</h2>
+      {!persist && (
         <p className="max-w-prose text-sm text-neutral-400">
-          You talk or type, it reflects one thing back — then it's your turn
-          again. Anything dictated can be corrected before you send it. A
-          learning demo, not therapy, and not for use in a crisis.{" "}
-          {persist
-            ? "When you wrap up, the session is kept in your list."
-            : "Nothing is saved beyond this page."}
+          Nothing is saved beyond this page.
         </p>
-      </header>
+      )}
 
       {inLoop && (
         <SessionStrip
@@ -882,6 +906,7 @@ export function SessionTurnLoop({
           bridge={bridge}
           isFirstSession={isFirstSession}
           orientation={orientation}
+          recurringTopics={recurringTopics}
           initialSetup={initialSetup}
           carried={carried}
           onStart={(opener: string | null, setup: Setup) =>
@@ -933,6 +958,7 @@ export function SessionTurnLoop({
             </label>
             <textarea
               id="turn-draft"
+              ref={draftRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -971,8 +997,8 @@ export function SessionTurnLoop({
                     transcribing
                       ? "Transcribing"
                       : busy
-                        ? "Stop dictation"
-                        : "Dictate with the microphone"
+                        ? "Stop recording"
+                        : "Record with the microphone"
                   }
                   className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm disabled:cursor-wait ${
                     busy || transcribing
@@ -985,7 +1011,7 @@ export function SessionTurnLoop({
                   ) : (
                     <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
                   )}
-                  {transcribing ? "Transcribing…" : busy ? "Stop" : "Dictate"}
+                  {transcribing ? "Transcribing…" : busy ? "Stop" : "Record"}
                 </button>
               )}
 
@@ -1001,7 +1027,7 @@ export function SessionTurnLoop({
               <span className="text-xs text-neutral-400">⌘/Ctrl + Enter</span>
               {micAvailable && (
                 <span className="text-xs text-neutral-400">
-                  ⌘/Ctrl + Shift + M to {busy ? "stop" : "dictate"}
+                  ⌘/Ctrl + Shift + M to {busy ? "stop" : "record"}
                 </span>
               )}
 
@@ -1071,8 +1097,13 @@ export function SessionTurnLoop({
 
           <div className="border-t border-neutral-800 pt-3">
             {/* storeId exists from OPEN, so anything kept here attaches to
-                this session rather than floating free. */}
-            <InsightCaptureFor source="session" sessionId={storeId} />
+                this session rather than floating free. navigateAway=false:
+                the whole conversation up to this point only lives in this
+                page's memory (see the "Session was left open" state), so
+                following the habit/tracking link must open a new tab
+                instead of leaving — there is no persisted copy to come back
+                to yet. */}
+            <InsightCaptureFor source="session" sessionId={storeId} navigateAway={false} />
           </div>
 
           <p className="text-[11px] text-neutral-400">

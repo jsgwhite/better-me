@@ -14,10 +14,16 @@ import type { InsightSource } from "@/lib/store/types";
 export function InsightCaptureFor({
   source,
   sessionId,
+  navigateAway = true,
   onDone,
 }: {
   source: InsightSource;
   sessionId?: string | null;
+  /** false for a LIVE, unsaved session — see InsightCapture's own prop for
+   *  why: following a habit/tracking link there would navigate off a page
+   *  whose entire conversation only exists in memory, with nothing to come
+   *  back to. */
+  navigateAway?: boolean;
   onDone?: () => void;
 }) {
   return (
@@ -30,6 +36,7 @@ export function InsightCaptureFor({
       habitHref={
         sessionId ? `/goals/new?sessionId=${encodeURIComponent(sessionId)}` : undefined
       }
+      navigateAway={navigateAway}
       onDone={onDone}
     />
   );

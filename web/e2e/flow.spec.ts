@@ -46,7 +46,7 @@ test("FL3 the meditation step can be skipped straight to the talk", async ({
   await skip.click();
   // step 3 reuses the live-session opening
   await expect(
-    page.getByRole("button", { name: "Just start talking" }),
+    page.getByRole("button", { name: "Start talking" }),
   ).toBeVisible();
 });
 
@@ -54,7 +54,7 @@ test("FL4 the step header jumps in any direction", async ({ page }) => {
   await page.goto(ROUTE);
   await page.getByRole("button", { name: /step 3: Talk/i }).click();
   await expect(
-    page.getByRole("button", { name: "Just start talking" }),
+    page.getByRole("button", { name: "Start talking" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /step 1: Track/i }).click();
   await expect(page.getByText("Log for a day")).toBeVisible();

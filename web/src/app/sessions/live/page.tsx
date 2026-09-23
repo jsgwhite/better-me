@@ -54,8 +54,10 @@ export default async function LiveSessionPage({
       </h1>
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
         A back-and-forth: you talk or type, and it reflects one thing back
-        before handing the turn to you again. Early scaffold — the reflections
-        are scripted. When you wrap up, the session is kept in your list.
+        before handing the turn to you again. Anything dictated can be
+        corrected before you send it. A learning demo, not therapy, and not
+        for use in a crisis. When you wrap up, the session is kept in your
+        list.
       </p>
       <SessionTurnLoop
         bridge={bridge}

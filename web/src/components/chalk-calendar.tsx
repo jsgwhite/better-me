@@ -471,6 +471,32 @@ function DayPanel({
   );
 }
 
+/** A session's summary on the calendar — clamped to 2 lines by default, since
+ *  a long typed/dictated session otherwise pushed the whole day's other
+ *  events far down the list. "Show more" reveals it in place, same spot,
+ *  rather than navigating to the session page just to read past line 2. */
+function SessionSummaryText({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mt-1 max-w-prose">
+      <p
+        className={`text-xs leading-relaxed text-neutral-400 ${expanded ? "" : "line-clamp-2"}`}
+      >
+        {text}
+      </p>
+      {text.length > 140 && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="mt-0.5 text-[11px] text-amber-500 underline hover:text-amber-400"
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function DayEntry({
   event,
   metrics,
@@ -495,9 +521,7 @@ function DayEntry({
               {event.transcriptStatus !== "none" && " · transcript"}
             </span>
           </div>
-          <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
-            {event.summary}
-          </p>
+          {event.summary && <SessionSummaryText text={event.summary} />}
           <div className="mt-2 flex flex-wrap gap-2">
             <Link
               href={`/sessions/${event.id}`}

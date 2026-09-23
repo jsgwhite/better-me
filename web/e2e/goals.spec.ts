@@ -201,7 +201,9 @@ test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
   // identically-styled day scroller, and the two are deliberately alike.
   const habits = page.getByRole("region", { name: "Habits log" });
   await habits.getByRole("button", { name: "Previous day" }).click();
-  await expect(habits.getByText("2026-08-31")).toBeVisible();
+  // The header now shows a relative label ("Yesterday") rather than the raw
+  // ISO date one day back — see relativeDayLabel in day-log-header.tsx.
+  await expect(habits.getByText("Yesterday", { exact: true })).toBeVisible();
 
   await page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }).click();
   await expect(page.getByRole("button", { name: "9", exact: true })).toHaveAttribute("aria-pressed", "true");

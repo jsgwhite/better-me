@@ -299,6 +299,7 @@ export function QuickLog({
         onSelect={(at) => setViewingRoundAt((cur) => (cur === at ? null : at))}
         onBackToToday={() => setViewingRoundAt(null)}
         onDelete={deleteRound}
+        viewedDate={date}
       />
 
       <ul className="divide-y divide-neutral-800">

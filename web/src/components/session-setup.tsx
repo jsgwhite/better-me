@@ -1,9 +1,12 @@
 "use client";
 
 /**
- * The three setup controls on the opening screen (docs/UI-SESSION-FLOW.md §2):
- * type, an optional goal, and a guessed length. Every field has a default, so
- * the person can ignore all of it and just start.
+ * The pure-option setup controls on the opening screen (docs/UI-SESSION-FLOW.md
+ * §2): type, approach, and a guessed length — every one an option button, no
+ * free text. The optional goal text field lives with the session's CONTENT
+ * (session-opening.tsx), not here, since typing a goal is closer to "a place
+ * to start" than to a setting. Every field has a default, so the person can
+ * ignore all of it and just start.
  *
  * Controlled: `setup` in, `onChange(patch)` out. No local state.
  */
@@ -113,25 +116,6 @@ export function SessionSetup({
       </fieldset>
       </>
       )}
-
-      <div className="space-y-1.5">
-        <label
-          htmlFor="session-goal"
-          className="text-[11px] uppercase tracking-widest text-neutral-400"
-        >
-          What would make this worth your time?{" "}
-          <span className="lowercase tracking-normal text-neutral-400">optional</span>
-        </label>
-        <input
-          id="session-goal"
-          type="text"
-          maxLength={140}
-          value={setup.goal ?? ""}
-          onChange={(e) => onChange({ goal: e.target.value })}
-          placeholder="in your words — left as written, never scored"
-          className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
-        />
-      </div>
 
       <fieldset className="space-y-2">
         <legend className="text-[11px] uppercase tracking-widest text-neutral-400">

@@ -17,7 +17,7 @@ const ROUTE = "/sessions/live";
  * now; the sample turns are behind a toggle that goes away after testing.
  */
 async function justStart(page: Page) {
-  await page.getByRole("button", { name: "Just start talking" }).click();
+  await page.getByRole("button", { name: "Start talking" }).click();
   await page.getByRole("checkbox", { name: "Sample input (test)" }).check();
 }
 
@@ -136,7 +136,7 @@ test("L8 a returning session opens with a dismissible bridge stating n of N", as
   await bridge.getByRole("button", { name: /dismiss the bridge/i }).click();
   await expect(bridge).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Just start talking" }),
+    page.getByRole("button", { name: "Start talking" }),
   ).toBeVisible();
 });
 

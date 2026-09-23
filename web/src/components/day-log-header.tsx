@@ -72,7 +72,7 @@ export function DayLogHeader({
           >
             ‹
           </button>
-          <div className="text-sm font-medium">{date === today ? "Today" : date}</div>
+          <div className="text-sm font-medium">{relativeDayLabel(date, today)}</div>
           <button
             type="button"
             onClick={onNext}
@@ -96,6 +96,66 @@ export function clockLabel(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/** Whole calendar days between two "YYYY-MM-DD" strings, `b` minus `a` —
+ *  positive when `b` is later. Local calendar days, not a 24h-multiple of
+ *  real elapsed time, so this stays correct across a DST change. */
+function daysBetween(a: string, b: string): number {
+  const toLocalMidnight = (d: string) => new Date(`${d}T00:00:00`).getTime();
+  return Math.round((toLocalMidnight(b) - toLocalMidnight(a)) / 86_400_000);
+}
+
+/** The local "YYYY-MM-DD" a round was actually saved on, from its ISO
+ *  instant — the calendar day a person would say they saved it, not the
+ *  UTC date the raw timestamp happens to carry. */
+function localDateOf(at: string): string {
+  const d = new Date(at);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** How many days after `viewedDate` a round's real `at` timestamp lands —
+ *  the "+2d" in a backfilled round's chip. */
+function daysBetweenSaves(viewedDate: string, at: string): number {
+  return daysBetween(viewedDate, localDateOf(at));
+}
+
+function ordinal(n: number): string {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+/**
+ * "Today" / "Yesterday" / a weekday name for the rest of the last week /
+ * "Wed 23rd Sep" beyond that — most people think in "which day was that",
+ * not "how many days back", until it's far enough that the day name alone
+ * is ambiguous.
+ */
+export function relativeDayLabel(date: string, today: string): string {
+  const diff = daysBetween(date, today); // today − date; positive = past
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  if (diff === -1) return "Tomorrow";
+  const d = new Date(`${date}T00:00:00`);
+  if (diff > 1 && diff <= 6) {
+    return d.toLocaleDateString(undefined, { weekday: "long" });
+  }
+  const weekday = d.toLocaleDateString(undefined, { weekday: "short" });
+  const month = d.toLocaleDateString(undefined, { month: "short" });
+  return `${weekday} ${ordinal(d.getDate())} ${month}`;
 }
 
 export interface SavedRound {
@@ -124,6 +184,7 @@ export function SavedRounds({
   onBackToToday,
   onDelete,
   trailing,
+  viewedDate,
 }: {
   rounds: SavedRound[];
   activeAt: string | null;
@@ -135,6 +196,12 @@ export function SavedRounds({
   /** rendered pinned to the right, always — even with zero rounds, so a
    *  permanent link (e.g. "See analysis") always has the same home. */
   trailing?: React.ReactNode;
+  /** the day being logged (the DayLogHeader's `date`), so a round actually
+   *  saved on a DIFFERENT calendar day — backfilling a day you forgot —
+   *  can be labelled "+2d" instead of a clock time that would otherwise
+   *  read as "saved at 8:14 AM on the day you're looking at", which it
+   *  wasn't. Optional only so callers without a day concept keep working. */
+  viewedDate?: string;
 }) {
   // toLocaleTimeString's exact output (whether "11:13" or "11:13 AM") can
   // differ between the server's ICU build and the browser's — rendering it
@@ -145,27 +212,48 @@ export function SavedRounds({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   if (rounds.length === 0 && !trailing) return null;
+
+  // Backfilled rounds (saved on a day other than the one being viewed) sort
+  // to the end — they're the exception, not what someone scanning "what did
+  // I save today" is looking for first. A stable sort keeps same-day rounds
+  // in their original (save) order.
+  const ordered = viewedDate
+    ? [...rounds].sort((a, b) => {
+        const aSame = localDateOf(a.at) === viewedDate ? 0 : 1;
+        const bSame = localDateOf(b.at) === viewedDate ? 0 : 1;
+        return aSame - bSame;
+      })
+    : rounds;
+
   return (
     <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-800 bg-neutral-900/40 px-4 py-2 text-xs">
       {rounds.length > 0 && <span className="text-neutral-400">Saved:</span>}
-      {rounds.map((r) => (
-        <button
-          key={r.at}
-          type="button"
-          onClick={() => {
-            setConfirmingDelete(false);
-            onSelect(r.at);
-          }}
-          aria-pressed={activeAt === r.at}
-          className={`rounded px-2 py-0.5 ${
-            activeAt === r.at
-              ? "bg-amber-700 text-amber-50"
-              : "border border-neutral-700 text-neutral-300 hover:border-neutral-500"
-          }`}
-        >
-          {mounted ? clockLabel(r.at) : "…"}
-        </button>
-      ))}
+      {ordered.map((r) => {
+        const backfilled = viewedDate && localDateOf(r.at) !== viewedDate;
+        return (
+          <button
+            key={r.at}
+            type="button"
+            onClick={() => {
+              setConfirmingDelete(false);
+              onSelect(r.at);
+            }}
+            aria-pressed={activeAt === r.at}
+            title={backfilled ? `Actually saved ${clockLabel(r.at)}` : undefined}
+            className={`rounded px-2 py-0.5 ${
+              activeAt === r.at
+                ? "bg-amber-700 text-amber-50"
+                : "border border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            }`}
+          >
+            {!mounted
+              ? "…"
+              : backfilled
+                ? `+${daysBetweenSaves(viewedDate!, r.at)}d`
+                : clockLabel(r.at)}
+          </button>
+        );
+      })}
       {activeAt &&
         (confirmingDelete ? (
           <span className="flex items-center gap-2 text-neutral-300">
