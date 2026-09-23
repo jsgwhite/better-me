@@ -103,3 +103,58 @@ export async function saveInsight(
     };
   }
 }
+
+/**
+ * Something to bring up next time you talk — written down outside any
+ * session (the thought record, or anywhere else this gets wired in later),
+ * kept until the live-session opening screen shows it once and marks it
+ * consumed. Independent of the structured thought record: this is the
+ * lightweight alternative the thought record's own page now offers
+ * alongside it, not a replacement for it.
+ */
+export async function saveNoteForNextSession(text: string): Promise<SaveResult> {
+  const trimmed = text.trim();
+  if (!trimmed) return { saved: false, reason: "nothing to keep yet" };
+
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.createInsight({
+      text: trimmed,
+      source: "self",
+      createdAt: new Date().toISOString(),
+      observedOn: today(),
+      raiseNextSession: true,
+      consumedAt: null,
+    });
+    revalidatePath("/sessions/new/thought-record");
+    revalidatePath("/sessions/live");
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
+/** Mark a "raise next session" note as shown — called once the session it
+ *  was raised for actually starts, not merely when it renders on screen, so
+ *  navigating away from the opening screen without starting doesn't burn it. */
+export async function consumeNextSessionNote(id: string): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.consumeInsight(id, new Date().toISOString());
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}

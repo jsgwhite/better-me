@@ -291,7 +291,9 @@ CREATE TABLE IF NOT EXISTS insights (
   goal_id     TEXT REFERENCES goals(id)   ON DELETE SET NULL,
   metric_id   TEXT REFERENCES metrics(id) ON DELETE SET NULL,
   created_at  TEXT NOT NULL,
-  observed_on TEXT NOT NULL
+  observed_on TEXT NOT NULL,
+  raise_next_session INTEGER,
+  consumed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS insights_by_day ON insights(observed_on);
 

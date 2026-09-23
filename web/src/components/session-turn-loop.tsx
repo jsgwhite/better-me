@@ -122,6 +122,10 @@ export interface SessionTurnLoopProps {
   isFirstSession: boolean;
   orientation: readonly string[];
   recurringTopics: RecurringTopic[];
+  /** "raise next session" notes still waiting to be shown — see
+   *  next-session-note.tsx. Empty/omitted for hosts that don't have this
+   *  concept (the ephemeral full flow). */
+  pendingNotes?: { id: string; text: string }[];
   /** dev-only: force the "notes didn't come back" path */
   forceSummaryError?: boolean;
   /** preselect the setup — the full flow passes a shorter (5 min) target */
@@ -142,6 +146,7 @@ export function SessionTurnLoop({
   isFirstSession,
   orientation,
   recurringTopics,
+  pendingNotes = [],
   forceSummaryError = false,
   initialSetup,
   carried = null,
@@ -907,6 +912,7 @@ export function SessionTurnLoop({
           isFirstSession={isFirstSession}
           orientation={orientation}
           recurringTopics={recurringTopics}
+          pendingNotes={pendingNotes}
           initialSetup={initialSetup}
           carried={carried}
           onStart={(opener: string | null, setup: Setup) =>

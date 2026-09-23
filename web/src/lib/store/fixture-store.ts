@@ -144,6 +144,10 @@ export class FixtureStore implements Store {
     return { ...e, id: newId("in") };
   }
 
+  async consumeInsight(): Promise<void> {
+    // no-op: read-only fixture world, same as every other write here
+  }
+
   async createSit(e: Omit<Sit, "id">): Promise<Sit> {
     return { ...e, id: newId("sit") };
   }

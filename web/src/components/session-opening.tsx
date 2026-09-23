@@ -28,12 +28,14 @@ import {
 } from "@/lib/session-setup";
 import { SessionSetup } from "@/components/session-setup";
 import type { RecurringTopic } from "@/components/session-turn-loop";
+import { consumeNextSessionNote } from "@/app/insight-actions";
 
 export function SessionOpening({
   bridge,
   isFirstSession,
   orientation,
   recurringTopics = [],
+  pendingNotes = [],
   onStart,
   initialSetup,
   carried = null,
@@ -45,6 +47,11 @@ export function SessionOpening({
    *  model call below so its opening questions are grounded in the same
    *  facts, never a separate, un-cross-checked idea of what recurs. */
   recurringTopics?: RecurringTopic[];
+  /** "raise next session" notes still waiting to be shown — see
+   *  next-session-note.tsx. Shown once here, then marked consumed the
+   *  moment the session actually starts (not merely on render, so leaving
+   *  this screen without starting doesn't burn one). */
+  pendingNotes?: { id: string; text: string }[];
   onStart: (opener: string | null, setup: Setup) => void;
   /** preselect the setup (the full flow passes a shorter target) */
   initialSetup?: Setup;
@@ -99,6 +106,11 @@ export function SessionOpening({
   // at `onStart`, which is the commit boundary.
   const change = (patch: Partial<Setup>) =>
     setSetup((s) => ({ ...s, ...patch }));
+
+  function start(opener: string | null, setupToUse: Setup) {
+    for (const note of pendingNotes) void consumeNextSessionNote(note.id);
+    onStart(opener, setupToUse);
+  }
 
   return (
     <div className="space-y-6">
@@ -160,6 +172,23 @@ export function SessionOpening({
           </p>
         )}
 
+        {pendingNotes.length > 0 && (
+          <div
+            role="region"
+            aria-label="Notes you saved for this session"
+            className="space-y-2 rounded border border-neutral-700 bg-neutral-900/50 p-4"
+          >
+            <p className="text-[11px] uppercase tracking-widest text-neutral-400">
+              You wanted to bring this up
+            </p>
+            <ul className="space-y-1.5 text-sm text-neutral-200">
+              {pendingNotes.map((n) => (
+                <li key={n.id}>“{n.text}”</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="space-y-2">
           <p className="text-[11px] uppercase tracking-widest text-neutral-400">
             A place to start, if it helps
@@ -169,7 +198,7 @@ export function SessionOpening({
               <li key={opener}>
                 <button
                   type="button"
-                  onClick={() => onStart(opener, makeSetup(setup))}
+                  onClick={() => start(opener, makeSetup(setup))}
                   className="w-full rounded border border-neutral-700 px-3 py-2 text-left text-sm text-neutral-200 hover:border-amber-600 hover:bg-neutral-900/60"
                 >
                   {opener}
@@ -203,7 +232,7 @@ export function SessionOpening({
 
       <button
         type="button"
-        onClick={() => onStart(null, makeSetup(setup))}
+        onClick={() => start(null, makeSetup(setup))}
         className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600"
       >
         Start talking

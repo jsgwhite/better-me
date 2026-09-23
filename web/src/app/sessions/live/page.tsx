@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { LIVE_SESSION_ENABLED } from "@/lib/flags";
 import { SessionTurnLoop } from "@/components/session-turn-loop";
+import { getStore } from "@/lib/store";
 import { sessions } from "@/lib/cbt-fixtures";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
@@ -30,6 +31,11 @@ export default async function LiveSessionPage({
 
   const { first, summary } = await searchParams;
   const isFirstSession = first === "1" || first === "true";
+
+  const { insights } = await getStore().read();
+  const pendingNotes = (insights ?? [])
+    .filter((i) => i.raiseNextSession && !i.consumedAt)
+    .map((i) => ({ id: i.id, text: i.text }));
 
   const ordinalOf = (id: string) =>
     sessions.find((s) => s.id === id)?.ordinal ?? 0;
@@ -64,6 +70,7 @@ export default async function LiveSessionPage({
         isFirstSession={isFirstSession}
         orientation={FIRST_SESSION_ORIENTATION}
         recurringTopics={recurringTopics}
+        pendingNotes={pendingNotes}
         forceSummaryError={summary === "error"}
         persist
       />
