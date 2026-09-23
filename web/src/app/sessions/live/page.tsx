@@ -32,7 +32,7 @@ export default async function LiveSessionPage({
   const { first, summary } = await searchParams;
   const isFirstSession = first === "1" || first === "true";
 
-  const { insights, sessions: realSessions } = await getStore().read();
+  const { insights, sessions: realSessions, areas } = await getStore().read();
   const pendingNotes = (insights ?? [])
     .filter((i) => i.raiseNextSession && !i.consumedAt)
     .map((i) => ({ id: i.id, text: i.text }));
@@ -82,6 +82,7 @@ export default async function LiveSessionPage({
         isFirstSession={isFirstSession}
         orientation={FIRST_SESSION_ORIENTATION}
         recurringTopics={recurringTopics}
+        areas={areas}
         lastSessionSummary={lastSessionSummary}
         pendingNotes={pendingNotes}
         forceSummaryError={summary === "error"}

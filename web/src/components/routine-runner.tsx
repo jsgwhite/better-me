@@ -312,6 +312,7 @@ function StepBody({
             sessionOrdinals: t.sessionOrdinals,
             sessionsTotal: p.sessionsTotal,
           }))}
+          areas={p.areas}
           initialSetup={talkSetup}
           carried={null}
           active={active}

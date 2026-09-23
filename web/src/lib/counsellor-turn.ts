@@ -44,6 +44,7 @@ import type { LiveSession } from "./live-session";
 import type { MoveModality } from "./counsellor-reflections";
 import { CRISIS_LINE } from "./counsellor-reflections";
 import { modalityById } from "./session-analysis";
+import type { Evaluation, ValueKind } from "./measurements";
 
 export const TURN_SCHEMA_VERSION = 1;
 
@@ -62,6 +63,17 @@ export interface TurnSuggestion {
    *  keep it. Capped at MAX_ROUTINE_ITEMS so a bundle stays something a day
    *  could actually hold, not a wishlist. */
   items?: string[];
+  /** "habit" only, and only when their own words actually named a number,
+   *  unit, or frequency — omitted otherwise. A guessed target the person
+   *  never said would be exactly the fabrication this app refuses
+   *  everywhere else; the honest default (no measure) already exists —
+   *  acceptHabitSuggestion creates a plain yes/no habit when this is absent. */
+  measure?: {
+    valueKind: ValueKind;
+    evaluation: Evaluation;
+    target?: number;
+    unit?: string;
+  };
 }
 
 /** A bundle longer than this is a list, not a routine — the model is told so. */
@@ -185,7 +197,13 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
           '     "kind": "goal" | "habit" | "routine",',
           '     "statement": string,        // how THEY could phrase it, plainly. For "routine", the bundle\'s own name.',
           '     "rationale": string,        // what tracking it would make visible',
-          `     "items": string[]          // "routine" only: 2-${MAX_ROUTINE_ITEMS} habits to bundle, each phrased as they could keep it`,
+          `     "items": string[],         // "routine" only: 2-${MAX_ROUTINE_ITEMS} habits to bundle, each phrased as they could keep it`,
+          '     "measure": omit | {         // "habit" only, and ONLY when their own words gave a number, unit, or frequency',
+          '        "valueKind": "bool" | "count" | "quantity" | "duration" | "rating",',
+          '        "evaluation": "at_least" | "at_most" | "within_band" | "none",',
+          '        "target": number,        // at_least/at_most only',
+          '        "unit": string           // never for bool or rating',
+          "     }",
           "  }",
         ]),
     "}",
@@ -203,6 +221,14 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
           "  anything, and never imply it has already been created.",
           "- A \"routine\" bundle is a proposal too — never assume it fits their day,",
           `  and never propose more than ${MAX_ROUTINE_ITEMS} habits in one.`,
+          '- Fill "measure" only from a number, unit, or frequency THEY said. If',
+          '  they named the habit but no amount, OMIT "measure" entirely — do not',
+          "  invent a target. Omitting it is correct and expected, not a failure.",
+          '  E.g. "walk the dog for 30 minutes every day" -> ' +
+            '{"valueKind":"duration","evaluation":"at_least","target":30,"unit":"min"}; ' +
+            '"cut down to one coffee after lunch" -> ' +
+            '{"valueKind":"count","evaluation":"at_most","target":1,"unit":"coffees"}; ' +
+            '"I want to start journalling again" -> omit "measure".',
         ]),
     "",
     "What they just said:",
@@ -281,6 +307,43 @@ export function validateTurn(t: CounsellorTurn): CounsellorTurn {
   return t;
 }
 
+const VALUE_KINDS: readonly ValueKind[] = ["bool", "count", "quantity", "duration", "rating"];
+const EVALUATIONS: readonly Evaluation[] = ["at_least", "at_most", "within_band", "none"];
+
+/**
+ * Coerce a model-proposed measure into something internally consistent, the
+ * same way new-habit-form.tsx's own `aimsFor()` keeps a person's manual
+ * choices coherent (rating/bool can't take an arbitrary evaluation; bool and
+ * rating never carry a unit). A shape too broken to make sense of — an
+ * unrecognised valueKind, mainly — is dropped entirely rather than patched,
+ * so a bad guess falls back to the honest plain-habit default instead of
+ * silently becoming a different guess nobody made.
+ */
+function normaliseMeasure(
+  raw: unknown,
+): TurnSuggestion["measure"] | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const m = raw as Record<string, unknown>;
+  const valueKind = m.valueKind as ValueKind;
+  if (!VALUE_KINDS.includes(valueKind)) return undefined;
+
+  let evaluation = m.evaluation as Evaluation;
+  if (!EVALUATIONS.includes(evaluation)) evaluation = "none";
+  if (valueKind === "rating") evaluation = "none";
+  if (valueKind === "bool" && evaluation !== "at_least") evaluation = "none";
+
+  const target =
+    (evaluation === "at_least" || evaluation === "at_most") && typeof m.target === "number"
+      ? m.target
+      : undefined;
+  const unit =
+    valueKind !== "bool" && valueKind !== "rating" && typeof m.unit === "string"
+      ? m.unit.trim() || undefined
+      : undefined;
+
+  return { valueKind, evaluation, target, unit };
+}
+
 /** Parse raw model output into a validated turn. Throws on anything off. */
 export function parseTurn(
   raw: string,
@@ -313,6 +376,7 @@ export function parseTurn(
                 : [],
             }
           : {}),
+        ...(kind === "habit" ? { measure: normaliseMeasure(s.measure) } : {}),
       };
     }
   }
