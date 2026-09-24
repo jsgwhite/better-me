@@ -10,6 +10,7 @@ import { formatTimestamp } from "@/lib/transcription";
 import { getStore } from "@/lib/store";
 import { RaisedDuringSession } from "@/components/raised-during-session";
 import { UnfinishedSession } from "@/components/unfinished-session";
+import { SaveSessionAsReading } from "@/components/save-session-as-reading";
 
 /**
  * /sessions/[id] — one session, read from the store.
@@ -174,9 +175,20 @@ export default async function SessionPage({
           <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
             Summary
           </h2>
-          <p className="max-w-prose text-sm leading-relaxed text-neutral-300">
+          <p className="mb-3 max-w-prose text-sm leading-relaxed text-neutral-300">
             {session.summary}
           </p>
+          {/* "Live session" is the placeholder finishLiveSession writes when
+              no real summary was ever recorded — not worth keeping as a
+              reading, so the option is absent rather than offered and
+              rejected. */}
+          {session.status === "complete" && session.summary.trim() !== "Live session" && (
+            <SaveSessionAsReading
+              sessionId={session.id}
+              defaultTitle={`Session ${session.ordinal} · ${session.date.slice(0, 10)}`}
+              summary={session.summary}
+            />
+          )}
         </section>
       )}
 
