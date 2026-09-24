@@ -219,14 +219,11 @@ test.describe("honest measurement", () => {
    * The generalisation of the null-vs-zero bug: a chart without an n invites
    * the reader to believe a shape that three points cannot support.
    */
-  const METRIC_IDS = [
-    "mood",
-    "duration",
-    "themes",
-    "artefacts",
-    "cadence",
-    "recording",
-  ];
+  // "duration", "themes" and "recording" were removed — they computed a
+  // plausible-looking number from `ordinal * N % M` with no real data behind
+  // it, which is exactly the fabrication this app's own honesty rules exist
+  // to catch. Only real, store-backed metrics remain.
+  const METRIC_IDS = ["mood", "artefacts", "cadence"];
 
   // The dashboard moved to /sessions/analysis; scope to its section so the
   // topic map (which also has an n caption and a numbers table) can't be
@@ -266,7 +263,10 @@ test.describe("honest measurement", () => {
    * across the metric registry instead of hard-coded to one screen.
    */
   test("unrecorded values render as a dash, never as zero", async ({ page }) => {
-    await page.goto("/sessions/analysis?metric=recording");
+    // cadence's first point is always null (no previous session to measure
+    // from) — a guaranteed gap, same role "recording" used to serve before
+    // it was removed as fabricated data.
+    await page.goto("/sessions/analysis?metric=cadence");
     const dash = page.locator("section[aria-labelledby='dash-h']");
     await dash.getByText("Show the numbers").click();
 
