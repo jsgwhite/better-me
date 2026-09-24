@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Thread } from "@/lib/session-threads";
+import { ThreadLeadsPanel } from "@/components/thread-leads-panel";
 
 /**
  * What came of the issues raised — the chain, as recorded.
@@ -117,6 +118,8 @@ export function ThreadList({
               ))}
             </ul>
           )}
+
+          <ThreadLeadsPanel goalId={t.goal.id} />
         </li>
       ))}
     </ul>
