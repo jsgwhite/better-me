@@ -45,6 +45,7 @@ import {
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
 import { NewHabitForm } from "@/components/new-habit-form";
+import { MoodPicker } from "@/components/mood-picker";
 import type { Area } from "@/lib/piem";
 import type { Evaluation, ValueKind } from "@/lib/measurements";
 import {
@@ -245,6 +246,10 @@ export function SessionTurnLoop({
   // plain word-truncation of each turn in that case, never a blank line.
   const [gistLabels, setGistLabels] = useState<string[] | null>(null);
   const [gistRequested, setGistRequested] = useState(false);
+  // The wrap-up mood reading — see mood-picker.tsx. Local state, not part of
+  // the reducer: it's only ever read once, at CLOSE, and never affects the
+  // turn loop itself the way setup.moodBefore's counterpart does.
+  const [moodAfter, setMoodAfter] = useState<number | null>(null);
   // Clicking a gist label pre-fills the Issue/Habit chooser below — remount
   // it (via `key`) so a NEW pick actually replaces what's already typed
   // there, the same trick NewHabitForm's own `initial` relies on.
@@ -339,7 +344,7 @@ export function SessionTurnLoop({
             );
             return;
           }
-          const r = await finishLiveSession(id, personTranscript(session));
+          const r = await finishLiveSession(id, personTranscript(session), moodAfter);
           if (r.saved) {
             setSaveState("saved");
           } else {
@@ -350,7 +355,7 @@ export function SessionTurnLoop({
       }
       onClosed?.();
     }
-  }, [session.phase, onClosed, persist, session, storeId]);
+  }, [session.phase, onClosed, persist, session, storeId, moodAfter]);
 
   const speak = useCallback((text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -567,7 +572,7 @@ export function SessionTurnLoop({
     if (persist && !storeId && saveState === "idle") {
       setSaveState("opening");
       void (async () => {
-        const r = await startLiveSession();
+        const r = await startLiveSession(session.setup.moodBefore);
         if (r.saved && r.id) {
           setStoreId(r.id);
           setSaveState("open");
@@ -1276,6 +1281,14 @@ export function SessionTurnLoop({
             </details>
           </div>
 
+          <div className="border-t border-neutral-800 pt-3">
+            <MoodPicker
+              label="How are you feeling now, before you go? (0-10, optional)"
+              value={moodAfter}
+              onChange={setMoodAfter}
+            />
+          </div>
+
           {session.setup.goal && (
             <div className="space-y-2 border-t border-neutral-800 pt-3">
               <label
@@ -1285,7 +1298,7 @@ export function SessionTurnLoop({
                 You said you wanted:{" "}
                 <span className="text-neutral-100">“{session.setup.goal}”</span>.
                 Anything to add about that now?{" "}
-                <span className="text-neutral-500">optional</span>
+                <span className="text-neutral-400">optional</span>
               </label>
               <textarea
                 id="closing-note"

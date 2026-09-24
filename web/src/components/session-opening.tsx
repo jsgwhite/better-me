@@ -27,6 +27,7 @@ import {
   type Setup,
 } from "@/lib/session-setup";
 import { SessionSetup } from "@/components/session-setup";
+import { MoodPicker } from "@/components/mood-picker";
 import type { RecurringTopic } from "@/components/session-turn-loop";
 import { consumeNextSessionNote } from "@/app/insight-actions";
 
@@ -233,6 +234,15 @@ export function SessionOpening({
             className="w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
           />
         </div>
+
+        {/* Last thing before starting, not the first turn — a rating asked
+            inside the conversation itself would read as the app grading
+            them. Paired with the same picker at wrap-up. */}
+        <MoodPicker
+          label="How are you feeling right now, before you start? (0-10, optional)"
+          value={setup.moodBefore}
+          onChange={(moodBefore) => change({ moodBefore })}
+        />
       </div>
 
       <button

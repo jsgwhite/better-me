@@ -107,6 +107,16 @@ export interface Setup {
    * (cheaper, and nothing to reject), rather than asking and discarding one.
    */
   suggestionsOff: boolean;
+  /**
+   * A 0-10 mood reading taken right before starting — paired with one taken
+   * at wrap-up (session-turn-loop.tsx's own local state; asked after this
+   * setup screen is long gone, so it isn't part of Setup) so the analysis
+   * dashboard's mood chart has something real instead of forever-null
+   * moodBefore/moodAfter. null = not given — there is no distinct
+   * "declined" state yet, so skipping and never being asked look the same
+   * to the chart; a real limitation, tracked rather than hidden.
+   */
+  moodBefore: number | null;
 }
 
 export const DEFAULT_SETUP: Setup = {
@@ -115,6 +125,7 @@ export const DEFAULT_SETUP: Setup = {
   target: DEFAULT_TARGET,
   lean: null,
   suggestionsOff: false,
+  moodBefore: null,
 };
 
 /** The lean options, in the order the opening screen offers them. */

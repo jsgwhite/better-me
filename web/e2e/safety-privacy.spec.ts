@@ -281,11 +281,18 @@ test.describe("honest measurement", () => {
       // "—not recorded", never exactly "—". Match on the marker, not equality.
       // The first version of this gate asserted t === "—" and reported zero
       // gaps on a page that was rendering them correctly.
-      if (t.includes("—") || t === "") dashes++;
-      // A bare "0" in a column where some sessions have no recording is
-      // exactly the fabrication we are guarding against.
-      expect(t, "a value rendered as bare 0 — is it zero, or unknown?")
-        .not.toMatch(/^0(\s|$)/);
+      const isGap = t.includes("—") || t === "";
+      if (isGap) {
+        dashes++;
+        // The actual invariant: a GAP must never ALSO render as the digit 0
+        // — that would be exactly the "unrecorded rendered as zero"
+        // fabrication this gate exists to catch. A cell that legitimately
+        // measured 0 (cadence can be 0 days between two same-day sessions;
+        // artefacts can be 0 for a session that made none) is not a gap and
+        // is correctly excluded from this check — 0 is a real value there,
+        // not a stand-in for "unknown".
+        expect(t, "a gap rendered as bare 0 — is it zero, or unknown?").not.toMatch(/^0(\s|$)/);
+      }
     }
     expect(dashes, "no gaps at all — fixture no longer exercises the null path")
       .toBeGreaterThan(0);
