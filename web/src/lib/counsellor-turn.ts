@@ -212,17 +212,22 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
 
 /* ---------------------------------------------------------------- post-check */
 
-/** Describing the person rather than what they said. */
-const CLINICAL =
+/**
+ * Describing the person rather than what they said. Exported: any other
+ * surface where a model's own words might reach the person (session-
+ * reading.ts's per-modality analysis, so far) reuses this same definition
+ * rather than a second copy that could drift from it.
+ */
+export const CLINICAL =
   /\b(disorder|diagnos|patholog|comorbid|the patient|symptomatic|clinical(ly)?|depressi(on|ve)|anxiety disorder|adhd|ocd|ptsd|bipolar)\b/i;
 /** Claiming standing this app does not have. */
 // NB the dose forms: a bare \bmg\b does NOT match "20mg", because there is no
 // word boundary between a digit and a letter — and "20mg" is exactly how a
 // person writes it. Caught by a test, not by reading.
-const LICENCE =
+export const LICENCE =
   /\b(as (a|your) (therapist|doctor|psychologist|psychiatrist|clinician)|i am (a|your) (therapist|doctor|psychologist)|my (clinical )?(advice|opinion)|prescrib|dosage|milligram)\b|\d\s*(mg|ml|mcg)\b|\bmg\b/i;
 /** Grading them. G8 bans this everywhere else; it must not enter through here. */
-const VERDICT =
+export const VERDICT =
   /\b(well done|great job|you'?re doing (great|well|badly)|proud of you|good progress|on track|falling behind|you should be)\b/i; // honesty-gate: reject-list
 
 /**

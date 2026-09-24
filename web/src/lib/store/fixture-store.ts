@@ -9,6 +9,8 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall } from "./types";
+import type { ModalityAnalysis, ModalityObservation } from "../session-analysis";
 import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall, SessionDraft } from "./types";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
@@ -176,6 +178,16 @@ export class FixtureStore implements Store {
 
   async deleteSession(): Promise<void> {}
 
+  async createSessionAnalysis(input: {
+    sessionId: string;
+    modalityId: string;
+    model: string;
+    observations: ModalityObservation[];
+    questions: string[];
+    limits: string;
+  }): Promise<ModalityAnalysis> {
+    // Read-only: hand back a shaped row so callers type-check, persist nothing.
+    return { ...input, version: 1, createdAt: new Date().toISOString() };
   // Read-only: a draft cannot be kept, so there is never one to resume. Empty
   // and null are the honest answers here, not an error.
   async saveSessionDraft(): Promise<void> {}

@@ -26,7 +26,7 @@ import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Routine, RoutineStep, StepResponse, StepKind, RoutinePart } from "../routines";
-import type { SessionAnalysis } from "../session-analysis";
+import type { ModalityAnalysis, ModalityObservation, SessionAnalysis } from "../session-analysis";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -664,6 +664,46 @@ export class SqliteStore implements Store {
     // to an adapter whose driver does not enable foreign keys.
     this.db.prepare("DELETE FROM session_drafts WHERE session_id = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+  }
+
+  async createSessionAnalysis(input: {
+    sessionId: string;
+    modalityId: string;
+    model: string;
+    observations: ModalityObservation[];
+    questions: string[];
+    limits: string;
+  }): Promise<ModalityAnalysis> {
+    // Versioned per (session, modality): re-running a lens adds a row rather
+    // than overwriting the last one, so an earlier reading stays available.
+    const prior = this.db
+      .prepare(
+        "SELECT MAX(version) as v FROM session_analyses WHERE session_id = ? AND modality_id = ?",
+      )
+      .get(input.sessionId, input.modalityId) as { v: number | null };
+    const version = (prior.v ?? 0) + 1;
+    const id = newId("sa");
+    const createdAt = new Date().toISOString();
+    const body = {
+      observations: input.observations,
+      questions: input.questions,
+      limits: input.limits,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO session_analyses (id, session_id, modality_id, model, version, created_at, body_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, input.sessionId, input.modalityId, input.model, version, createdAt, JSON.stringify(body));
+    return {
+      modalityId: input.modalityId,
+      model: input.model,
+      version,
+      createdAt,
+      observations: input.observations,
+      questions: input.questions,
+      limits: input.limits,
+    };
   }
 
   async createArtefact(input: {

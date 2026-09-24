@@ -234,8 +234,17 @@ export function SpeakButton({
       </button>
       {didNotPlay && (
         <span role="status" className="text-xs text-amber-400">
-          No voice played — the browser&apos;s speech engine is not responding.
-          Reload the page, or restart the browser.
+          No voice played — the browser&apos;s speech engine is not responding.{" "}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="underline hover:text-amber-300"
+          >
+            Reload the page
+          </button>
+          , or — if that doesn&apos;t clear it — open a new browser window.
+          Some browsers wedge the speech engine at a level a same-window
+          reload can&apos;t reach, but a fresh window starts a clean one.
         </span>
       )}
       {fellBack && (
