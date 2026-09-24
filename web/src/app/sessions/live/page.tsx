@@ -10,7 +10,6 @@ import {
   FIRST_SESSION_ORIENTATION,
 } from "@/lib/session-openers";
 import { StepBackLink } from "@/components/step-tabs";
-import { getStore } from "@/lib/store";
 import type { LiveSession } from "@/lib/live-session";
 
 /**

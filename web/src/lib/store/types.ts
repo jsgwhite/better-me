@@ -245,6 +245,8 @@ export interface Store {
     questions: string[];
     limits: string;
   }): Promise<ModalityAnalysis>;
+
+  /**
    * Save the in-progress state of a live session, as it happens.
    *
    * Upsert, keyed by session id: one draft per session, rewritten on every

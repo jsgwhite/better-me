@@ -64,7 +64,7 @@ interface PendingSuggestion {
     unit?: string;
   };
 }
-import { startLiveSession, finishLiveSession } from "@/app/session-actions";
+import { startLiveSession, finishLiveSession, saveDraft } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 import type { LiveSession } from "@/lib/live-session";
