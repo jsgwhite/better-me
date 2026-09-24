@@ -744,6 +744,120 @@ export function SessionTurnLoop({
     }
   }, [session.phase, summaryStatus, runSummaryJob]);
 
+  // A suggestion attaches to the reflection that raised it — rendered inline
+  // in the transcript (right after that turn), not floating above the whole
+  // conversation where it went unnoticed the moment someone scrolled down to
+  // where the conversation actually is.
+  const suggestionBanner =
+    suggestion && suggestion.kind === "habit" && suggestionState !== "added" ? (
+      // A habit suggestion gets the real create form, prefilled — not a
+      // one-click Add — so a model-guessed measure (see counsellor-turn.ts's
+      // TurnSuggestion.measure) is something to glance at and tweak, never
+      // something that silently became true. Goal/routine suggestions below
+      // keep the simpler one-click accept: neither carries a value-kind
+      // guess to review.
+      <div className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm">
+        <p className="mb-1 text-neutral-100">
+          A habit to track: <strong>{suggestion.statement}</strong>
+        </p>
+        <p className="mb-3 text-xs text-neutral-400">{suggestion.rationale}</p>
+        <NewHabitForm
+          areas={areas}
+          hideExamples
+          submitLabel="Add this habit"
+          initial={{
+            name: suggestion.statement,
+            valueKind: suggestion.measure?.valueKind ?? "bool",
+            evaluation: suggestion.measure?.evaluation ?? "none",
+            target: suggestion.measure?.target,
+            unit: suggestion.measure?.unit,
+            areaIds: [],
+          }}
+          onSubmit={(input, areaIds) => {
+            if (!storeId) {
+              return Promise.resolve({
+                saved: false,
+                reason: "the session hasn't saved yet — try again in a moment",
+              });
+            }
+            return acceptHabitSuggestion(storeId, input.name, suggestion.rationale, {
+              valueKind: input.valueKind,
+              evaluation: input.evaluation,
+              target: input.target,
+              unit: input.unit,
+            });
+          }}
+          onCreated={() => setSuggestionState("added")}
+        />
+        <button
+          type="button"
+          onClick={dismissSuggestion}
+          className="mt-2 text-xs text-neutral-400 underline hover:text-neutral-200"
+        >
+          Dismiss
+        </button>
+      </div>
+    ) : (
+      suggestion && (
+        <div
+          role="status"
+          className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm"
+        >
+          <p className="text-neutral-100">
+            {suggestion.kind === "routine" ? (
+              <>
+                A routine: <strong>{suggestion.statement}</strong> —{" "}
+                {(suggestion.items ?? []).join(", ")}
+              </>
+            ) : suggestion.kind === "goal" ? (
+              <>
+                A goal: <strong>{suggestion.statement}</strong>
+              </>
+            ) : (
+              <>
+                A habit to track: <strong>{suggestion.statement}</strong>
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
+          {suggestionState === "added" ? (
+            <p className="mt-2 text-xs text-emerald-400">
+              Added — you can rename or remove it any time from{" "}
+              {suggestion.kind === "goal" ? "Goals" : "Habits"}.
+            </p>
+          ) : (
+            <div className="mt-2 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={acceptSuggestion}
+                disabled={!storeId || suggestionState === "adding"}
+                className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+              >
+                {suggestionState === "adding" ? "Adding…" : "Add"}
+              </button>
+              <button
+                type="button"
+                onClick={dismissSuggestion}
+                className="text-xs text-neutral-400 underline hover:text-neutral-200"
+              >
+                Dismiss
+              </button>
+              {!storeId && (
+                <span className="text-xs text-neutral-500">
+                  Waiting for the session to save before this can link to it.
+                </span>
+              )}
+            </div>
+          )}
+          {suggestionProblem && (
+            <p className="mt-2 text-xs text-amber-400" role="status">
+              Not added — {suggestionProblem}.
+            </p>
+          )}
+        </div>
+      )
+    );
+
   const showWrapOffer = shouldOfferWrap(session, elapsedMs);
   const wrapPrompt =
     session.setup.target.kind === "time"
@@ -808,118 +922,6 @@ export function SessionTurnLoop({
         </label>
       </div>
 
-      {/* A suggestion is a proposal, shown apart from the transcript rather
-          than as a line the tool just states — it needs its own accept/
-          dismiss, and it goes away the moment the talk moves on. */}
-      {suggestion && suggestion.kind === "habit" && suggestionState !== "added" ? (
-        // A habit suggestion gets the real create form, prefilled — not a
-        // one-click Add — so a model-guessed measure (see counsellor-turn.ts's
-        // TurnSuggestion.measure) is something to glance at and tweak, never
-        // something that silently became true. Goal/routine suggestions below
-        // keep the simpler one-click accept: neither carries a value-kind
-        // guess to review.
-        <div className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm">
-          <p className="mb-1 text-neutral-100">
-            A habit to track: <strong>{suggestion.statement}</strong>
-          </p>
-          <p className="mb-3 text-xs text-neutral-400">{suggestion.rationale}</p>
-          <NewHabitForm
-            areas={areas}
-            hideExamples
-            submitLabel="Add this habit"
-            initial={{
-              name: suggestion.statement,
-              valueKind: suggestion.measure?.valueKind ?? "bool",
-              evaluation: suggestion.measure?.evaluation ?? "none",
-              target: suggestion.measure?.target,
-              unit: suggestion.measure?.unit,
-              areaIds: [],
-            }}
-            onSubmit={(input, areaIds) => {
-              if (!storeId) {
-                return Promise.resolve({
-                  saved: false,
-                  reason: "the session hasn't saved yet — try again in a moment",
-                });
-              }
-              return acceptHabitSuggestion(storeId, input.name, suggestion.rationale, {
-                valueKind: input.valueKind,
-                evaluation: input.evaluation,
-                target: input.target,
-                unit: input.unit,
-              });
-            }}
-            onCreated={() => setSuggestionState("added")}
-          />
-          <button
-            type="button"
-            onClick={dismissSuggestion}
-            className="mt-2 text-xs text-neutral-400 underline hover:text-neutral-200"
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : (
-        suggestion && (
-          <div
-            role="status"
-            className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm"
-          >
-            <p className="text-neutral-100">
-              {suggestion.kind === "routine" ? (
-                <>
-                  A routine: <strong>{suggestion.statement}</strong> —{" "}
-                  {(suggestion.items ?? []).join(", ")}
-                </>
-              ) : suggestion.kind === "goal" ? (
-                <>
-                  A goal: <strong>{suggestion.statement}</strong>
-                </>
-              ) : (
-                <>
-                  A habit to track: <strong>{suggestion.statement}</strong>
-                </>
-              )}
-            </p>
-            <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
-            {suggestionState === "added" ? (
-              <p className="mt-2 text-xs text-emerald-400">
-                Added — you can rename or remove it any time from{" "}
-                {suggestion.kind === "goal" ? "Goals" : "Habits"}.
-              </p>
-            ) : (
-              <div className="mt-2 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={acceptSuggestion}
-                  disabled={!storeId || suggestionState === "adding"}
-                  className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
-                >
-                  {suggestionState === "adding" ? "Adding…" : "Add"}
-                </button>
-                <button
-                  type="button"
-                  onClick={dismissSuggestion}
-                  className="text-xs text-neutral-400 underline hover:text-neutral-200"
-                >
-                  Dismiss
-                </button>
-                {!storeId && (
-                  <span className="text-xs text-neutral-500">
-                    Waiting for the session to save before this can link to it.
-                  </span>
-                )}
-              </div>
-            )}
-            {suggestionProblem && (
-              <p className="mt-2 text-xs text-amber-400" role="status">
-                Not added — {suggestionProblem}.
-              </p>
-            )}
-          </div>
-        )
-      )}
-
       {/* transcript */}
       {session.turns.length > 0 && (
         <ol className="space-y-3" aria-label="Session so far">
@@ -937,6 +939,14 @@ export function SessionTurnLoop({
               return (
             <li
               key={t.id}
+              // A person's own turn sits right, the tool's reply sits left —
+              // the same left/right convention every chat surface uses, so
+              // "who said this" reads at a glance instead of only from the
+              // border colour (easy to miss once you're actually reading
+              // further down the page, where the conversation lives).
+              className={`max-w-[88%] ${t.speaker === "person" ? "ml-auto" : "mr-auto"}`}
+            >
+            <div
               className={
                 t.speaker === "person"
                   ? `rounded border p-3 ${isLatest ? "border-neutral-600 bg-neutral-900/60" : "border-neutral-800 bg-neutral-900/60"}`
@@ -1000,6 +1010,13 @@ export function SessionTurnLoop({
                   />
                 </div>
               )}
+            </div>
+            {/* A suggestion attaches to the reflection that raised it —
+                right after that turn, not floating above the whole
+                conversation (see suggestionBanner's own comment). */}
+            {isLatest && t.speaker === "tool" && suggestionBanner && (
+              <div className="mt-2">{suggestionBanner}</div>
+            )}
             </li>
               );
             });
@@ -1206,13 +1223,18 @@ export function SessionTurnLoop({
 
           <div className="border-t border-neutral-800 pt-3">
             {/* storeId exists from OPEN, so anything kept here attaches to
-                this session rather than floating free. navigateAway=false:
-                the whole conversation up to this point only lives in this
-                page's memory (see the "Session was left open" state), so
-                following the habit/tracking link must open a new tab
-                instead of leaving — there is no persisted copy to come back
-                to yet. */}
-            <InsightCaptureFor source="session" sessionId={storeId} navigateAway={false} />
+                this session rather than floating free. navigateAway=false +
+                areas: "Habit" mode renders the real create-habit form inline
+                instead of linking to /goals/new — the whole conversation up
+                to this point only lives in this page's memory (see the
+                "Session was left open" state), and there's now simply
+                nowhere to send someone that wouldn't drop it. */}
+            <InsightCaptureFor
+              source="session"
+              sessionId={storeId}
+              navigateAway={false}
+              areas={areas}
+            />
           </div>
 
           <p className="text-[11px] text-neutral-400">
