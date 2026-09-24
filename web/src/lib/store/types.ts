@@ -122,6 +122,18 @@ export interface ModelCall {
   reason?: string | null;
 }
 
+/**
+ * The saved state of a session that is still going.
+ *
+ * `state` is an opaque blob to the store - it is a serialised LiveSession, and
+ * the store deliberately does not know that shape. The caller parses it.
+ */
+export interface SessionDraft {
+  sessionId: string;
+  updatedAt: string;
+  state: unknown;
+}
+
 /** What the Settings screen may know about a stored value. */
 export interface SettingSummary {
   key: string;
@@ -221,6 +233,28 @@ export interface Store {
     questions: string[];
     limits: string;
   }): Promise<ModalityAnalysis>;
+   * Save the in-progress state of a live session, as it happens.
+   *
+   * Upsert, keyed by session id: one draft per session, rewritten on every
+   * turn. Kept apart from the session row so that discarding an unfinished
+   * session throws away only this, and wrapping one up can drop it once the
+   * real summary has been written.
+   */
+  saveSessionDraft(sessionId: string, state: unknown): Promise<void>;
+
+  /** The draft for a session, or null when there is none to pick up. */
+  readSessionDraft(sessionId: string): Promise<SessionDraft | null>;
+
+  /**
+   * Drop a draft without touching the session row. Used both when the person
+   * throws an unfinished session away and when they wrap one up - in the
+   * second case the summary has already been written, so the draft is spent.
+   */
+  discardSessionDraft(sessionId: string): Promise<void>;
+
+  /** Which sessions have something to resume. Ids only - a list screen does
+   *  not need the transcripts, and loading them all would be wasteful. */
+  listSessionDraftIds(): Promise<string[]>;
 
   /**
    * Persist an artefact (a thought record and friends) against a session.

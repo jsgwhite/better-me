@@ -102,6 +102,55 @@ export async function discardSession(id: string): Promise<SaveResult> {
   }
 }
 
+/**
+ * Save the conversation as it happens, so an unfinished session survives the
+ * tab closing. Fire-and-forget from the loop: a draft that fails to save must
+ * never interrupt the session the person is actually having, so this reports
+ * the outcome rather than throwing and the caller ignores it.
+ */
+export async function saveDraft(id: string, state: unknown): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.saveSessionDraft(id, state);
+    // NOT refresh(): this runs after every single turn, and revalidating the
+    // session list on each one would be a lot of churn for a page nobody is
+    // looking at mid-conversation.
+    return { saved: true, id };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
+/**
+ * Throw away an unfinished session's conversation, keeping the session row.
+ *
+ * The separation is the point: this discards the temporary record only. What
+ * was raised or made during the session is attached to the session itself and
+ * is not touched here.
+ */
+export async function discardDraft(id: string): Promise<SaveResult> {
+  const store = getStore();
+  if (!store.writable) {
+    return { saved: false, reason: "this copy is running read-only" };
+  }
+  try {
+    await store.discardSessionDraft(id);
+    refresh();
+    return { saved: true, id };
+  } catch (err) {
+    return {
+      saved: false,
+      reason: err instanceof Error ? err.message : "the write did not complete",
+    };
+  }
+}
+
 /** Wrap the open session up in place: its summary, its end time, its status. */
 export async function finishLiveSession(
   id: string,
@@ -117,6 +166,12 @@ export async function finishLiveSession(
       status: "complete",
       endedAt: new Date().toISOString(),
     });
+    // The draft is spent: the real summary is now on the session row, so
+    // keeping the half-finished copy would leave the list offering to resume
+    // something that is already wrapped up. Dropped AFTER the summary lands,
+    // never before — if the update above throws, the conversation is still
+    // recoverable.
+    await store.discardSessionDraft(id);
     refresh();
     return { saved: true, id };
   } catch (err) {

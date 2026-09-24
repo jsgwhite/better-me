@@ -36,6 +36,9 @@ export default async function SessionPage({
 }) {
   const { id } = await params;
   const snap = await getStore().read();
+  // Is there a conversation saved for this one? Only an unfinished session can
+  // have a draft, and only then is "pick it up" an honest thing to offer.
+  const draft = await getStore().readSessionDraft(id);
   // Everything captured while this session was open. The link exists because
   // the session row is created when the session OPENS, not when it closes.
   const raised = (snap.insights ?? []).filter((i) => i.sessionId === id);
@@ -183,8 +186,13 @@ export default async function SessionPage({
           isEmpty={
             raised.length === 0 &&
             artefacts.length === 0 &&
-            !session.summary.trim()
+            !session.summary.trim() &&
+            // A saved conversation is not nothing. Without this, a session
+            // with real turns in it would still offer "Remove it" as though
+            // discarding lost nothing.
+            !draft
           }
+          hasDraft={Boolean(draft)}
         />
       )}
 
