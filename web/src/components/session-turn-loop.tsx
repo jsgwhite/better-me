@@ -25,6 +25,7 @@ import {
   isPersonsTurn,
   personTranscript,
 } from "@/lib/live-session";
+import { truncateWords } from "@/lib/timeline";
 import {
   oneReflectionFor,
   type MoveModality,
@@ -238,6 +239,18 @@ export function SessionTurnLoop({
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [markerDismissed, setMarkerDismissed] = useState(false);
   const summaryRunId = useRef(0);
+
+  // Short, per-turn labels for "Before you go" — see session-gist.ts. `null`
+  // means "not back yet (or unconfigured/failed)"; the recap falls back to a
+  // plain word-truncation of each turn in that case, never a blank line.
+  const [gistLabels, setGistLabels] = useState<string[] | null>(null);
+  const [gistRequested, setGistRequested] = useState(false);
+  // Clicking a gist label pre-fills the Issue/Habit chooser below — remount
+  // it (via `key`) so a NEW pick actually replaces what's already typed
+  // there, the same trick NewHabitForm's own `initial` relies on.
+  const [pickedGist, setPickedGist] = useState<{ mode: "issue" | "habit"; text: string } | null>(
+    null,
+  );
 
   const usesEliza = sessionType(session.setup.type).responder === "eliza";
   const inLoop = session.phase === "listening" || session.phase === "reflecting";
@@ -744,6 +757,29 @@ export function SessionTurnLoop({
     }
   }, [session.phase, summaryStatus, runSummaryJob]);
 
+  // Fetch the per-turn gist labels once, the same way — fire-and-forget,
+  // never blocking the wrap-up screen (which already shows a truncated
+  // fallback for every turn from the moment it renders).
+  useEffect(() => {
+    if (session.phase !== "wrapping" || gistRequested) return;
+    setGistRequested(true);
+    const texts = session.turns.filter((t) => t.speaker === "person").map((t) => t.text);
+    if (texts.length === 0) return;
+    void (async () => {
+      try {
+        const res = await fetch("/api/session-gist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ turns: texts }),
+        });
+        const data = (await res.json()) as { labels?: string[]; rejected?: boolean };
+        if (data.labels?.length === texts.length) setGistLabels(data.labels);
+      } catch {
+        // network failure — the fallback truncation is already showing
+      }
+    })();
+  }, [session.phase, session.turns, gistRequested]);
+
   // A suggestion attaches to the reflection that raised it — rendered inline
   // in the transcript (right after that turn), not floating above the whole
   // conversation where it went unnoticed the moment someone scrolled down to
@@ -1187,15 +1223,57 @@ export function SessionTurnLoop({
             </h3>
             <p className="text-sm text-neutral-300">
               {session.personTurnCount} turn
-              {session.personTurnCount === 1 ? "" : "s"} this session. Here is
-              what you said, in your words:
+              {session.personTurnCount === 1 ? "" : "s"} this session — the
+              gist of each, not a repeat of what you already read as it
+              happened:
             </p>
-            <p
-              aria-label="Your words this session"
-              className="whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-400"
-            >
-              {personTranscript(session) || "—"}
-            </p>
+            {(() => {
+              const personTurns = session.turns.filter((t) => t.speaker === "person");
+              if (personTurns.length === 0) {
+                return <p className="text-sm text-neutral-400">—</p>;
+              }
+              return (
+                <ul className="space-y-1.5">
+                  {personTurns.map((t, i) => {
+                    const label = gistLabels?.[i] ?? truncateWords(t.text, 8);
+                    return (
+                      <li
+                        key={t.id}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-neutral-300"
+                      >
+                        <span className="text-neutral-400">{i + 1}.</span>
+                        <span className="flex-1">{label}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPickedGist({ mode: "issue", text: t.text })}
+                          className="text-[11px] text-amber-500 underline hover:text-amber-400"
+                        >
+                          + issue
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPickedGist({ mode: "habit", text: t.text })}
+                          className="text-[11px] text-amber-500 underline hover:text-amber-400"
+                        >
+                          + habit
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              );
+            })()}
+            <details className="text-[13px] text-neutral-400">
+              <summary className="cursor-pointer text-neutral-400 hover:text-neutral-300">
+                Show what you actually said
+              </summary>
+              <p
+                aria-label="Your words this session"
+                className="mt-2 whitespace-pre-wrap leading-relaxed"
+              >
+                {personTranscript(session) || "—"}
+              </p>
+            </details>
           </div>
 
           {session.setup.goal && (
@@ -1230,10 +1308,13 @@ export function SessionTurnLoop({
                 "Session was left open" state), and there's now simply
                 nowhere to send someone that wouldn't drop it. */}
             <InsightCaptureFor
+              key={pickedGist?.text ?? "none"}
               source="session"
               sessionId={storeId}
               navigateAway={false}
               areas={areas}
+              initialIssueText={pickedGist?.mode === "issue" ? pickedGist.text : undefined}
+              initialHabitName={pickedGist?.mode === "habit" ? pickedGist.text : undefined}
             />
           </div>
 

@@ -18,6 +18,8 @@ export function InsightCaptureFor({
   sessionId,
   navigateAway = true,
   areas,
+  initialIssueText,
+  initialHabitName,
   onDone,
 }: {
   source: InsightSource;
@@ -30,6 +32,8 @@ export function InsightCaptureFor({
   /** when given, "Habit" mode renders inline instead of linking to the
    *  new-goal form — see InsightCapture's own `onCreateHabit`/`areas` props. */
   areas?: Area[];
+  initialIssueText?: string;
+  initialHabitName?: string;
   onDone?: () => void;
 }) {
   return (
@@ -45,6 +49,8 @@ export function InsightCaptureFor({
       navigateAway={navigateAway}
       areas={areas}
       onCreateHabit={areas ? (input, areaIds) => createHabit(input, areaIds) : undefined}
+      initialIssueText={initialIssueText}
+      initialHabitName={initialHabitName}
       onDone={onDone}
     />
   );

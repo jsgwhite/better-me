@@ -74,6 +74,8 @@ export function InsightCapture({
   navigateAway = true,
   onCreateHabit,
   areas,
+  initialIssueText,
+  initialHabitName,
   onDone,
 }: {
   context: CaptureContext;
@@ -101,13 +103,21 @@ export function InsightCapture({
     areaIds: AreaId[],
   ) => Promise<{ saved: boolean; reason?: string; id?: string }>;
   areas?: Area[];
+  /** pre-fill and open straight to "Issue"/"Habit" — from clicking a gist
+   *  label in the wrap-up recap, so raising it is one click, not
+   *  retype-what-you-just-read. Remount with a new `key` to apply a change,
+   *  same as NewHabitForm's own `initial`. */
+  initialIssueText?: string;
+  initialHabitName?: string;
   /** called once the moment is over — saved or skipped */
   onDone?: () => void;
 }) {
   const [state, setState] = useState<CaptureState>(INITIAL);
   const [saving, setSaving] = useState(false);
-  const [mode, setMode] = useState<Mode>("note");
-  const [issueText, setIssueText] = useState("");
+  const [mode, setMode] = useState<Mode>(
+    initialHabitName ? "habit" : initialIssueText ? "issue" : "note",
+  );
+  const [issueText, setIssueText] = useState(initialIssueText ?? "");
   const [issue, setIssue] = useState<{ id?: string } | null>(null);
   const [issueProblem, setIssueProblem] = useState<string | null>(null);
   const id = useId();
@@ -284,6 +294,16 @@ export function InsightCapture({
             areas={areas}
             hideExamples
             submitLabel="Add this habit"
+            initial={
+              initialHabitName
+                ? {
+                    name: initialHabitName,
+                    valueKind: "quantity",
+                    evaluation: "at_least",
+                    areaIds: [],
+                  }
+                : undefined
+            }
             onSubmit={onCreateHabit}
             onCreated={() => onDone?.()}
           />
