@@ -787,3 +787,119 @@ describe("routines", () => {
     expect(morningSteps).toEqual(["intention", "sit"]);
   });
 });
+
+/*
+ * Session drafts — an unfinished conversation, kept while it is still going.
+ *
+ * These assert the SEPARATION the feature exists for, not just that a row can
+ * be written: discarding a draft must leave the session and everything raised
+ * in it alone, and wrapping up must write the real summary before the draft is
+ * dropped. Both were verified by hand against a live database first; these are
+ * the versions that stay.
+ */
+describe("session drafts", () => {
+  /** a realistic unfinished session: a lens, real turns, a dismissed nudge */
+  const live = {
+    id: "live-1",
+    startedAt: "2026-09-17T00:00:00Z",
+    phase: "listening",
+    setup: { type: "open", goal: null, target: { kind: "none" }, lean: "cognitive" },
+    turns: [
+      { id: "p1", speaker: "person", text: "time is slipping by", at: "2026-09-17T00:01:00Z" },
+      {
+        id: "t1",
+        speaker: "tool",
+        text: "What would it look like if it were not?",
+        at: "2026-09-17T00:01:05Z",
+        moveKind: "model:claude-haiku-4-5",
+        moveModality: "cognitive",
+      },
+    ],
+    personTurnCount: 1,
+    nudgeShown: true,
+    nudgeDismissed: true,
+    closingNote: null,
+    incomplete: false,
+  };
+
+  async function openSession() {
+    return store.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
+  }
+
+  it("restores the WHOLE session, not just the turns", async () => {
+    const s = await openSession();
+    await store.saveSessionDraft(s.id, live);
+
+    const back = (await store.readSessionDraft(s.id))!.state as typeof live;
+    expect(back.turns).toHaveLength(2);
+    // the lens and the dismissed offer are the parts a turns-only save would
+    // silently drop, leaving a resumed session subtly different from the one
+    // that was left
+    expect(back.setup.lean).toBe("cognitive");
+    expect(back.nudgeDismissed).toBe(true);
+    expect(back.turns[1].moveModality).toBe("cognitive");
+  });
+
+  it("keeps one draft per session, replacing it rather than piling up", async () => {
+    const s = await openSession();
+    await store.saveSessionDraft(s.id, live);
+    await store.saveSessionDraft(s.id, { ...live, phase: "wrapping" });
+
+    expect(await store.listSessionDraftIds()).toEqual([s.id]);
+    const back = (await store.readSessionDraft(s.id))!.state as typeof live;
+    expect(back.phase).toBe("wrapping");
+  });
+
+  it("DISCARDING the conversation leaves the session and its captures alone", async () => {
+    const s = await openSession();
+    await store.saveSessionDraft(s.id, live);
+    await store.createInsight({
+      text: "worth keeping an eye on",
+      source: "session",
+      sessionId: s.id,
+      createdAt: "2026-09-17T00:02:00Z",
+      observedOn: "2026-09-17",
+    });
+
+    await store.discardSessionDraft(s.id);
+
+    const snap = await store.read();
+    expect(await store.readSessionDraft(s.id)).toBeNull();
+    expect(snap.sessions.some((x) => x.id === s.id)).toBe(true);
+    expect((snap.insights ?? []).some((i) => i.sessionId === s.id)).toBe(true);
+    // and it is still unfinished — discarding the transcript is not the same
+    // as deciding the session is over
+    expect(snap.sessions.find((x) => x.id === s.id)!.status).toBe("in_progress");
+  });
+
+  it("wrapping up writes the summary and only then spends the draft", async () => {
+    const s = await openSession();
+    await store.saveSessionDraft(s.id, live);
+
+    await store.updateSession(s.id, {
+      summary: "Talked about time slipping by",
+      status: "complete",
+      endedAt: "2026-09-17T00:10:00Z",
+    });
+    await store.discardSessionDraft(s.id);
+
+    const snap = await store.read();
+    const wrapped = snap.sessions.find((x) => x.id === s.id)!;
+    expect(wrapped.summary).toBe("Talked about time slipping by");
+    expect(wrapped.status).toBe("complete");
+    expect(await store.readSessionDraft(s.id)).toBeNull();
+  });
+
+  it("deleting the session takes its draft with it", async () => {
+    const s = await openSession();
+    await store.saveSessionDraft(s.id, live);
+    await store.deleteSession(s.id);
+    expect(await store.readSessionDraft(s.id)).toBeNull();
+    expect(await store.listSessionDraftIds()).toEqual([]);
+  });
+
+  it("a session with no draft has nothing to resume", async () => {
+    const s = await openSession();
+    expect(await store.readSessionDraft(s.id)).toBeNull();
+  });
+});

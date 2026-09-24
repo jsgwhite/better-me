@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall } from "./types";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -666,6 +666,17 @@ export class SqliteStore implements Store {
   async deleteSession(id: string): Promise<void> {
     // artefacts.session_id is ON DELETE SET NULL, so anything made in it
     // survives unattached rather than being destroyed with the row.
+    //
+    // The draft goes too. session_drafts declares ON DELETE CASCADE and that
+    // DOES fire — node:sqlite turns PRAGMA foreign_keys on by default, unlike
+    // the sqlite3 CLI, which is easy to assume the other way round (I did, and
+    // a round-trip test against a real file said otherwise: foreign_keys = 1,
+    // and deleting a goal left zero orphaned goal_areas rows).
+    //
+    // The explicit delete stays anyway: it is one statement, it makes the
+    // intent legible at the call site, and it keeps working if this ever moves
+    // to an adapter whose driver does not enable foreign keys.
+    this.db.prepare("DELETE FROM session_drafts WHERE session_id = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   }
 
@@ -786,6 +797,50 @@ export class SqliteStore implements Store {
       .prepare("SELECT value FROM settings WHERE key = ?")
       .get(key) as Row | undefined;
     return r ? str(r.value) : null;
+  }
+
+  async saveSessionDraft(sessionId: string, state: unknown): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO session_drafts (session_id, updated_at, state_json)
+         VALUES (?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           updated_at = excluded.updated_at,
+           state_json = excluded.state_json`,
+      )
+      .run(sessionId, new Date().toISOString(), JSON.stringify(state));
+  }
+
+  async readSessionDraft(sessionId: string): Promise<SessionDraft | null> {
+    const r = this.db
+      .prepare("SELECT * FROM session_drafts WHERE session_id = ?")
+      .get(sessionId) as Row | undefined;
+    if (!r) return null;
+    try {
+      return {
+        sessionId: str(r.session_id),
+        updatedAt: str(r.updated_at),
+        state: JSON.parse(str(r.state_json)),
+      };
+    } catch {
+      // A draft we cannot parse is not a draft. Returning null makes the UI
+      // say there is nothing to resume, which is true, rather than throwing
+      // on a page load.
+      return null;
+    }
+  }
+
+  async discardSessionDraft(sessionId: string): Promise<void> {
+    this.db
+      .prepare("DELETE FROM session_drafts WHERE session_id = ?")
+      .run(sessionId);
+  }
+
+  async listSessionDraftIds(): Promise<string[]> {
+    const rows = this.db
+      .prepare("SELECT session_id FROM session_drafts")
+      .all() as Row[];
+    return rows.map((r) => str(r.session_id));
   }
 
   async logModelCall(call: Omit<ModelCall, "id">): Promise<ModelCall> {
