@@ -2,12 +2,15 @@
  * /readings/[id] — one reading, in full.
  *
  * Server shell. Body or excerpt, whichever this reading actually has — never
- * both standing in for each other. The LLM assist (summarise / ask) is a
- * later slice; this one is read-only.
+ * both standing in for each other. The LLM assist (summarise / ask) only
+ * renders when there's a real body for it to work from — mirrors
+ * reading-assist.ts's own gate so the button is never shown just to reject.
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/store";
+import { ReadingAssistPanel } from "@/components/reading-assist-panel";
+import { MIN_BODY_CHARS } from "@/lib/reading-assist";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +27,11 @@ export default async function ReadingDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { readings } = await getStore().read();
+  const { readings, readingSummaries } = await getStore().read();
   const reading = readings.find((r) => r.id === id);
   if (!reading) notFound();
+  const summary = readingSummaries.find((s) => s.readingId === reading.id) ?? null;
+  const canAssist = !!reading.body && reading.body.trim().length >= MIN_BODY_CHARS;
 
   return (
     <div className="mx-auto max-w-2xl p-8">
@@ -72,6 +77,10 @@ export default async function ReadingDetailPage({
         </p>
       ) : (
         <p className="text-sm text-neutral-400">Nothing kept for this reading yet.</p>
+      )}
+
+      {canAssist && (
+        <ReadingAssistPanel readingId={reading.id} initialSummary={summary?.text ?? null} />
       )}
     </div>
   );
