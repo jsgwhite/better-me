@@ -326,6 +326,36 @@ CREATE TABLE IF NOT EXISTS insights (
 );
 CREATE INDEX IF NOT EXISTS insights_by_day ON insights(observed_on);
 
+-- The reading library. origin records where the content actually came
+-- from — never blended, so the reader always knows what they're looking at.
+-- body is the full text when this app actually holds it; excerpt is a
+-- partial paste when it doesn't. source_ref is a research/ file path, a
+-- URL, or a session id, depending on origin — never all three.
+CREATE TABLE IF NOT EXISTS readings (
+  id           TEXT PRIMARY KEY,
+  title        TEXT NOT NULL,
+  origin       TEXT NOT NULL CHECK (origin IN ('research','pasted','url','session')),
+  source_ref   TEXT,
+  body         TEXT,
+  body_origin  TEXT CHECK (body_origin IN ('file','pasted','fetched','session-summary')),
+  excerpt      TEXT,
+  note         TEXT,
+  thread_insight_id TEXT REFERENCES insights(id) ON DELETE SET NULL,
+  added_at     TEXT NOT NULL
+);
+
+-- A model's summary of one reading. Separate table, 0-or-1 per reading, never
+-- inlined onto the reading itself — a reading with no summary has no row
+-- here, never an empty string standing in for "not summarised yet".
+CREATE TABLE IF NOT EXISTS reading_summaries (
+  id          TEXT PRIMARY KEY,
+  reading_id  TEXT NOT NULL REFERENCES readings(id) ON DELETE CASCADE,
+  text        TEXT NOT NULL,
+  model       TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reading_summaries_by_reading ON reading_summaries(reading_id);
+
 -- A completed sit, recorded ONLY when the person gives a usefulness read at the
 -- end. A skipped read writes no row — unrecorded is absence, never 0/10. Many
 -- rows per day are fine (you can sit twice); never averaged into a day score.
@@ -339,4 +369,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "11";
+export const SCHEMA_VERSION = "12";

@@ -1,130 +1,109 @@
 /**
  * /readings — the library (design/goals — Readings).
  *
- * Short pieces on the approaches this app borrows from. Nothing here is
- * required reading and nothing tracks whether it was read — no progress bar,
- * no "3 of 8 complete", which is exactly the shape the honesty gate refuses.
- *
- * The pieces themselves are not written yet, so each is listed with what it
- * would cover rather than as a live link. Saying so is better than shipping
- * eight dead links.
+ * Real rows now, grouped by origin — replacing the five hand-authored blurbs
+ * that used to describe research/*.md uncredited and link nowhere.
+ * scripts/import-research.mjs is what actually populates the "research"
+ * group; nothing here reads the filesystem at runtime.
  */
 import Link from "next/link";
+import { getStore } from "@/lib/store";
+import type { Reading } from "@/lib/store/types";
 
-interface Piece {
-  title: string;
-  blurb: string;
-  minutes: number;
+export const dynamic = "force-dynamic";
+
+const GROUP_LABEL: Record<Reading["origin"], string> = {
+  research: "From this app's own research",
+  session: "Saved from a session",
+  pasted: "Kept",
+  url: "Links",
+};
+
+const GROUP_ORDER: Reading["origin"][] = ["research", "session", "pasted", "url"];
+
+/** A rough word-count-based estimate, not a fabricated fixed number — only
+ *  shown when there's a real body to count. */
+function estimateMinutes(body: string): number {
+  const words = body.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
 }
 
-const SECTIONS: { heading: string; pieces: Piece[] }[] = [
-  {
-    heading: "Ways of talking",
-    pieces: [
-      {
-        title: "What a thought record actually does",
-        blurb:
-          "Why writing the evidence on both sides beats arguing with yourself, and where the method runs out.",
-        minutes: 4,
-      },
-      {
-        title: "Following, not steering",
-        blurb:
-          "The psychotherapeutic habit of staying with what turned up rather than the thing you planned to discuss.",
-        minutes: 6,
-      },
-      {
-        title: "Amplification, and why a dream is not a code",
-        blurb:
-          "From the Jungian research. Includes what this app deliberately does not attempt.",
-        minutes: 7,
-      },
-    ],
-  },
-  {
-    heading: "Ways of sitting",
-    pieces: [
-      {
-        title: "Breath, body scan, open awareness",
-        blurb:
-          "The three shapes most guided sits are built from, and which one this app's script follows.",
-        minutes: 5,
-      },
-    ],
-  },
-  {
-    heading: "Findings",
-    pieces: [
-      {
-        title: "What self-tracking is good at, and what it costs",
-        blurb:
-          "Including the evidence that tracking carries real anxiety costs — the reason this app has no scores and nothing to keep unbroken.",
-        minutes: 8,
-      },
-    ],
-  },
-];
+export default async function ReadingsPage() {
+  const { readings } = await getStore().read();
 
-export default function ReadingsPage() {
+  const byOrigin = new Map<Reading["origin"], Reading[]>();
+  for (const r of readings) {
+    byOrigin.set(r.origin, [...(byOrigin.get(r.origin) ?? []), r]);
+  }
+
   return (
     <div className="mx-auto max-w-3xl p-8">
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight">Readings</h1>
-      <p className="mb-7 max-w-prose text-sm text-neutral-400">
-        Short pieces on the approaches this app borrows from, and anything you
-        want to keep. Nothing here is required and nothing tracks whether you
-        read it.
-      </p>
+      <div className="mb-7 flex flex-wrap items-baseline justify-between gap-3">
+        <div>
+          <h1 className="mb-1 text-2xl font-semibold tracking-tight">Readings</h1>
+          <p className="max-w-prose text-sm text-neutral-400">
+            Short pieces on the approaches this app borrows from, and anything
+            you want to keep. Nothing here is required and nothing tracks
+            whether you read it.
+          </p>
+        </div>
+        <Link
+          href="/readings/new"
+          className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600"
+        >
+          Add content
+        </Link>
+      </div>
 
-      {SECTIONS.map((s) => (
-        <section key={s.heading} className="mb-7">
-          <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-            {s.heading}
-          </h2>
-          <ul className="space-y-2">
-            {s.pieces.map((p) => (
-              <li
-                key={p.title}
-                className="rounded-lg border border-neutral-800 bg-neutral-950 p-4"
-              >
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <h3 className="flex-1 text-[15px] font-medium text-neutral-100">
-                    {p.title}
-                  </h3>
-                  <span className="text-[11px] tabular-nums text-neutral-400">
-                    {p.minutes} min
-                  </span>
-                </div>
-                <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
-                  {p.blurb}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-
-      <section className="rounded-lg border border-neutral-700 bg-neutral-950 p-4">
-        <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          Yours
-        </h2>
-        <p className="max-w-prose text-sm leading-relaxed text-neutral-300">
-          Keeping your own passages and notes — typed, or spoken and transcribed
-          on this device — is designed but not built.
+      {readings.length === 0 ? (
+        <p className="text-sm text-neutral-400">
+          Nothing kept yet —{" "}
+          <Link href="/readings/new" className="underline text-neutral-300 hover:text-neutral-100">
+            add the first one
+          </Link>
+          .
         </p>
-        <p className="mt-3 max-w-prose text-xs leading-relaxed text-neutral-400">
-          The pieces above are not written yet either. They are listed with what
-          each would cover rather than as links that go nowhere. Meanwhile the
-          research they come from is in the repository under{" "}
-          <span className="text-neutral-300">docs/</span>, and{" "}
-          <Link
-            href="/artefacts?view=analysis"
-            className="underline text-amber-500 hover:text-amber-400"
-          >
-            the analysis
-          </Link>{" "}
-          is where the self-tracking caution actually shows up in the product.
-        </p>
-      </section>
+      ) : (
+        GROUP_ORDER.filter((o) => (byOrigin.get(o)?.length ?? 0) > 0).map((origin) => (
+          <section key={origin} className="mb-7">
+            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
+              {GROUP_LABEL[origin]}
+            </h2>
+            <ul className="space-y-2">
+              {(byOrigin.get(origin) ?? []).map((r) => (
+                <li key={r.id}>
+                  <Link
+                    href={`/readings/${r.id}`}
+                    className="block rounded-lg border border-neutral-800 bg-neutral-950 p-4 hover:border-neutral-700"
+                  >
+                    <div className="flex flex-wrap items-baseline gap-3">
+                      <h3 className="flex-1 text-[15px] font-medium text-neutral-100">
+                        {r.title}
+                      </h3>
+                      {r.body && (
+                        <span className="text-[11px] tabular-nums text-neutral-400">
+                          ~{estimateMinutes(r.body)} min
+                        </span>
+                      )}
+                    </div>
+                    {!r.body && !r.excerpt && r.origin === "url" && (
+                      <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
+                        Saved as a link — {r.sourceRef}
+                      </p>
+                    )}
+                    {r.excerpt && !r.body && (
+                      <p className="mt-1 max-w-prose text-xs leading-relaxed text-neutral-400">
+                        {r.excerpt.slice(0, 160)}
+                        {r.excerpt.length > 160 ? "…" : ""}
+                      </p>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
     </div>
   );
 }
