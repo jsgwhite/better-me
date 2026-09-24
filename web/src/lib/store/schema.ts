@@ -207,6 +207,35 @@ CREATE TABLE IF NOT EXISTS session_analyses (
 CREATE INDEX IF NOT EXISTS session_analyses_by_session
   ON session_analyses(session_id);
 
+-- An UNFINISHED session's conversation, kept while it is still going.
+--
+-- Until this table existed, a live session's turns lived only in the browser
+-- tab's React state. A reload, a crash, or simply closing the tab lost
+-- everything that had been said, leaving an "in progress" row with nothing
+-- behind it -- and the detail page had to admit the session "cannot be picked
+-- up where it left off".
+--
+-- Deliberately a SEPARATE table rather than a column on sessions, so the two
+-- outcomes are cleanly different operations:
+--   * throw the unfinished session away -> DELETE the draft row only; the
+--     session and anything already linked to it (captures, artefacts) survive
+--     or are removed on their own terms.
+-- The CASCADE below is real, not decoration: node:sqlite enables
+-- PRAGMA foreign_keys by default (verified against a live file), so deleting
+-- a session does take its draft. deleteSession() also removes it explicitly,
+-- which costs one statement and survives a change of driver.
+--   * resume, then wrap up -> the summary is written to sessions as usual
+--     and the draft is dropped, because it is no longer unfinished.
+--
+-- state_json holds the WHOLE LiveSession, not just the turns: the lens, the
+-- setup, the wrap-offer flags and the closing note all have to come back or
+-- the resumed session would quietly differ from the one that was left.
+CREATE TABLE IF NOT EXISTS session_drafts (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  state_json TEXT NOT NULL
+);
+
 -- Every model call this app has made, with what it cost.
 --
 -- PLAN.md P1 is done when "you can predict a call's cost before making it";
@@ -308,4 +337,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "10";
+export const SCHEMA_VERSION = "11";

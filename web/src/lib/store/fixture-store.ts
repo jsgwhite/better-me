@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall, SessionDraft } from "./types";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Goal, Metric, Task } from "../measurements";
@@ -175,6 +175,17 @@ export class FixtureStore implements Store {
   async updateSession(): Promise<void> {}
 
   async deleteSession(): Promise<void> {}
+
+  // Read-only: a draft cannot be kept, so there is never one to resume. Empty
+  // and null are the honest answers here, not an error.
+  async saveSessionDraft(): Promise<void> {}
+  async readSessionDraft(): Promise<SessionDraft | null> {
+    return null;
+  }
+  async discardSessionDraft(): Promise<void> {}
+  async listSessionDraftIds(): Promise<string[]> {
+    return [];
+  }
 
   async createArtefact(): Promise<{ id: string }> {
     // Read-only: hand back a shaped id so callers type-check, persist nothing.
