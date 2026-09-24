@@ -37,3 +37,35 @@ export function getAutoSpeak(): boolean {
 export function setAutoSpeak(on: boolean): void {
   writeBool("autoSpeak", on);
 }
+
+const HIDE_COPY_PASTE_EVENT = "betterme:hideCopyPaste";
+
+/** Hide the Copy/Paste buttons on the day-log tables — a cosmetic
+ *  preference, not a feature flag, so it lives here rather than in the
+ *  server-backed Settings toggles. */
+export function getHideCopyPaste(): boolean {
+  return readBool("hideCopyPaste", false);
+}
+
+/**
+ * Setting it also dispatches a same-tab event: `storage` only fires in
+ * OTHER tabs, and the habits table and the daily reading are two separate
+ * client islands on the same page that both need to react to one flip
+ * without a full reload.
+ */
+export function setHideCopyPaste(on: boolean): void {
+  writeBool("hideCopyPaste", on);
+  try {
+    window.dispatchEvent(new CustomEvent(HIDE_COPY_PASTE_EVENT, { detail: on }));
+  } catch {
+    /* no window (SSR) or dispatch failed — the setting itself still saved */
+  }
+}
+
+/** Subscribe to same-tab changes made via `setHideCopyPaste`. Returns an
+ *  unsubscribe function, for a useEffect cleanup. */
+export function onHideCopyPasteChange(fn: (on: boolean) => void): () => void {
+  const handler = (e: Event) => fn((e as CustomEvent<boolean>).detail);
+  window.addEventListener(HIDE_COPY_PASTE_EVENT, handler);
+  return () => window.removeEventListener(HIDE_COPY_PASTE_EVENT, handler);
+}

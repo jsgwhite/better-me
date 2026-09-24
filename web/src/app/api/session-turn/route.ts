@@ -138,6 +138,7 @@ export async function POST(req: Request): Promise<Response> {
     lean: lensFor(session),
     personalContext: context,
     previousQuestions: previousQuestions(session),
+    suggestionsOff: session.setup.suggestionsOff,
   });
 
   const store = getStore();

@@ -47,14 +47,25 @@ import { modalityById } from "./session-analysis";
 
 export const TURN_SCHEMA_VERSION = 1;
 
-/** A goal or habit the turn proposes. A PROPOSAL — nothing is created. */
+/**
+ * A goal, habit, or small bundle of habits the turn proposes. A PROPOSAL —
+ * nothing is created until the person accepts it in the UI.
+ */
 export interface TurnSuggestion {
-  kind: "goal" | "habit";
-  /** phrased as the person could keep it, in their language not ours */
+  kind: "goal" | "habit" | "routine";
+  /** phrased as the person could keep it, in their language not ours. For
+   *  "routine", this is the bundle's own name (e.g. "Morning wind-down"). */
   statement: string;
   /** one line on what it would make visible — never a promised outcome */
   rationale: string;
+  /** "routine" only: the habits to bundle, each phrased as the person could
+   *  keep it. Capped at MAX_ROUTINE_ITEMS so a bundle stays something a day
+   *  could actually hold, not a wishlist. */
+  items?: string[];
 }
+
+/** A bundle longer than this is a list, not a routine — the model is told so. */
+export const MAX_ROUTINE_ITEMS = 5;
 
 export interface CounsellorTurn {
   /** one or two sentences reflecting what was said, no interpretation */
@@ -136,11 +147,14 @@ export interface TurnPromptInput {
   personalContext?: string | null;
   /** moves already made this session, so the turn does not repeat itself */
   previousQuestions: string[];
+  /** the person turned suggestions off for this session. Default: allowed. */
+  suggestionsOff?: boolean;
 }
 
 export function buildTurnPrompt(input: TurnPromptInput): string {
   const lens = input.lean ? LENS_INSTRUCTION[input.lean] : null;
   const asked = input.previousQuestions.filter(Boolean).slice(-6);
+  const suggestionsOff = input.suggestionsOff === true;
 
   return [
     "You are a reflective companion in a self-reflection app. You are NOT a",
@@ -164,11 +178,16 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
     '  "reflection": string,          // 1-2 sentences, what they said, in their framing',
     '  "question": string,            // ONE question, open, answerable by them',
     '  "followUp": string | null,     // a narrower second question, or null',
-    '  "suggestion": null | {          // at most one, ONLY if their words support it',
-    '     "kind": "goal" | "habit",',
-    '     "statement": string,        // how THEY could phrase it, plainly',
-    '     "rationale": string         // what tracking it would make visible',
-    "  }",
+    ...(suggestionsOff
+      ? ['  "suggestion": null           // suggestions are off this session — always null']
+      : [
+          '  "suggestion": null | {          // at most one, ONLY if their words support it',
+          '     "kind": "goal" | "habit" | "routine",',
+          '     "statement": string,        // how THEY could phrase it, plainly. For "routine", the bundle\'s own name.',
+          '     "rationale": string,        // what tracking it would make visible',
+          `     "items": string[]          // "routine" only: 2-${MAX_ROUTINE_ITEMS} habits to bundle, each phrased as they could keep it`,
+          "  }",
+        ]),
     "}",
     "",
     "Hard rules — a reply breaking any of these is discarded:",
@@ -177,8 +196,14 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
     "- No praise, no scoring, no telling them how they are doing.",
     "- Do not assume anything they did not say. If something is unclear, ask.",
     "- The question must be a real question ending in '?'.",
-    "- A suggestion is a PROPOSAL they may ignore. Never say it will fix",
-    "  anything, and never imply it has already been created.",
+    ...(suggestionsOff
+      ? ["- Never propose a goal, habit, or routine this turn — suggestions are off."]
+      : [
+          "- A suggestion is a PROPOSAL they may ignore. Never say it will fix",
+          "  anything, and never imply it has already been created.",
+          "- A \"routine\" bundle is a proposal too — never assume it fits their day,",
+          `  and never propose more than ${MAX_ROUTINE_ITEMS} habits in one.`,
+        ]),
     "",
     "What they just said:",
     input.personText.trim() || "(nothing)",
@@ -210,7 +235,14 @@ const VERDICT =
  * is not the sentence anyone reviewed.
  */
 export function validateTurn(t: CounsellorTurn): CounsellorTurn {
-  const surfaces = [t.reflection, t.question, t.followUp ?? "", t.suggestion?.statement ?? "", t.suggestion?.rationale ?? ""];
+  const surfaces = [
+    t.reflection,
+    t.question,
+    t.followUp ?? "",
+    t.suggestion?.statement ?? "",
+    t.suggestion?.rationale ?? "",
+    ...(t.suggestion?.items ?? []),
+  ];
   const all = surfaces.join(" ");
 
   if (!t.reflection.trim()) throw new TurnRejected("empty", "no reflection");
@@ -230,6 +262,15 @@ export function validateTurn(t: CounsellorTurn): CounsellorTurn {
     }
     if (/\b(will (fix|solve|cure)|guarantee|this will make you)\b/i.test(all)) {
       throw new TurnRejected("suggestion", "promised an outcome");
+    }
+    if (t.suggestion.kind === "routine") {
+      const items = (t.suggestion.items ?? []).map((i) => i.trim()).filter(Boolean);
+      if (items.length === 0) {
+        throw new TurnRejected("suggestion", "a routine with no habits in it");
+      }
+      if (items.length > MAX_ROUTINE_ITEMS) {
+        throw new TurnRejected("suggestion", "a routine bundling too many habits");
+      }
     }
   }
   return t;
@@ -255,11 +296,18 @@ export function parseTurn(
   const s = r.suggestion as Record<string, unknown> | null | undefined;
   if (s && typeof s === "object") {
     const kind = str(s.kind);
-    if (kind === "goal" || kind === "habit") {
+    if (kind === "goal" || kind === "habit" || kind === "routine") {
       suggestion = {
         kind,
         statement: str(s.statement),
         rationale: str(s.rationale),
+        ...(kind === "routine"
+          ? {
+              items: Array.isArray(s.items)
+                ? s.items.map(str).filter(Boolean).slice(0, MAX_ROUTINE_ITEMS)
+                : [],
+            }
+          : {}),
       };
     }
   }

@@ -12,11 +12,17 @@
  *  3. "Same as yesterday" only prefills quantities and durations. Copying a
  *     mood forward fabricates emotional data.
  *  4. Copy shows a diff and must be confirmed, rather than silently writing.
+ *
+ * Save button: everything here already autosaves per keystroke (`write()`
+ * below), so Save has nothing left to persist. What it actually does is what
+ * used to be a separate "Finish round" action: promote whatever's on screen
+ * into its own permanent record and clear the boxes for a new one — one
+ * button, not two, matching the daily reading's.
  */
 "use client";
 
-import { useState } from "react";
-import { saveEntry, addEntryLog } from "@/app/log-actions";
+import { useEffect, useState } from "react";
+import { saveEntry, addEntryLog, deleteEntryLogRound } from "@/app/log-actions";
 import {
   KIND_LABEL,
   isPrefillable,
@@ -26,6 +32,8 @@ import {
   type Metric,
 } from "@/lib/measurements";
 import type { EntryLog } from "@/lib/store/types";
+import { DayLogHeader, SavedRounds } from "@/components/day-log-header";
+import { getHideCopyPaste, setHideCopyPaste, onHideCopyPasteChange } from "@/lib/settings";
 
 const VERDICT_STYLE: Record<string, string> = {
   met: "text-emerald-400",
@@ -51,10 +59,22 @@ export function QuickLog({
   const [date, setDate] = useState(today);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [entryLogs, setEntryLogs] = useState<EntryLog[]>(initialEntryLogs);
-  const [pendingCopy, setPendingCopy] = useState<Metric[] | null>(null);
+  /** The day Copy was last pressed on, or null if nothing's been copied yet. */
+  const [copySource, setCopySource] = useState<string | null>(null);
   // null = nothing to say. Set when a save fails, so a read-only copy is
   // visible rather than silently dropping what was typed.
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
+  // The round currently being LOOKED AT, by its real loggedAt — never a list
+  // position. null means "the current, editable entry for this date", not
+  // any particular saved round. Read-only: selecting a round never edits it.
+  const [viewingRoundAt, setViewingRoundAt] = useState<string | null>(null);
+  // A cosmetic preference (not app state), so it only settles in after
+  // mount; defaulting to "shown" until then costs nothing.
+  const [hideCopyPaste, setHideCopyPasteState] = useState(false);
+  useEffect(() => {
+    setHideCopyPasteState(getHideCopyPaste());
+    return onHideCopyPasteChange(setHideCopyPasteState);
+  }, []);
 
   const entryFor = (metricId: string, on: string) =>
     entries.find((e) => e.metricId === metricId && e.observedOn === on);
@@ -96,17 +116,23 @@ export function QuickLog({
    * Log AGAIN — a metric that already has today's entry gets another row.
    * Never touches `entries`; the more often someone logs, the better, and
    * there is no reason a day's single QuickLog row should be the ceiling.
+   *
+   * `loggedAt`, when given, is a shared timestamp several metrics logged
+   * together (via `save`) all get stamped with — that shared value is what
+   * makes them one "round" to re-open later, rather than several unrelated
+   * single logs that happened to land close together.
    */
-  function logAgain(metricId: string, value: number | undefined) {
+  function logAgain(metricId: string, value: number | undefined, loggedAt?: string) {
+    const at = loggedAt ?? new Date().toISOString();
     const optimistic: EntryLog = {
-      id: `pending-${Date.now()}`,
+      id: `pending-${Date.now()}-${metricId}`,
       metricId,
       observedOn: date,
       value,
-      loggedAt: new Date().toISOString(),
+      loggedAt: at,
     };
     setEntryLogs((prev) => [...prev, optimistic]);
-    void addEntryLog(metricId, date, value).then((r) => {
+    void addEntryLog(metricId, date, value, at).then((r) => {
       setSaveProblem(r.saved ? null : (r.reason ?? "it did not save"));
       if (r.saved && r.log) {
         setEntryLogs((prev) =>
@@ -116,31 +142,96 @@ export function QuickLog({
     });
   }
 
-  /** Only carries forward slow-moving quantities — never ratings or binaries. */
-  function proposeCopy() {
-    const y = shiftDate(date, -1);
+  /**
+   * Save: what is currently on screen is promoted into its own permanent
+   * EntryLog record (one per logged metric, all sharing one timestamp — see
+   * `logAgain`) before the boxes clear, so the round just finished is never
+   * silently overwritten by whatever gets typed into the next one.
+   */
+  function save() {
+    const loggedNow = metrics.filter(
+      (m) => entryFor(m.id, date)?.state === "logged",
+    );
+    if (loggedNow.length === 0) return;
+    const roundAt = new Date().toISOString();
+    for (const m of loggedNow) {
+      const e = entryFor(m.id, date);
+      if (e) logAgain(m.id, e.value, roundAt);
+    }
+    setEntries((prev) => prev.filter((e) => e.observedOn !== date));
+  }
+
+  function deleteRound(at: string) {
+    setEntryLogs((prev) =>
+      prev.filter((l) => !(l.observedOn === date && l.loggedAt === at)),
+    );
+    setViewingRoundAt(null);
+    void deleteEntryLogRound(date, at).then((r) => {
+      if (!r.saved) setSaveProblem(r.reason ?? "the delete did not complete");
+    });
+  }
+
+  /** Every distinct saved round for this date, oldest first, by its real
+   *  timestamp — never by position, so an added or removed habit since
+   *  cannot point this at the wrong round. */
+  function roundsForDate(): { at: string }[] {
+    const seen = new Set<string>();
+    const list: { at: string }[] = [];
+    for (const l of entryLogs) {
+      if (l.observedOn !== date || seen.has(l.loggedAt)) continue;
+      seen.add(l.loggedAt);
+      list.push({ at: l.loggedAt });
+    }
+    return list.sort((a, b) => a.at.localeCompare(b.at));
+  }
+
+  /**
+   * Copy/Paste, replacing the old one-click "copy from yesterday": scroll to
+   * the day you want, press Copy, scroll to where you want it, press Paste.
+   * `copySource` is just the day that was showing at the Copy press — the
+   * same eligibility-and-apply logic the old yesterday-only version used
+   * (slow-moving quantities only, never ratings or binaries, never over an
+   * already-answered box) now just runs against that day instead of a
+   * hardcoded "yesterday".
+   */
+  function copyDay() {
+    setCopySource(date);
+  }
+
+  function pasteDay() {
+    if (!copySource) return;
     const eligible = metrics.filter(
       (m) =>
         isPrefillable(m) &&
-        entryFor(m.id, y)?.state === "logged" &&
+        entryFor(m.id, copySource)?.state === "logged" &&
         entryFor(m.id, date) === undefined,
     );
-    setPendingCopy(eligible);
-  }
-
-  function confirmCopy() {
-    const y = shiftDate(date, -1);
-    for (const m of pendingCopy ?? []) {
-      const prev = entryFor(m.id, y);
+    for (const m of eligible) {
+      const prev = entryFor(m.id, copySource);
       if (prev?.value !== undefined) setValue(m.id, prev.value);
     }
-    setPendingCopy(null);
   }
 
   const answered = metrics.filter((m) => entryFor(m.id, date)).length;
+  const rounds = roundsForDate();
+  // The round being looked at, resolved to {metricId: value} — undefined
+  // (not present) means the metric had no value in that round, which the
+  // read-only view below shows as "—", same as any other unrecorded value.
+  const viewing = viewingRoundAt
+    ? new Map(
+        entryLogs
+          .filter((l) => l.observedOn === date && l.loggedAt === viewingRoundAt)
+          .map((l) => [l.metricId, l.value] as const),
+      )
+    : null;
+
+  function goToDay(next: string) {
+    setDate(next);
+    setViewingRoundAt(null);
+  }
 
   return (
-    <section className="rounded-lg border border-neutral-800 bg-neutral-950">
+    <section aria-labelledby="habits-log-heading" className="rounded-lg border border-neutral-800 bg-neutral-950">
       {saveProblem && (
         <p
           role="status"
@@ -149,79 +240,67 @@ export function QuickLog({
           Showing what you typed, but it is not being kept — {saveProblem}.
         </p>
       )}
-      <header className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
-        <button
-          onClick={() => setDate(shiftDate(date, -1))}
-          aria-label="Previous day"
-          className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800"
-        >
-          ‹
-        </button>
-        <div className="text-sm font-medium">
-          {date === today ? "Today" : date}
-        </div>
-        <button
-          onClick={() => setDate(shiftDate(date, 1))}
-          disabled={date >= today}
-          aria-label="Next day"
-          className="rounded px-2 py-1 text-neutral-400 hover:bg-neutral-800 disabled:opacity-30"
-        >
-          ›
-        </button>
-
+      <DayLogHeader
+        headingId="habits-log-heading"
+        title="Habits log"
+        date={date}
+        today={today}
+        onPrev={() => goToDay(shiftDate(date, -1))}
+        onNext={() => goToDay(shiftDate(date, 1))}
+        prevLabel="Previous day"
+        nextLabel="Next day"
+      >
         <span className="ml-auto text-xs text-neutral-400">
           {answered} of {metrics.length} answered
         </span>
         <button
-          onClick={proposeCopy}
-          className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+          onClick={save}
+          disabled={answered === 0}
+          className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
-          Copy amounts from yesterday
+          Save
         </button>
-      </header>
+        {!hideCopyPaste && (
+          <>
+            <button
+              onClick={copyDay}
+              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+            >
+              Copy
+            </button>
+            <button
+              onClick={pasteDay}
+              disabled={!copySource || copySource === date}
+              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+            >
+              Paste{copySource ? ` (from ${copySource === today ? "today" : copySource})` : ""}
+            </button>
+          </>
+        )}
+        <button
+          onClick={() => setHideCopyPaste(!hideCopyPaste)}
+          className="text-xs text-neutral-400 underline hover:text-neutral-200"
+        >
+          {hideCopyPaste ? "Show copy/paste" : "Hide copy/paste"}
+        </button>
+      </DayLogHeader>
 
-      {pendingCopy && (
-        <div className="border-b border-neutral-800 bg-neutral-900/60 px-4 py-3 text-xs">
-          {pendingCopy.length === 0 ? (
-            <div className="flex items-center gap-3 text-neutral-400">
-              Nothing to copy — yesterday has no unfilled amounts.
-              <button
-                onClick={() => setPendingCopy(null)}
-                className="ml-auto text-neutral-300 underline"
-              >
-                Close
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <span className="text-neutral-300">
-                Will copy: {pendingCopy.map((m) => m.name).join(", ")}.
-                <span className="text-neutral-400">
-                  {" "}
-                  Ratings and yes/no are never copied.
-                </span>
-              </span>
-              <button
-                onClick={confirmCopy}
-                className="ml-auto rounded bg-amber-700 px-2 py-1 font-medium text-amber-50"
-              >
-                Copy
-              </button>
-              <button
-                onClick={() => setPendingCopy(null)}
-                className="text-neutral-400 underline"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      <SavedRounds
+        rounds={rounds}
+        activeAt={viewingRoundAt}
+        onSelect={(at) => setViewingRoundAt((cur) => (cur === at ? null : at))}
+        onBackToToday={() => setViewingRoundAt(null)}
+        onDelete={deleteRound}
+      />
 
       <ul className="divide-y divide-neutral-800">
         {metrics.map((m) => {
-          const entry = entryFor(m.id, date);
-          const verdict = verdictFor(m, entry);
+          const liveEntry = entryFor(m.id, date);
+          const roundEntry: Entry | undefined = viewing?.has(m.id)
+            ? { metricId: m.id, observedOn: date, state: "logged", value: viewing.get(m.id) }
+            : undefined;
+          const entry = viewing ? roundEntry : liveEntry;
+          const verdict = viewing ? "none" : verdictFor(m, entry);
           const extraLogs = logsFor(m.id, date);
           return (
             <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
@@ -236,38 +315,43 @@ export function QuickLog({
                 <Control
                   metric={m}
                   entry={entry}
+                  disabled={!!viewing}
                   onChange={(n) => setValue(m.id, n)}
                 />
               </div>
 
-              {/* Logging is not a quota: today's entry is never a ceiling —
-                  another log can always be added, and each one is counted,
-                  visibly, rather than silently overwriting the day's row. */}
-              {entry?.state === "logged" && (
-                <button
-                  onClick={() => logAgain(m.id, entry.value)}
-                  className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
-                >
-                  {extraLogs.length > 0
-                    ? `log again (${extraLogs.length + 1} today)`
-                    : "log again"}
-                </button>
+              {!viewing && (
+                <>
+                  {/* Logging is not a quota: today's entry is never a ceiling —
+                      another log can always be added, and each one is counted,
+                      visibly, rather than silently overwriting the day's row. */}
+                  {entry?.state === "logged" && (
+                    <button
+                      onClick={() => logAgain(m.id, entry.value)}
+                      className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] text-neutral-300 hover:border-neutral-500"
+                    >
+                      {extraLogs.length > 0
+                        ? `log again (${extraLogs.length + 1} today)`
+                        : "log again"}
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => skip(m.id)}
+                    aria-label={`Skip ${m.name}`}
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                      entry?.state === "skipped"
+                        ? "bg-neutral-800 text-neutral-300"
+                        : "text-neutral-400 hover:text-neutral-400"
+                    }`}
+                  >
+                    skip
+                  </button>
+                </>
               )}
 
-              <button
-                onClick={() => skip(m.id)}
-                aria-label={`Skip ${m.name}`}
-                className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
-                  entry?.state === "skipped"
-                    ? "bg-neutral-800 text-neutral-300"
-                    : "text-neutral-400 hover:text-neutral-400"
-                }`}
-              >
-                skip
-              </button>
-
               <div
-                className={`w-20 shrink-0 text-right text-xs ${VERDICT_STYLE[verdict]}`}
+                className={`w-20 shrink-0 text-right text-xs ${viewing ? "text-neutral-500" : VERDICT_STYLE[verdict]}`}
               >
                 {label(m, entry, verdict)}
               </div>
@@ -289,14 +373,19 @@ function label(m: Metric, e: Entry | undefined, verdict: string) {
   return shown;
 }
 
-/** One control per valueKind. Gate G3 asserts all five render. */
+/** One control per valueKind. Gate G3 asserts all five render. `disabled`
+ *  reuses the exact same markup for a read-only saved round — never a
+ *  different summary layout — so looking at an old round looks like the
+ *  screen a moment before, just inert. */
 function Control({
   metric,
   entry,
+  disabled = false,
   onChange,
 }: {
   metric: Metric;
   entry: Entry | undefined;
+  disabled?: boolean;
   onChange: (n: number) => void;
 }) {
   const logged = entry?.state === "logged";
@@ -313,12 +402,13 @@ function Control({
           ].map((o) => (
             <button
               key={o.v}
+              disabled={disabled}
               aria-pressed={value === o.v}
               onClick={() => onChange(o.v)}
-              className={`rounded border px-2.5 py-1 text-xs ${
+              className={`rounded border px-2.5 py-1 text-xs disabled:cursor-not-allowed ${
                 value === o.v
                   ? "border-emerald-600 bg-emerald-900/40 text-emerald-300"
-                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                  : "border-neutral-700 text-neutral-400 hover:border-neutral-500 disabled:hover:border-neutral-700"
               }`}
             >
               {o.t}
@@ -331,9 +421,10 @@ function Control({
       return (
         <div className="flex items-center gap-1.5">
           <button
+            disabled={disabled}
             aria-label={`Decrease ${metric.name}`}
             onClick={() => onChange(Math.max(0, (value ?? 0) - 1))}
-            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700"
           >
             −
           </button>
@@ -341,9 +432,10 @@ function Control({
             {value ?? "–"}
           </span>
           <button
+            disabled={disabled}
             aria-label={`Increase ${metric.name}`}
             onClick={() => onChange((value ?? 0) + 1)}
-            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500"
+            className="h-7 w-7 rounded border border-neutral-700 text-neutral-300 hover:border-neutral-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700"
           >
             +
           </button>
@@ -361,12 +453,13 @@ function Control({
           {Array.from({ length: 11 }, (_, n) => (
             <button
               key={n}
+              disabled={disabled}
               aria-pressed={value === n}
               onClick={() => onChange(n)}
-              className={`h-6 w-6 rounded text-[11px] tabular-nums ${
+              className={`h-6 w-6 rounded text-[11px] tabular-nums disabled:cursor-not-allowed ${
                 value === n
                   ? "bg-amber-700 text-amber-50"
-                  : "bg-neutral-900 text-neutral-400 hover:bg-neutral-800"
+                  : "bg-neutral-900 text-neutral-400 hover:bg-neutral-800 disabled:hover:bg-neutral-900"
               }`}
             >
               {n}
@@ -381,13 +474,14 @@ function Control({
         <input
           type="number"
           inputMode="decimal"
+          disabled={disabled}
           aria-label={label}
           value={value ?? ""}
           placeholder="–"
           onChange={(e) =>
             e.target.value !== "" && onChange(Number(e.target.value))
           }
-          className="w-24 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm tabular-nums outline-none focus:border-amber-600"
+          className="w-24 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm tabular-nums outline-none focus:border-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
         />
       );
   }

@@ -197,17 +197,18 @@ test("G4 logging five metrics takes at most 6 interactions", async ({ page }) =>
 // ── G5 ──────────────────────────────────────────────────────────────────────
 test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
   await page.goto("/goals/log");
-  await page.getByRole("button", { name: "Previous day" }).click();
-  await expect(page.getByText("2026-08-31")).toBeVisible();
+  // Scoped to the habits log: the reading control above it has its own,
+  // identically-styled day scroller, and the two are deliberately alike.
+  const habits = page.getByRole("region", { name: "Habits log" });
+  await habits.getByRole("button", { name: "Previous day" }).click();
+  await expect(habits.getByText("2026-08-31")).toBeVisible();
 
   await page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }).click();
   await expect(page.getByRole("button", { name: "9", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Return to today: the value must NOT have leaked forward.
-  await page.getByRole("button", { name: "Next day" }).click();
-  // Exact: the date pill reads exactly "Today"; other copy on the page (the
-  // daily-reading control) legitimately contains the word "today".
-  await expect(page.getByText("Today", { exact: true })).toBeVisible();
+  await habits.getByRole("button", { name: "Next day" }).click();
+  await expect(habits.getByText("Today", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
@@ -231,16 +232,29 @@ test("skip records a state distinct from unanswered", async ({ page }) => {
 });
 
 // ── copy-forward must not fabricate subjective data ─────────────────────────
-test("copy from yesterday never carries ratings or yes/no", async ({ page }) => {
+test("copy/paste never carries ratings or yes/no", async ({ page }) => {
   await page.goto("/goals/log");
-  await page.getByRole("button", { name: "Copy amounts from yesterday" }).click();
+  const pressedText = async (group: string) =>
+    page
+      .getByRole("group", { name: group })
+      .locator('[aria-pressed="true"]')
+      .allTextContents();
 
-  const banner = page.getByText(/Will copy:|Nothing to copy/);
-  await expect(banner).toBeVisible();
+  // Copy today's answers, move to yesterday, note its Mood/Meditated state
+  // BEFORE pasting, paste, then confirm paste left that state untouched —
+  // whatever yesterday's own answer was, not something copied in. Scoped to
+  // the habits log: the reading control above it has its own, identically
+  // labelled Copy/Paste pair.
+  const habits = page.getByRole("region", { name: "Habits log" });
+  await habits.getByRole("button", { name: "Copy", exact: true }).click();
+  await habits.getByRole("button", { name: "Previous day", exact: true }).click();
+  const moodBefore = await pressedText("Mood value");
+  const meditatedBefore = await pressedText("Meditated value");
 
-  const text = (await banner.textContent()) ?? "";
-  expect(text).not.toContain("Mood");
-  expect(text).not.toContain("Meditated");
+  await habits.getByRole("button", { name: /^Paste/ }).click();
+
+  expect(await pressedText("Mood value")).toEqual(moodBefore);
+  expect(await pressedText("Meditated value")).toEqual(meditatedBefore);
   measured.copy_excludes_subjective = true;
 });
 
@@ -265,14 +279,19 @@ test("G7b full keyboard path to log a metric", async ({ page }) => {
   await page.goto("/goals/log");
   await page.keyboard.press("Tab");
   let guard = 0;
-  while (guard++ < 60) {
+  // 65, not 60: the reading control and the habits table each gained an
+  // explicit Add button (the fix for Save silently blanking the screen
+  // right after it wrote — see quick-log.tsx/piem-quick-entry.tsx), two
+  // more real, useful tab stops before the first metric.
+  const budget = 65;
+  while (guard++ < budget) {
     const name = await page.evaluate(
       () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim() ?? "",
     );
     if (name === "Yes") break;
     await page.keyboard.press("Tab");
   }
-  expect(guard).toBeLessThan(60);
+  expect(guard).toBeLessThan(budget);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Yes", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
   measured.G7b = true;
