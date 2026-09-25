@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ThoughtRecordForm } from "@/components/thought-record-form";
+import { NextSessionNote } from "@/components/next-session-note";
 
 /**
  * /sessions/new/thought-record — capture a thought record.
@@ -29,6 +30,7 @@ export default async function NewThoughtRecordPage({
         record is still worth keeping.
       </p>
 
+      <NextSessionNote />
       <ThoughtRecordForm sessionId={sessionId ?? null} />
     </div>
   );

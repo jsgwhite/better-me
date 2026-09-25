@@ -62,6 +62,14 @@ export interface Insight {
   metricId?: string | null;
   createdAt: string;
   observedOn: string;
+  /** flagged, outside any session, as something to bring up next time you
+   *  talk — surfaced once on the live-session opening screen, then
+   *  consumed. Independent of `source`/`sessionId`: this can be raised from
+   *  anywhere, not only from within a session. */
+  raiseNextSession?: boolean;
+  /** set once this note has actually been shown at the start of a session
+   *  it was raised for — null means still pending. */
+  consumedAt?: string | null;
 }
 
 /** One extra log for a metric on a day, beyond the day's one `entries` row. */
@@ -178,6 +186,10 @@ export interface Store {
   /** Keep a note — "anything worth keeping an eye on". Returns the row. */
   createInsight(e: Omit<Insight, "id">): Promise<Insight>;
 
+  /** Mark a "raise next session" note as surfaced, so it is offered once —
+   *  when the session it was raised for actually starts, not merely shown. */
+  consumeInsight(id: string, consumedAt: string): Promise<void>;
+
   /** Record a completed sit's usefulness read (1-10). Returns the row. */
   createSit(e: Omit<Sit, "id">): Promise<Sit>;
 
@@ -233,6 +245,8 @@ export interface Store {
     questions: string[];
     limits: string;
   }): Promise<ModalityAnalysis>;
+
+  /**
    * Save the in-progress state of a live session, as it happens.
    *
    * Upsert, keyed by session id: one draft per session, rewritten on every

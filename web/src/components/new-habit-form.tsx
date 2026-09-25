@@ -42,23 +42,54 @@ function aimsFor(kind: ValueKind): { id: Evaluation; label: string }[] {
   return AIMS;
 }
 
+export interface HabitFormInput {
+  name: string;
+  valueKind: ValueKind;
+  evaluation: Evaluation;
+  unit?: string;
+  target?: number;
+  bandLow?: number;
+  bandHigh?: number;
+}
+
 export function NewHabitForm({
   areas,
   onCreated,
+  initial,
+  hideExamples = false,
+  submitLabel = "Create it",
+  onSubmit,
 }: {
   areas: Area[];
   /** what to do after a successful create — clear, or navigate */
   onCreated?: (id: string) => void;
+  /** pre-fill the form (a suggested habit from a live session, so far) —
+   *  same shape as a StarterHabit chip, just applied on mount instead of on
+   *  a click. */
+  initial?: StarterHabit;
+  /** hide the "for example" chips — noise next to a proposal already drawn
+   *  from the person's own words, rather than a cold-start prompt. */
+  hideExamples?: boolean;
+  submitLabel?: string;
+  /** overrides the default createHabit call — the live-session suggestion
+   *  flow uses this to call acceptHabitSuggestion instead, so the created
+   *  habit stays linked back to the session it came from. */
+  onSubmit?: (
+    input: HabitFormInput,
+    areaIds: AreaId[],
+  ) => Promise<{ saved: boolean; reason?: string; id?: string }>;
 }) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<ValueKind>("quantity");
-  const [aim, setAim] = useState<Evaluation>("at_least");
-  const [target, setTarget] = useState("");
-  const [bandLow, setBandLow] = useState("");
-  const [bandHigh, setBandHigh] = useState("");
-  const [unit, setUnit] = useState("");
-  const [areaIds, setAreaIds] = useState<AreaId[]>([]);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [kind, setKind] = useState<ValueKind>(initial?.valueKind ?? "quantity");
+  const [aim, setAim] = useState<Evaluation>(initial?.evaluation ?? "at_least");
+  const [target, setTarget] = useState(initial?.target != null ? String(initial.target) : "");
+  const [bandLow, setBandLow] = useState(initial?.bandLow != null ? String(initial.bandLow) : "");
+  const [bandHigh, setBandHigh] = useState(initial?.bandHigh != null ? String(initial.bandHigh) : "");
+  const [unit, setUnit] = useState(initial?.unit ?? "");
+  const [areaIds, setAreaIds] = useState<AreaId[]>(
+    initial ? initial.areaIds.filter((a) => areas.some((x) => x.id === a)) : [],
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -101,7 +132,7 @@ export function NewHabitForm({
       bandHigh: aim === "within_band" ? num(bandHigh) : undefined,
     };
     start(async () => {
-      const r = await createHabit(input, areaIds);
+      const r = onSubmit ? await onSubmit(input, areaIds) : await createHabit(input, areaIds);
       if (!r.saved) {
         setProblem(r.reason ?? "it did not save");
         return;
@@ -125,27 +156,29 @@ export function NewHabitForm({
   return (
     <div className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
       {/* examples */}
-      <div>
-        <div className="mb-2 text-[11px] uppercase tracking-widest text-neutral-400">
-          For example — tap to fill it in
+      {!hideExamples && (
+        <div>
+          <div className="mb-2 text-[11px] uppercase tracking-widest text-neutral-400">
+            For example — tap to fill it in
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {STARTER_HABITS.map((h) => (
+              <button
+                key={h.name}
+                type="button"
+                onClick={() => prefill(h)}
+                className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+              >
+                {h.name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-neutral-400">
+            These are only suggestions — nothing is added until you create it, and
+            you can change every part.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {STARTER_HABITS.map((h) => (
-            <button
-              key={h.name}
-              type="button"
-              onClick={() => prefill(h)}
-              className="rounded border border-neutral-700 px-2.5 py-1 text-xs text-neutral-300 hover:border-neutral-500"
-            >
-              {h.name}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-[11px] text-neutral-400">
-          These are only suggestions — nothing is added until you create it, and
-          you can change every part.
-        </p>
-      </div>
+      )}
 
       {/* name */}
       <div>
@@ -281,7 +314,7 @@ export function NewHabitForm({
           disabled={pending}
           className="rounded bg-amber-700 px-5 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
-          {pending ? "Saving…" : "Create it"}
+          {pending ? "Saving…" : submitLabel}
         </button>
         <span className="text-xs text-neutral-400">Saved to this machine.</span>
       </div>

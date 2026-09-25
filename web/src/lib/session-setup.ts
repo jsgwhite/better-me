@@ -2,7 +2,7 @@
  * Session setup — the choices made on the opening screen before the loop
  * (docs/UI-SESSION-FLOW.md §2). Type, an optional goal, and a guessed length.
  *
- * All of it has a working default, so "Just start talking" is one click from
+ * All of it has a working default, so "Start talking" is one click from
  * page load. In this scaffold `type` changes only which responder runs and
  * which openers lead; the deeper behaviour (question rate, move policy) is a
  * later phase.

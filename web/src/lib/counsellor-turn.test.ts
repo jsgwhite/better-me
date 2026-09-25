@@ -210,6 +210,93 @@ describe("parsing", () => {
     });
     expect(parseTurn(raw, { model: "m", modality: null }).suggestion).toBeNull();
   });
+
+  it("carries a habit's guessed measure through, once normalised", () => {
+    const raw = JSON.stringify({
+      reflection: "ok",
+      question: "what next?",
+      suggestion: {
+        kind: "habit",
+        statement: "walk the dog for 30 minutes every day",
+        rationale: "would show how often it actually happens",
+        measure: { valueKind: "duration", evaluation: "at_least", target: 30, unit: "min" },
+      },
+    });
+    const t = parseTurn(raw, { model: "m", modality: null });
+    expect(t.suggestion?.measure).toEqual({
+      valueKind: "duration",
+      evaluation: "at_least",
+      target: 30,
+      unit: "min",
+    });
+  });
+
+  it("omits the measure entirely when the model didn't give one — no invented target", () => {
+    const raw = JSON.stringify({
+      reflection: "ok",
+      question: "what next?",
+      suggestion: {
+        kind: "habit",
+        statement: "start journalling again",
+        rationale: "would show whether it sticks",
+      },
+    });
+    const t = parseTurn(raw, { model: "m", modality: null });
+    expect(t.suggestion?.measure).toBeUndefined();
+  });
+
+  it("drops an unrecognised value kind rather than guessing a different one", () => {
+    const raw = JSON.stringify({
+      reflection: "ok",
+      question: "what next?",
+      suggestion: {
+        kind: "habit",
+        statement: "meditate",
+        rationale: "would show consistency",
+        measure: { valueKind: "minutes", evaluation: "at_least", target: 10 },
+      },
+    });
+    const t = parseTurn(raw, { model: "m", modality: null });
+    expect(t.suggestion?.measure).toBeUndefined();
+  });
+
+  it("coerces an incoherent bool+target guess to the honest plain form", () => {
+    const raw = JSON.stringify({
+      reflection: "ok",
+      question: "what next?",
+      suggestion: {
+        kind: "habit",
+        statement: "call mum",
+        rationale: "would show how often it happens",
+        measure: { valueKind: "bool", evaluation: "at_most", target: 3, unit: "times" },
+      },
+    });
+    const t = parseTurn(raw, { model: "m", modality: null });
+    // bool only ever takes "at_least" (aim to do it) or "none" — "at_most"
+    // on a bool doesn't mean anything, so it collapses to "none", and a
+    // bool never carries a unit or target.
+    expect(t.suggestion?.measure).toEqual({
+      valueKind: "bool",
+      evaluation: "none",
+      target: undefined,
+      unit: undefined,
+    });
+  });
+
+  it("never attaches a measure to a goal or routine suggestion", () => {
+    const raw = JSON.stringify({
+      reflection: "ok",
+      question: "what next?",
+      suggestion: {
+        kind: "goal",
+        statement: "worry less about work",
+        rationale: "would show if it's happening",
+        measure: { valueKind: "rating", evaluation: "none" },
+      },
+    });
+    const t = parseTurn(raw, { model: "m", modality: null });
+    expect(t.suggestion).not.toHaveProperty("measure");
+  });
 });
 
 describe("the prompt", () => {

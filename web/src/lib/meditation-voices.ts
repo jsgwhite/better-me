@@ -163,22 +163,36 @@ export function groupVoices(
 /**
  * The voiceURI to select by default: the last one used if it is still here,
  * else the best-sounding one we can identify, else the OS default.
+ *
+ * Restricted to `localService` voices when any exist. Chrome's "network"
+ * voices (server-rendered TTS, not Apple's on-device Enhanced set — those
+ * report `localService: true` even when downloaded) are the documented
+ * trigger for a real Chromium bug where speech silently never starts and the
+ * whole engine wedges for the rest of the page's life (crbug 41346274,
+ * 41294170). voice-journal.tsx and session-turn-loop.tsx's own inline speech
+ * already avoid this by filtering to `.localService`; this is the same rule
+ * applied where SpeakButton (and the meditation picker's own default) choose
+ * automatically. It is NOT applied to a voice the person explicitly picked
+ * by name in the meditation bench — that remains their call.
  */
 export function preferredVoiceURI(
   voices: SpeechSynthesisVoice[],
   recentURIs: readonly string[],
   lang = "en",
 ): string {
+  const local = voices.filter((v) => v.localService);
+  const pool = local.length > 0 ? local : voices;
+
   if (recentURIs.length > 0) {
-    const stillHere = voices.find((v) => v.voiceURI === recentURIs[0]);
+    const stillHere = pool.find((v) => v.voiceURI === recentURIs[0]);
     if (stillHere) return stillHere.voiceURI;
   }
-  const groups = groupVoices(voices, [], lang);
+  const groups = groupVoices(pool, [], lang);
   const best = groups.find(
     (g) => g.id === "enhanced" || g.id === "recommended",
   );
   if (best) return best.voices[0].voiceURI;
-  return voices.find((v) => v.default)?.voiceURI ?? voices[0]?.voiceURI ?? "";
+  return pool.find((v) => v.default)?.voiceURI ?? pool[0]?.voiceURI ?? "";
 }
 
 const RECENT_KEY = "better-me:meditation:voices";

@@ -69,6 +69,7 @@ export function InsightCapture({
   onSave,
   onRaiseIssue,
   habitHref = "/goals/new",
+  navigateAway = true,
   onDone,
 }: {
   context: CaptureContext;
@@ -82,6 +83,12 @@ export function InsightCapture({
   ) => Promise<{ saved: boolean; reason?: string; id?: string }>;
   /** where "Start a habit" links — the new-goal form's measure path */
   habitHref?: string;
+  /** false when this island sits inside state that only lives in this page's
+   *  memory (a live, unsaved session) — following "Set one up" there would
+   *  navigate away and silently drop every turn said so far, with no way
+   *  back. In that case the habit link opens in a NEW tab instead, so the
+   *  session page is never left. */
+  navigateAway?: boolean;
   /** called once the moment is over — saved or skipped */
   onDone?: () => void;
 }) {
@@ -145,7 +152,7 @@ export function InsightCapture({
   if (state.saved) {
     return (
       <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-        <SavedNote context={context} />
+        <SavedNote context={context} habitHref={habitHref} navigateAway={navigateAway} />
       </section>
     );
   }
@@ -268,9 +275,11 @@ export function InsightCapture({
             A habit needs a measure, so it is set up on the new-goal form.{" "}
             <Link
               href={habitHref}
+              target={navigateAway ? undefined : "_blank"}
+              rel={navigateAway ? undefined : "noopener"}
               className="text-neutral-200 underline hover:text-amber-200"
             >
-              Set one up
+              Set one up{!navigateAway && " (opens in a new tab)"}
             </Link>
             .
           </p>
@@ -281,16 +290,26 @@ export function InsightCapture({
 }
 
 /** What a save leaves behind — the sentence, and the offer to track it. */
-export function SavedNote({ context }: { context: CaptureContext }) {
+export function SavedNote({
+  context,
+  habitHref = "/goals/new",
+  navigateAway = true,
+}: {
+  context: CaptureContext;
+  habitHref?: string;
+  navigateAway?: boolean;
+}) {
   return (
     <p role="status" className="text-sm text-neutral-300">
       Saved — it will sit in the day’s record
       {context === "self" ? "" : ` for this ${context}`}.{" "}
       <Link
-        href="/goals/new"
+        href={habitHref}
+        target={navigateAway ? undefined : "_blank"}
+        rel={navigateAway ? undefined : "noopener"}
         className="text-neutral-200 underline hover:text-amber-200"
       >
-        Add it as something to track
+        Add it as something to track{!navigateAway && " (opens in a new tab)"}
       </Link>
     </p>
   );

@@ -67,7 +67,7 @@ export default async function GoalDetailPage({
         </p>
       )}
 
-      <section className="mb-8 mt-6 space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+      <section className="mb-8 mt-6 space-y-5 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
         {measures.length > 0 ? (
           measures.map((metric) => (
             <div key={metric.id}>

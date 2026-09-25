@@ -72,6 +72,11 @@ export class SqliteStore implements Store {
     addColumn("insights", "goal_id", "TEXT");
     addColumn("insights", "metric_id", "TEXT");
 
+    // v10: a note can be flagged to raise at the start of the next session,
+    // independent of where it was written down.
+    addColumn("insights", "raise_next_session", "INTEGER");
+    addColumn("insights", "consumed_at", "TEXT");
+
     // v9: real start/end times on a session. Deliberately NOT backfilled —
     // existing sessions have no true time of day and inventing one would be a
     // fabrication. They stay NULL and the UI omits the line.
@@ -401,6 +406,8 @@ export class SqliteStore implements Store {
       metricId: r.metric_id === null ? null : str(r.metric_id),
       createdAt: str(r.created_at),
       observedOn: str(r.observed_on),
+      raiseNextSession: !!r.raise_next_session,
+      consumedAt: r.consumed_at === null ? null : str(r.consumed_at),
     }));
 
     const sits = q("SELECT * FROM sits ORDER BY created_at").map((r) => ({
@@ -555,11 +562,18 @@ export class SqliteStore implements Store {
     const id = newId("in");
     this.db
       .prepare(
-        `INSERT INTO insights (id,text,source,session_id,goal_id,metric_id,created_at,observed_on)
-         VALUES (?,?,?,?,?,?,?,?)`,
+        `INSERT INTO insights (id,text,source,session_id,goal_id,metric_id,created_at,observed_on,raise_next_session,consumed_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
       )
-      .run(id, e.text, e.source, e.sessionId ?? null, e.goalId ?? null, e.metricId ?? null, e.createdAt, e.observedOn);
+      .run(
+        id, e.text, e.source, e.sessionId ?? null, e.goalId ?? null, e.metricId ?? null, e.createdAt, e.observedOn,
+        e.raiseNextSession ? 1 : 0, e.consumedAt ?? null,
+      );
     return { id, ...e };
+  }
+
+  async consumeInsight(id: string, consumedAt: string): Promise<void> {
+    this.db.prepare(`UPDATE insights SET consumed_at = ? WHERE id = ?`).run(consumedAt, id);
   }
 
   async createSit(e: Omit<Sit, "id">): Promise<Sit> {

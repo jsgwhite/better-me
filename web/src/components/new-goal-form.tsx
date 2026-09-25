@@ -142,7 +142,7 @@ export function NewGoalForm({
     "w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-amber-600 focus:outline-none";
 
   return (
-    <div className="space-y-6 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+    <div className="space-y-6 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
       <div>
         <label htmlFor="goal-statement" className={label}>
           What do you want to change?

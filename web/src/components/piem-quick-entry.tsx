@@ -21,7 +21,6 @@
  *    blank and is therefore never included in what Save writes.
  *  - No verdict colour, no ✓, no face on the number. Grading the digit would
  *    turn a self-recorded reading into a score, which the app does not do.
- *  - Skippable and non-blocking: "Skip today's read" records nothing.
  *  - A day scroller, so a missed day can be filled in later. The same control
  *    quick-log.tsx uses, for the same reason.
  *  - One Save button, not two. It writes (via savePiemReading, which already
@@ -80,7 +79,6 @@ export function PiemQuickEntry({
   const [values, setValues] = useState<Record<string, string>>(() =>
     valuesFor(today),
   );
-  const [skipped, setSkipped] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   /** The day Copy was last pressed on, or null if nothing's been copied yet. */
@@ -151,23 +149,6 @@ export function PiemQuickEntry({
             Set up your areas
           </Link>
           .
-        </p>
-      </section>
-    );
-  }
-
-  if (skipped) {
-    return (
-      <section className="mb-6 rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-        <p className="text-sm text-neutral-400">
-          Skipped today&apos;s read — you can still add it.{" "}
-          <button
-            type="button"
-            onClick={() => setSkipped(false)}
-            className="underline text-amber-500 hover:text-amber-400"
-          >
-            Add it
-          </button>
         </p>
       </section>
     );
@@ -316,6 +297,7 @@ export function PiemQuickEntry({
         onBackToToday={() => setViewingRoundAt(null)}
         onDelete={deleteRound}
         trailing={seeAnalysisLink}
+        viewedDate={date}
       />
 
       <fieldset className="p-4">
@@ -408,13 +390,6 @@ export function PiemQuickEntry({
                   className="underline hover:text-neutral-200"
                 >
                   Clear
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSkipped(true)}
-                  className="hover:text-neutral-200"
-                >
-                  Skip today&apos;s read
                 </button>
               </span>
             ))}

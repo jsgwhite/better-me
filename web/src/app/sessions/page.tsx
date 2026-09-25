@@ -31,7 +31,7 @@ export default async function SessionsPage() {
           Analysis
         </Link>
         <Link
-          href="/sessions/new"
+          href="/sessions/new/thought-record"
           className="rounded border border-neutral-700 px-3 py-1.5 text-[13px] text-neutral-200 hover:border-neutral-500"
         >
           New thought record

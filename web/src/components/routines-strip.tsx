@@ -25,7 +25,7 @@ export function RoutinesStrip({
   const next = nextToRun(routines, steps, ctx);
 
   return (
-    <section className="mb-8 rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+    <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
       <div className="mb-3 flex flex-wrap items-baseline gap-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
           Routines

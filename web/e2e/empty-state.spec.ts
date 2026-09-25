@@ -112,9 +112,21 @@ test("ES7 Habits lists what's tracked and can add a new habit", async ({
     page.getByRole("heading", { name: "What you're tracking" }),
   ).toBeVisible();
 
+  // Adding now happens on its own management screen (the same "Edit / add"
+  // pattern routines already use), not inline on the Habits screen. By this
+  // point ES6 has already added one habit, so the link reads "Edit / add"
+  // rather than "Add a habit" — either way it goes to /goals/habits.
+  await page.getByRole("link", { name: /Add a habit|Edit \/ add/ }).click();
+  await expect(page).toHaveURL(/\/goals\/habits/);
   await page.getByRole("button", { name: "Add a habit" }).click();
   await page.getByLabel("What is it?").fill("Stretching");
   await page.getByRole("button", { name: "Create it" }).click();
 
+  // The row here is a link naming the habit plus its logged count in one
+  // string ("Stretching · 0 logged"), not bare text.
+  await expect(page.getByRole("link", { name: /^Stretching/ })).toBeVisible();
+
+  // and it's really in the store: back on the Habits screen it shows too
+  await page.goto("/goals");
   await expect(page.getByText("Stretching", { exact: true })).toBeVisible();
 });

@@ -38,6 +38,50 @@ body {
 }
 
 /*
+  Range sliders (meditation Pace / Voice / Background volume).
+
+  Tailwind's `accent-*` utility is a thin wrapper over the CSS `accent-color`
+  property, which only ever recolours the THUMB and the filled portion of the
+  track in Chrome/Firefox. Safari (as of Sequoia/26) does not fill the track
+  with `accent-color` at all — combined with `color-scheme: dark` above,
+  that left the unfilled track drawn in Safari's own dark default, which
+  reads as black-on-black against this app's near-black background. Explicit
+  track/thumb rules make every browser draw the same visible track
+  regardless of what it does with `accent-color`.
+*/
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: #525252; /* neutral-600 — visible against neutral-900/950 */
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: #525252;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: #d97706; /* amber-600, matching accent-amber-600 elsewhere */
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 9999px;
+  background: #d97706;
+}
+
+/*
   The meditation breath ring (components/meditation-player.tsx).
 
   A slow, ambient scale — NOT a paced "breathe in / breathe out" instruction,

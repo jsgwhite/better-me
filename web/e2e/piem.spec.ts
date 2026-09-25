@@ -68,12 +68,16 @@ test("P3 an untouched area is blank — a placeholder, never a fabricated 0", as
   await expect(emotional).toHaveAttribute("placeholder", "–");
 });
 
-test("P4 'Skip today's read' records nothing", async ({ page }) => {
+test("P4 leaving every area untouched records nothing — no separate skip step needed", async ({
+  page,
+}) => {
   await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Skip today.?s read/i }).click();
-  await expect(page.getByText(/Skipped today.?s read/i)).toBeVisible();
+  // No "Skip" button exists: not entering a reading and not saving it is
+  // already the honest no-op, so there is nothing extra to click.
+  await expect(
+    page.getByRole("button", { name: /Skip today.?s read/i }),
+  ).toHaveCount(0);
 
-  // reload: still no reading was written, so the inputs come back empty
   await page.reload();
   const intellectual = page.getByRole("spinbutton", {
     name: /Intellectual, 1 to 10/i,

@@ -12,20 +12,30 @@
  * what was created (Insight has no routineId of its own, so the insight text
  * carries that rather than leaving the routine unlinked).
  *
- * A suggested habit has no measurement kind of its own (the model gives a
- * phrase, not a value type) — every one is created as a plain yes/no habit,
- * the simplest kind, editable afterwards like any other.
+ * A suggested habit CAN carry a measurement kind now — counsellor-turn.ts's
+ * `TurnSuggestion.measure`, filled by the model only when the person's own
+ * words gave a number, unit, or frequency (never invented). When it's
+ * absent, this still falls back to the original plain yes/no habit, the
+ * simplest kind, editable afterwards like any other.
  */
 
 import { revalidatePath } from "next/cache";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
+import type { Evaluation, ValueKind } from "@/lib/measurements";
 
 export interface AcceptResult {
   saved: boolean;
   reason?: string;
   /** the created metric's id (habit) or routine's id (routine) */
   id?: string;
+}
+
+export interface HabitMeasure {
+  valueKind: ValueKind;
+  evaluation: Evaluation;
+  target?: number;
+  unit?: string;
 }
 
 function refresh(): void {
@@ -39,6 +49,7 @@ export async function acceptHabitSuggestion(
   sessionId: string,
   statement: string,
   rationale: string,
+  measure?: HabitMeasure,
 ): Promise<AcceptResult> {
   const name = statement.trim();
   if (!name) return { saved: false, reason: "a habit needs a name" };
@@ -49,8 +60,10 @@ export async function acceptHabitSuggestion(
   try {
     const metric = await store.createMetric({
       name,
-      valueKind: "bool",
-      evaluation: "none",
+      valueKind: measure?.valueKind ?? "bool",
+      evaluation: measure?.evaluation ?? "none",
+      target: measure?.target,
+      unit: measure?.unit,
     });
     await store.createInsight({
       text: rationale.trim() || name,

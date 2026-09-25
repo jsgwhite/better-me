@@ -13,12 +13,12 @@
  * measure/piem/text write through their own existing paths; sit/talk are
  * ephemeral, exactly as in /flow. The recap scores nothing.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { QuickLog } from "@/components/quick-log";
 import { PiemQuickEntry } from "@/components/piem-quick-entry";
-import { TextStep } from "@/components/text-step";
+import { TextStep, type TextStepHandle } from "@/components/text-step";
 import { AddNote } from "@/components/add-note";
 import { makeSetup } from "@/lib/session-setup";
 import { FIRST_SESSION_ORIENTATION } from "@/lib/session-openers";
@@ -27,7 +27,7 @@ import type { AggregatedTopic } from "@/lib/topic-analysis";
 import type { Entry, Metric } from "@/lib/measurements";
 import type { Area } from "@/lib/piem";
 import type { PiemLog, PiemRating, EntryLog } from "@/lib/store/types";
-import type { RoutineStep, StepKind } from "@/lib/routines";
+import { isTextStep, type RoutineStep, type StepKind } from "@/lib/routines";
 
 const Loading = () => (
   <p className="text-sm text-neutral-400">Loading this step…</p>
@@ -82,6 +82,16 @@ export function RoutineRunner(props: RoutineRunnerProps) {
   const [idx, setIdx] = useState<number | "recap">(n === 0 ? "recap" : 0);
   const [mounted, setMounted] = useState<Set<number>>(new Set([0]));
   const [done, setDone] = useState<boolean[]>(() => steps.map(() => false));
+  // Per-step imperative handle for text-kind steps, so the footer below can
+  // save whatever is in the box before it advances — see text-step.tsx's own
+  // comment for why "Next step" used to be able to silently discard it.
+  const textRefs = useRef<Record<number, TextStepHandle | null>>({});
+  const [textHasContent, setTextHasContent] = useState<Record<number, boolean>>(
+    () =>
+      Object.fromEntries(
+        steps.map((s, i) => [i, isTextStep(s.kind) && !!props.responses[s.id]?.trim()]),
+      ),
+  );
 
   const go = useCallback((to: number | "recap") => {
     if (typeof to === "number") {
@@ -109,6 +119,14 @@ export function RoutineRunner(props: RoutineRunnerProps) {
     go(i + 1 >= n ? "recap" : i + 1);
   };
 
+  /** For a text-kind step: save whatever is in the box, THEN advance —
+   *  merging what used to be two separate presses (Save, then Next step)
+   *  into the one button a person actually reaches for. */
+  const saveAndAdvance = async (i: number) => {
+    await textRefs.current[i]?.save();
+    advance(i, true);
+  };
+
   return (
     <div className="space-y-6">
       <StepHeader steps={steps} idx={idx} onJump={go} />
@@ -125,22 +143,63 @@ export function RoutineRunner(props: RoutineRunnerProps) {
           const active = idx === i;
           return (
             <div key={step.id} hidden={!active} className="space-y-4">
-              <StepBody step={step} active={active} props={props} onDone={() => markDone(i)} sitMinutes={SIT_MINUTES} talkSetup={talkSetup} onTalkClosed={() => { markDone(i); go(i + 1 >= n ? "recap" : i + 1); }} />
+              <StepBody
+                step={step}
+                active={active}
+                props={props}
+                onDone={() => markDone(i)}
+                sitMinutes={SIT_MINUTES}
+                talkSetup={talkSetup}
+                onTalkClosed={() => { markDone(i); go(i + 1 >= n ? "recap" : i + 1); }}
+                textRef={isTextStep(step.kind) ? (api) => { textRefs.current[i] = api; } : undefined}
+                onTextChange={
+                  isTextStep(step.kind)
+                    ? (has) => setTextHasContent((cur) => ({ ...cur, [i]: has }))
+                    : undefined
+                }
+              />
               <div className="flex flex-wrap gap-3 border-t border-neutral-900 pt-3">
-                <button
-                  type="button"
-                  onClick={() => advance(i, true)}
-                  className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
-                >
-                  {i + 1 >= n ? "Done — see recap" : "Next step"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => advance(i, false)}
-                  className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
-                >
-                  Skip
-                </button>
+                {isTextStep(step.kind) ? (
+                  // A step with something written in it has nothing to
+                  // "skip" — advancing IS saving it. An empty box has
+                  // nothing to save, so the honest label there is Skip,
+                  // not a Next step that would silently write an empty
+                  // answer over whatever (if anything) was there before.
+                  textHasContent[i] ? (
+                    <button
+                      type="button"
+                      onClick={() => void saveAndAdvance(i)}
+                      className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+                    >
+                      {i + 1 >= n ? "Save and see recap" : "Next step"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => advance(i, false)}
+                      className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
+                    >
+                      Skip
+                    </button>
+                  )
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => advance(i, true)}
+                      className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-amber-50 hover:bg-amber-600"
+                    >
+                      {i + 1 >= n ? "Done — see recap" : "Next step"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => advance(i, false)}
+                      className="rounded border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:border-neutral-500"
+                    >
+                      Skip
+                    </button>
+                  </>
+                )}
                 {i > 0 && (
                   <button
                     type="button"
@@ -167,6 +226,8 @@ function StepBody({
   sitMinutes,
   talkSetup,
   onTalkClosed,
+  textRef,
+  onTextChange,
 }: {
   step: RoutineStep;
   active: boolean;
@@ -175,6 +236,8 @@ function StepBody({
   sitMinutes: number;
   talkSetup: ReturnType<typeof makeSetup>;
   onTalkClosed: () => void;
+  textRef?: (api: TextStepHandle | null) => void;
+  onTextChange?: (hasText: boolean) => void;
 }) {
   const p = props;
   const prompt = step.prompt ?? KIND_LABEL[step.kind];
@@ -219,11 +282,13 @@ function StepBody({
     case "lookback":
       return (
         <TextStep
+          ref={textRef}
           stepId={step.id}
           prompt={prompt}
           today={p.today}
           initialText={p.responses[step.id] ?? ""}
           intentionText={step.kind === "lookback" ? p.intentionText : undefined}
+          onTextChange={onTextChange}
           onDone={onDone}
         />
       );
@@ -247,6 +312,7 @@ function StepBody({
             sessionOrdinals: t.sessionOrdinals,
             sessionsTotal: p.sessionsTotal,
           }))}
+          areas={p.areas}
           initialSetup={talkSetup}
           carried={null}
           active={active}

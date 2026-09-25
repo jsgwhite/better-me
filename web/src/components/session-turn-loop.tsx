@@ -43,6 +43,9 @@ import {
 } from "@/components/summary-ready-marker";
 import { SessionSummaryCard } from "@/components/session-summary-card";
 import { InsightCaptureFor } from "@/components/insight-capture-for";
+import { NewHabitForm } from "@/components/new-habit-form";
+import type { Area } from "@/lib/piem";
+import type { Evaluation, ValueKind } from "@/lib/measurements";
 import {
   acceptHabitSuggestion,
   acceptRoutineSuggestion,
@@ -54,8 +57,14 @@ interface PendingSuggestion {
   statement: string;
   rationale: string;
   items?: string[];
+  measure?: {
+    valueKind: ValueKind;
+    evaluation: Evaluation;
+    target?: number;
+    unit?: string;
+  };
 }
-import { startLiveSession, finishLiveSession } from "@/app/session-actions";
+import { startLiveSession, finishLiveSession, saveDraft } from "@/app/session-actions";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { Bridge, CarriedNote } from "@/lib/session-openers";
 import type { LiveSession } from "@/lib/live-session";
@@ -123,6 +132,18 @@ export interface SessionTurnLoopProps {
   isFirstSession: boolean;
   orientation: readonly string[];
   recurringTopics: RecurringTopic[];
+  /** for the inline habit-suggestion form's own area picker — see
+   *  NewHabitForm. Empty is fine; that picker just stays hidden. */
+  areas?: Area[];
+  /** the most recent COMPLETE real session's own summary, verbatim — sent to
+   *  the opening-questions model call alongside recurringTopics, so it has
+   *  something to actually ground on rather than repeating the same fixture
+   *  topics every time. null when there is no real prior session yet. */
+  lastSessionSummary?: string | null;
+  /** "raise next session" notes still waiting to be shown — see
+   *  next-session-note.tsx. Empty/omitted for hosts that don't have this
+   *  concept (the ephemeral full flow). */
+  pendingNotes?: { id: string; text: string }[];
   /** dev-only: force the "notes didn't come back" path */
   forceSummaryError?: boolean;
   /** preselect the setup — the full flow passes a shorter (5 min) target */
@@ -148,6 +169,9 @@ export function SessionTurnLoop({
   isFirstSession,
   orientation,
   recurringTopics,
+  areas = [],
+  lastSessionSummary = null,
+  pendingNotes = [],
   forceSummaryError = false,
   initialSetup,
   carried = null,
@@ -203,6 +227,7 @@ export function SessionTurnLoop({
   // back for correction before it is sent. Dictation is never committed
   // silently — it lands here first so it can be read and fixed.
   const [draft, setDraft] = useState("");
+  const draftRef = useRef<HTMLTextAreaElement | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
   // the async summary job (docs/UI-SESSION-FLOW.md §4)
@@ -431,6 +456,12 @@ export function SessionTurnLoop({
               statement: string;
               rationale: string;
               items?: string[];
+              measure?: {
+                valueKind: ValueKind;
+                evaluation: Evaluation;
+                target?: number;
+                unit?: string;
+              };
             } | null;
             modality: MoveModality;
             model: string;
@@ -495,6 +526,23 @@ export function SessionTurnLoop({
       dispatch({ type: "MARK_NUDGE_SHOWN" });
     }
   }, [session, elapsedMs]);
+
+  // Grow the draft box to fit whatever it holds, and keep it in view.
+  //
+  // Fixed at 3 rows, a long dictated sentence appended after transcription
+  // (stopRecording, below) left the new text hidden below the fold — the
+  // box itself never grew, and nothing brought it back into view once the
+  // conversation above it had scrolled the page down. Height is recomputed
+  // from scrollHeight on every change (typing, dictation, Clear); the
+  // scroll happens once, from stopRecording, when a real chunk of dictated
+  // text just landed — not on every keystroke, which would fight a person
+  // scrolling up to reread an earlier reflection.
+  useEffect(() => {
+    const el = draftRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft]);
 
   function submitPersonTurn(text: string) {
     setNotice(null);
@@ -587,6 +635,18 @@ export function SessionTurnLoop({
         // Hand the transcription to the draft for review — never send it
         // straight through. Append if a draft is already in progress.
         setDraft((d) => (d ? `${d} ${text}` : text));
+        // The box just grew (the effect above resizes it) — bring the NEW
+        // text into view and focus it, so a long dictated sentence doesn't
+        // land unseen below a page that scrolled down over a long
+        // conversation. requestAnimationFrame: after the resize effect has
+        // actually run, not before.
+        requestAnimationFrame(() => {
+          const el = draftRef.current;
+          if (!el) return;
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
       } catch {
         setNotice(
           "Local transcription did not complete. The recording was not saved. Sample input still works.",
@@ -694,17 +754,11 @@ export function SessionTurnLoop({
 
   return (
     <section className="space-y-5 rounded-lg border border-neutral-800 bg-neutral-950 p-6">
-      <header className="space-y-2">
-        <h2 className="text-lg font-semibold text-neutral-100">Live session</h2>
+      {!persist && (
         <p className="max-w-prose text-sm text-neutral-400">
-          You talk or type, it reflects one thing back — then it's your turn
-          again. Anything dictated can be corrected before you send it. A
-          learning demo, not therapy, and not for use in a crisis.{" "}
-          {persist
-            ? "When you wrap up, the session is kept in your list."
-            : "Nothing is saved beyond this page."}
+          Nothing is saved beyond this page.
         </p>
-      </header>
+      )}
 
       {inLoop && (
         <SessionStrip
@@ -757,63 +811,113 @@ export function SessionTurnLoop({
       {/* A suggestion is a proposal, shown apart from the transcript rather
           than as a line the tool just states — it needs its own accept/
           dismiss, and it goes away the moment the talk moves on. */}
-      {suggestion && (
-        <div
-          role="status"
-          className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm"
-        >
-          <p className="text-neutral-100">
-            {suggestion.kind === "routine" ? (
-              <>
-                A routine: <strong>{suggestion.statement}</strong> —{" "}
-                {(suggestion.items ?? []).join(", ")}
-              </>
-            ) : suggestion.kind === "goal" ? (
-              <>
-                A goal: <strong>{suggestion.statement}</strong>
-              </>
-            ) : (
-              <>
-                A habit to track: <strong>{suggestion.statement}</strong>
-              </>
-            )}
+      {suggestion && suggestion.kind === "habit" && suggestionState !== "added" ? (
+        // A habit suggestion gets the real create form, prefilled — not a
+        // one-click Add — so a model-guessed measure (see counsellor-turn.ts's
+        // TurnSuggestion.measure) is something to glance at and tweak, never
+        // something that silently became true. Goal/routine suggestions below
+        // keep the simpler one-click accept: neither carries a value-kind
+        // guess to review.
+        <div className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm">
+          <p className="mb-1 text-neutral-100">
+            A habit to track: <strong>{suggestion.statement}</strong>
           </p>
-          <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
-          {suggestionState === "added" ? (
-            <p className="mt-2 text-xs text-emerald-400">
-              Added — you can rename or remove it any time from{" "}
-              {suggestion.kind === "goal" ? "Goals" : "Habits"}.
-            </p>
-          ) : (
-            <div className="mt-2 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={acceptSuggestion}
-                disabled={!storeId || suggestionState === "adding"}
-                className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
-              >
-                {suggestionState === "adding" ? "Adding…" : "Add"}
-              </button>
-              <button
-                type="button"
-                onClick={dismissSuggestion}
-                className="text-xs text-neutral-400 underline hover:text-neutral-200"
-              >
-                Dismiss
-              </button>
-              {!storeId && (
-                <span className="text-xs text-neutral-500">
-                  Waiting for the session to save before this can link to it.
-                </span>
-              )}
-            </div>
-          )}
-          {suggestionProblem && (
-            <p className="mt-2 text-xs text-amber-400" role="status">
-              Not added — {suggestionProblem}.
-            </p>
-          )}
+          <p className="mb-3 text-xs text-neutral-400">{suggestion.rationale}</p>
+          <NewHabitForm
+            areas={areas}
+            hideExamples
+            submitLabel="Add this habit"
+            initial={{
+              name: suggestion.statement,
+              valueKind: suggestion.measure?.valueKind ?? "bool",
+              evaluation: suggestion.measure?.evaluation ?? "none",
+              target: suggestion.measure?.target,
+              unit: suggestion.measure?.unit,
+              areaIds: [],
+            }}
+            onSubmit={(input, areaIds) => {
+              if (!storeId) {
+                return Promise.resolve({
+                  saved: false,
+                  reason: "the session hasn't saved yet — try again in a moment",
+                });
+              }
+              return acceptHabitSuggestion(storeId, input.name, suggestion.rationale, {
+                valueKind: input.valueKind,
+                evaluation: input.evaluation,
+                target: input.target,
+                unit: input.unit,
+              });
+            }}
+            onCreated={() => setSuggestionState("added")}
+          />
+          <button
+            type="button"
+            onClick={dismissSuggestion}
+            className="mt-2 text-xs text-neutral-400 underline hover:text-neutral-200"
+          >
+            Dismiss
+          </button>
         </div>
+      ) : (
+        suggestion && (
+          <div
+            role="status"
+            className="rounded border border-amber-700/60 bg-amber-950/20 p-3 text-sm"
+          >
+            <p className="text-neutral-100">
+              {suggestion.kind === "routine" ? (
+                <>
+                  A routine: <strong>{suggestion.statement}</strong> —{" "}
+                  {(suggestion.items ?? []).join(", ")}
+                </>
+              ) : suggestion.kind === "goal" ? (
+                <>
+                  A goal: <strong>{suggestion.statement}</strong>
+                </>
+              ) : (
+                <>
+                  A habit to track: <strong>{suggestion.statement}</strong>
+                </>
+              )}
+            </p>
+            <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
+            {suggestionState === "added" ? (
+              <p className="mt-2 text-xs text-emerald-400">
+                Added — you can rename or remove it any time from{" "}
+                {suggestion.kind === "goal" ? "Goals" : "Habits"}.
+              </p>
+            ) : (
+              <div className="mt-2 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={acceptSuggestion}
+                  disabled={!storeId || suggestionState === "adding"}
+                  className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+                >
+                  {suggestionState === "adding" ? "Adding…" : "Add"}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissSuggestion}
+                  className="text-xs text-neutral-400 underline hover:text-neutral-200"
+                >
+                  Dismiss
+                </button>
+                {!storeId && (
+                  <span className="text-xs text-neutral-500">
+                    Waiting for the session to save before this can link to it.
+                  </span>
+                )}
+              </div>
+            )}
+            {suggestionProblem && (
+              <p className="mt-2 text-xs text-amber-400" role="status">
+                Not added — {suggestionProblem}.
+              </p>
+            )}
+          </div>
+        )
       )}
 
       {/* transcript */}
@@ -909,6 +1013,9 @@ export function SessionTurnLoop({
           bridge={bridge}
           isFirstSession={isFirstSession}
           orientation={orientation}
+          recurringTopics={recurringTopics}
+          lastSessionSummary={lastSessionSummary}
+          pendingNotes={pendingNotes}
           initialSetup={initialSetup}
           carried={carried}
           onStart={(opener: string | null, setup: Setup) =>
@@ -960,6 +1067,7 @@ export function SessionTurnLoop({
             </label>
             <textarea
               id="turn-draft"
+              ref={draftRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -998,8 +1106,8 @@ export function SessionTurnLoop({
                     transcribing
                       ? "Transcribing"
                       : busy
-                        ? "Stop dictation"
-                        : "Dictate with the microphone"
+                        ? "Stop recording"
+                        : "Record with the microphone"
                   }
                   className={`flex items-center gap-1.5 rounded border px-3 py-2 text-sm disabled:cursor-wait ${
                     busy || transcribing
@@ -1012,7 +1120,7 @@ export function SessionTurnLoop({
                   ) : (
                     <span aria-hidden="true">{busy ? "■" : "🎤"}</span>
                   )}
-                  {transcribing ? "Transcribing…" : busy ? "Stop" : "Dictate"}
+                  {transcribing ? "Transcribing…" : busy ? "Stop" : "Record"}
                 </button>
               )}
 
@@ -1028,7 +1136,7 @@ export function SessionTurnLoop({
               <span className="text-xs text-neutral-400">⌘/Ctrl + Enter</span>
               {micAvailable && (
                 <span className="text-xs text-neutral-400">
-                  ⌘/Ctrl + Shift + M to {busy ? "stop" : "dictate"}
+                  ⌘/Ctrl + Shift + M to {busy ? "stop" : "record"}
                 </span>
               )}
 
@@ -1098,8 +1206,13 @@ export function SessionTurnLoop({
 
           <div className="border-t border-neutral-800 pt-3">
             {/* storeId exists from OPEN, so anything kept here attaches to
-                this session rather than floating free. */}
-            <InsightCaptureFor source="session" sessionId={storeId} />
+                this session rather than floating free. navigateAway=false:
+                the whole conversation up to this point only lives in this
+                page's memory (see the "Session was left open" state), so
+                following the habit/tracking link must open a new tab
+                instead of leaving — there is no persisted copy to come back
+                to yet. */}
+            <InsightCaptureFor source="session" sessionId={storeId} navigateAway={false} />
           </div>
 
           <p className="text-[11px] text-neutral-400">

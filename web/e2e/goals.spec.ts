@@ -201,7 +201,9 @@ test("G5 backfill writes to the chosen day, not today", async ({ page }) => {
   // identically-styled day scroller, and the two are deliberately alike.
   const habits = page.getByRole("region", { name: "Habits log" });
   await habits.getByRole("button", { name: "Previous day" }).click();
-  await expect(habits.getByText("2026-08-31")).toBeVisible();
+  // The header now shows a relative label ("Yesterday") rather than the raw
+  // ISO date one day back — see relativeDayLabel in day-log-header.tsx.
+  await expect(habits.getByText("Yesterday", { exact: true })).toBeVisible();
 
   await page.getByRole("group", { name: "Mood value" }).getByRole("button", { name: "9", exact: true }).click();
   await expect(page.getByRole("button", { name: "9", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -459,19 +461,22 @@ test("P6 a new goal with a measure persists, shows its detail, and can be closed
     "Walk the dog daily",
   );
 
-  // it shows back on /goals as a link into its detail
+  // it shows back on /goals as a link into its detail — scoped to an actual
+  // goal link (href /goals/g_...), since the habit this measure created
+  // shares the same name and is now ALSO a link (to /goals/habits/...).
   await page.goto("/goals");
-  await expect(
-    page.getByRole("link", { name: "Walk the dog daily" }),
-  ).toBeVisible();
+  const goalLink = page.locator('a[href^="/goals/g_"]', {
+    hasText: "Walk the dog daily",
+  });
+  await expect(goalLink).toBeVisible();
 
   // close it again, so the shared demo world is left as it was
-  await page.getByRole("link", { name: "Walk the dog daily" }).click();
+  await goalLink.click();
   await page.getByRole("button", { name: "Close this goal" }).click();
   await page.getByRole("button", { name: "Yes, close" }).click();
   await expect(page).toHaveURL(/\/goals$/);
-  await expect(
-    page.getByRole("link", { name: "Walk the dog daily" }),
-  ).toHaveCount(0);
+  // The GOAL is gone; its measure (now also its own habit link) is a
+  // separate thing and closing a goal never deletes it.
+  await expect(page.locator('a[href^="/goals/g_"]', { hasText: "Walk the dog daily" })).toHaveCount(0);
   measured.P6 = true;
 });
