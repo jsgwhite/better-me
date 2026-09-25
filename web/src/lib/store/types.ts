@@ -48,6 +48,41 @@ export interface Snapshot {
   stepResponses: StepResponse[];
   /** per-session model readings; empty until something actually runs one */
   sessionAnalyses: SessionAnalysis[];
+  /** the reading library */
+  readings: Reading[];
+  /** a model's summary of one reading — 0-or-1 per reading; a reading with
+   *  none simply has no matching row here */
+  readingSummaries: ReadingSummary[];
+}
+
+export type ReadingOrigin = "research" | "pasted" | "url" | "session";
+export type ReadingBodyOrigin = "file" | "pasted" | "fetched" | "session-summary";
+
+/** One entry in the reading library. Provenance is never optional: `origin`
+ *  says where it actually came from, and `body`/`excerpt` are mutually
+ *  exclusive — a reading either has the full text this app holds, or a
+ *  partial paste, never both standing in for each other. */
+export interface Reading {
+  id: string;
+  title: string;
+  origin: ReadingOrigin;
+  /** a research/ file path, a URL, or a session id, depending on `origin` */
+  sourceRef: string | null;
+  body: string | null;
+  bodyOrigin: ReadingBodyOrigin | null;
+  excerpt: string | null;
+  note: string | null;
+  /** set when this reading was suggested against a specific open issue */
+  threadInsightId: string | null;
+  addedAt: string;
+}
+
+export interface ReadingSummary {
+  id: string;
+  readingId: string;
+  text: string;
+  model: string;
+  createdAt: string;
 }
 
 export type InsightSource = "meditation" | "session" | "routine" | "self";
@@ -245,6 +280,15 @@ export interface Store {
     questions: string[];
     limits: string;
   }): Promise<ModalityAnalysis>;
+
+  /** Add one reading. Returns the row. */
+  createReading(input: Omit<Reading, "id" | "addedAt">): Promise<Reading>;
+  updateReading(id: string, patch: Partial<Omit<Reading, "id">>): Promise<void>;
+  deleteReading(id: string): Promise<void>;
+  /** A reading's own summary, if it has run one — replaces any previous
+   *  summary for the same reading, since only the latest reading of a
+   *  reading is worth keeping. */
+  setReadingSummary(input: Omit<ReadingSummary, "id">): Promise<ReadingSummary>;
 
   /**
    * Save the in-progress state of a live session, as it happens.

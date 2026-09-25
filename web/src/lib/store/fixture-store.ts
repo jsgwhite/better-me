@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall, SessionDraft } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall, SessionDraft, Reading, ReadingSummary } from "./types";
 import type { ModalityAnalysis, ModalityObservation } from "../session-analysis";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
@@ -54,6 +54,8 @@ export function fixtureSnapshot(): Snapshot {
     stepResponses: [],
     // Nothing has been analysed; an empty list is the honest state.
     sessionAnalyses: [],
+    readings: [],
+    readingSummaries: [],
   };
 }
 
@@ -191,6 +193,15 @@ export class FixtureStore implements Store {
   }): Promise<ModalityAnalysis> {
     // Read-only: hand back a shaped row so callers type-check, persist nothing.
     return { ...input, version: 1, createdAt: new Date().toISOString() };
+  }
+
+  async createReading(input: Omit<Reading, "id" | "addedAt">): Promise<Reading> {
+    return { ...input, id: newId("rd"), addedAt: new Date().toISOString() };
+  }
+  async updateReading(): Promise<void> {}
+  async deleteReading(): Promise<void> {}
+  async setReadingSummary(input: Omit<ReadingSummary, "id">): Promise<ReadingSummary> {
+    return { ...input, id: newId("rs") };
   }
 
   // Read-only: a draft cannot be kept, so there is never one to resume. Empty

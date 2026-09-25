@@ -20,7 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft } from "./types";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, Reading, ReadingSummary } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -469,10 +469,32 @@ export class SqliteStore implements Store {
     }
     const sessionAnalyses = [...bySessionAnalysis.values()];
 
+    const readings: Reading[] = q("SELECT * FROM readings ORDER BY added_at DESC").map((r) => ({
+      id: str(r.id),
+      title: str(r.title),
+      origin: str(r.origin) as Reading["origin"],
+      sourceRef: r.source_ref == null ? null : str(r.source_ref),
+      body: r.body == null ? null : str(r.body),
+      bodyOrigin: r.body_origin == null ? null : (str(r.body_origin) as Reading["bodyOrigin"]),
+      excerpt: r.excerpt == null ? null : str(r.excerpt),
+      note: r.note == null ? null : str(r.note),
+      threadInsightId: r.thread_insight_id == null ? null : str(r.thread_insight_id),
+      addedAt: str(r.added_at),
+    }));
+    const readingSummaries: ReadingSummary[] = q(
+      "SELECT * FROM reading_summaries ORDER BY created_at",
+    ).map((r) => ({
+      id: str(r.id),
+      readingId: str(r.reading_id),
+      text: str(r.text),
+      model: str(r.model),
+      createdAt: str(r.created_at),
+    }));
+
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
       areas, goalAreas, metricAreas, goalMetrics, piemRatings, piemLogs, entryLogs, insights, sits,
-      routines, routineSteps, stepResponses, sessionAnalyses,
+      routines, routineSteps, stepResponses, sessionAnalyses, readings, readingSummaries,
     };
   }
 
@@ -718,6 +740,59 @@ export class SqliteStore implements Store {
       questions: input.questions,
       limits: input.limits,
     };
+  }
+
+  async createReading(input: Omit<Reading, "id" | "addedAt">): Promise<Reading> {
+    const id = newId("rd");
+    const addedAt = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO readings
+         (id, title, origin, source_ref, body, body_origin, excerpt, note, thread_insight_id, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id, input.title, input.origin, input.sourceRef ?? null, input.body ?? null,
+        input.bodyOrigin ?? null, input.excerpt ?? null, input.note ?? null,
+        input.threadInsightId ?? null, addedAt,
+      );
+    return { id, addedAt, ...input };
+  }
+
+  async updateReading(id: string, patch: Partial<Omit<Reading, "id">>): Promise<void> {
+    const col: Record<string, string> = {
+      title: "title", origin: "origin", sourceRef: "source_ref", body: "body",
+      bodyOrigin: "body_origin", excerpt: "excerpt", note: "note",
+      threadInsightId: "thread_insight_id", addedAt: "added_at",
+    };
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (!(k in col)) continue;
+      sets.push(`${col[k]} = ?`);
+      vals.push(v ?? null);
+    }
+    if (sets.length === 0) return;
+    vals.push(id);
+    this.db.prepare(`UPDATE readings SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  async deleteReading(id: string): Promise<void> {
+    // reading_summaries cascades via the schema's foreign key.
+    this.db.prepare("DELETE FROM readings WHERE id = ?").run(id);
+  }
+
+  async setReadingSummary(input: Omit<ReadingSummary, "id">): Promise<ReadingSummary> {
+    // Only the latest summary of a reading is worth keeping — replace, don't
+    // version, unlike session_analyses (which deliberately keeps every run).
+    this.db.prepare("DELETE FROM reading_summaries WHERE reading_id = ?").run(input.readingId);
+    const id = newId("rs");
+    this.db
+      .prepare(
+        `INSERT INTO reading_summaries (id, reading_id, text, model, created_at) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(id, input.readingId, input.text, input.model, input.createdAt);
+    return { id, ...input };
   }
 
   async createArtefact(input: {
