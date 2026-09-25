@@ -17,6 +17,8 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { captureText } from "@/lib/capture";
+import { NewHabitForm, type HabitFormInput } from "@/components/new-habit-form";
+import type { Area, AreaId } from "@/lib/piem";
 
 export type CaptureContext = "meditation" | "session" | "routine" | "self";
 
@@ -70,6 +72,10 @@ export function InsightCapture({
   onRaiseIssue,
   habitHref = "/goals/new",
   navigateAway = true,
+  onCreateHabit,
+  areas,
+  initialIssueText,
+  initialHabitName,
   onDone,
 }: {
   context: CaptureContext;
@@ -81,21 +87,37 @@ export function InsightCapture({
   onRaiseIssue?: (
     statement: string,
   ) => Promise<{ saved: boolean; reason?: string; id?: string }>;
-  /** where "Start a habit" links — the new-goal form's measure path */
+  /** where "Start a habit" links, when there's nowhere to render the form
+   *  inline (see onCreateHabit) — the new-goal form's measure path */
   habitHref?: string;
   /** false when this island sits inside state that only lives in this page's
-   *  memory (a live, unsaved session) — following "Set one up" there would
-   *  navigate away and silently drop every turn said so far, with no way
-   *  back. In that case the habit link opens in a NEW tab instead, so the
-   *  session page is never left. */
+   *  memory (a live, unsaved session) — navigating away from "Set one up"
+   *  there would drop every turn said so far, with no way back. */
   navigateAway?: boolean;
+  /** when given (together with `areas`), "Habit" mode renders the real
+   *  create-habit form INLINE instead of linking away — this is what makes
+   *  `navigateAway={false}` never need a new tab: there's simply nowhere
+   *  left to navigate to. */
+  onCreateHabit?: (
+    input: HabitFormInput,
+    areaIds: AreaId[],
+  ) => Promise<{ saved: boolean; reason?: string; id?: string }>;
+  areas?: Area[];
+  /** pre-fill and open straight to "Issue"/"Habit" — from clicking a gist
+   *  label in the wrap-up recap, so raising it is one click, not
+   *  retype-what-you-just-read. Remount with a new `key` to apply a change,
+   *  same as NewHabitForm's own `initial`. */
+  initialIssueText?: string;
+  initialHabitName?: string;
   /** called once the moment is over — saved or skipped */
   onDone?: () => void;
 }) {
   const [state, setState] = useState<CaptureState>(INITIAL);
   const [saving, setSaving] = useState(false);
-  const [mode, setMode] = useState<Mode>("note");
-  const [issueText, setIssueText] = useState("");
+  const [mode, setMode] = useState<Mode>(
+    initialHabitName ? "habit" : initialIssueText ? "issue" : "note",
+  );
+  const [issueText, setIssueText] = useState(initialIssueText ?? "");
   const [issue, setIssue] = useState<{ id?: string } | null>(null);
   const [issueProblem, setIssueProblem] = useState<string | null>(null);
   const id = useId();
@@ -266,25 +288,44 @@ export function InsightCapture({
           </>
         ))}
 
-      {mode === "habit" && (
-        <div className="text-sm text-neutral-300">
-          <h2 className="mb-2 font-medium text-neutral-200">
-            Start a habit — a measurable thing to track.
-          </h2>
-          <p className="text-neutral-400">
-            A habit needs a measure, so it is set up on the new-goal form.{" "}
-            <Link
-              href={habitHref}
-              target={navigateAway ? undefined : "_blank"}
-              rel={navigateAway ? undefined : "noopener"}
-              className="text-neutral-200 underline hover:text-amber-200"
-            >
-              Set one up{!navigateAway && " (opens in a new tab)"}
-            </Link>
-            .
-          </p>
-        </div>
-      )}
+      {mode === "habit" &&
+        (onCreateHabit && areas ? (
+          <NewHabitForm
+            areas={areas}
+            hideExamples
+            submitLabel="Add this habit"
+            initial={
+              initialHabitName
+                ? {
+                    name: initialHabitName,
+                    valueKind: "quantity",
+                    evaluation: "at_least",
+                    areaIds: [],
+                  }
+                : undefined
+            }
+            onSubmit={onCreateHabit}
+            onCreated={() => onDone?.()}
+          />
+        ) : (
+          <div className="text-sm text-neutral-300">
+            <h2 className="mb-2 font-medium text-neutral-200">
+              Start a habit — a measurable thing to track.
+            </h2>
+            <p className="text-neutral-400">
+              A habit needs a measure, so it is set up on the new-goal form.{" "}
+              <Link
+                href={habitHref}
+                target={navigateAway ? undefined : "_blank"}
+                rel={navigateAway ? undefined : "noopener"}
+                className="text-neutral-200 underline hover:text-amber-200"
+              >
+                Set one up{!navigateAway && " (opens in a new tab)"}
+              </Link>
+              .
+            </p>
+          </div>
+        ))}
     </section>
   );
 }

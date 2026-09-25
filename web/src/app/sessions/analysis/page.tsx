@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sessions } from "@/lib/cbt-fixtures";
+import { sessions as fixtureSessions } from "@/lib/cbt-fixtures";
 import { METRICS, getMetric } from "@/lib/session-metrics";
 import { MetricChart } from "@/components/metric-chart";
 import { topicExtractions } from "@/lib/transcript-fixtures";
@@ -48,12 +48,17 @@ export default async function SessionsAnalysisPage({
     t.measures.every((m) => m.lastLoggedOn === null),
   ).length;
   const metric = getMetric(requested ?? "") ?? METRICS[0];
-  const points = metric.extract([...sessions]);
+  // Real sessions, not the fixture set — this dashboard used to chart 7
+  // hardcoded demo sessions regardless of what anyone had actually done,
+  // which is a big part of why it never looked like it reflected real use.
+  const points = metric.extract(snap.sessions);
 
+  // Topic extraction has no real pipeline yet (see the note rendered below) —
+  // this section is still fixture-only, the one part of this page that is.
   const ordinalOf = (id: string) =>
-    sessions.find((s) => s.id === id)?.ordinal ?? 0;
+    fixtureSessions.find((s) => s.id === id)?.ordinal ?? 0;
   const analysis = aggregateTopics(topicExtractions, {
-    sessionsTotal: sessions.length,
+    sessionsTotal: fixtureSessions.length,
     ordinalOf,
   });
 
@@ -75,59 +80,10 @@ export default async function SessionsAnalysisPage({
         early scaffolding — one real transcript so far.
       </p>
 
-      {/* Open threads first: the commitment nobody looks at again is the one
-          that quietly stops being real. Oldest at the top, deliberately. */}
-      <section aria-labelledby="threads-h" className="mb-10">
-        <h2
-          id="threads-h"
-          className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
-        >
-          Open threads
-        </h2>
-        <p className="mb-4 max-w-prose text-xs text-neutral-400">
-          What sessions have raised, oldest first — and what has happened since.
-        </p>
-        {threads.length === 0 ? (
-          <p className="text-sm text-neutral-400">
-            No session has raised an issue that became a goal.
-          </p>
-        ) : (
-          <>
-            <ThreadList threads={threads} showSession />
-            <p className="mt-3 max-w-prose text-xs text-neutral-400">
-              {neverLogged} of {threads.length} goals raised in sessions have had
-              nothing logged against them since they were created.
-            </p>
-            {orphanGoalCount > 0 && (
-              <p className="mt-1 max-w-prose text-xs text-neutral-400">
-                {orphanGoalCount} goals were created outside a session and are
-                not shown here.
-              </p>
-            )}
-          </>
-        )}
-      </section>
-
-      {/* Which approaches the work has actually used, across everything made. */}
-      <ApproachesUsed artefacts={snap.artefacts} scope="all sessions" />
-
-      <section aria-labelledby="topics-h" className="mb-10">
-        <h2
-          id="topics-h"
-          className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
-        >
-          Topics across sessions
-        </h2>
-        {unanalysedSentence(analysis) && (
-          <p className="mt-2 mb-3 max-w-prose text-xs text-neutral-400">
-            {unanalysedSentence(analysis)}
-          </p>
-        )}
-        <ChalkTopicMap analysis={analysis} />
-      </section>
-
+      {/* The before/after measure first — it's the actual answer to "does
+          talking help", not a dropdown option buried at the bottom. */}
       <section
-        className="rounded-lg border border-neutral-800 bg-neutral-950 p-4"
+        className="mb-10 rounded-lg border border-neutral-800 bg-neutral-950 p-4"
         aria-labelledby="dash-h"
       >
         <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3">
@@ -209,6 +165,63 @@ export default async function SessionsAnalysisPage({
             </tbody>
           </table>
         </details>
+      </section>
+
+      {/* Open threads first: the commitment nobody looks at again is the one
+          that quietly stops being real. Oldest at the top, deliberately. */}
+      <section aria-labelledby="threads-h" className="mb-10">
+        <h2
+          id="threads-h"
+          className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
+        >
+          Open threads
+        </h2>
+        <p className="mb-4 max-w-prose text-xs text-neutral-400">
+          What sessions have raised, oldest first — and what has happened since.
+        </p>
+        {threads.length === 0 ? (
+          <p className="text-sm text-neutral-400">
+            No session has raised an issue that became a goal.
+          </p>
+        ) : (
+          <>
+            <ThreadList threads={threads} showSession />
+            <p className="mt-3 max-w-prose text-xs text-neutral-400">
+              {neverLogged} of {threads.length} goals raised in sessions have had
+              nothing logged against them since they were created.
+            </p>
+            {orphanGoalCount > 0 && (
+              <p className="mt-1 max-w-prose text-xs text-neutral-400">
+                {orphanGoalCount} goals were created outside a session and are
+                not shown here.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Which approaches the work has actually used, across everything made. */}
+      <ApproachesUsed artefacts={snap.artefacts} scope="all sessions" />
+
+      {/* Kept, but marked plainly inactive: no session anyone has actually
+          recorded has ever run through a topic extraction — this is
+          sample data standing in for a pipeline that doesn't exist yet,
+          not a picture of anything you've said. */}
+      <section aria-labelledby="topics-h" className="mb-10">
+        <h2
+          id="topics-h"
+          className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
+        >
+          Topics across sessions{" "}
+          <span className="lowercase tracking-normal text-neutral-400">
+            — sample data, not yet run on your sessions
+          </span>
+        </h2>
+        <p className="mt-2 mb-3 max-w-prose text-xs text-neutral-400">
+          {unanalysedSentence(analysis) ||
+            "No topic extraction has run on any session you've recorded. What's shown below is sample data, illustrating what this section will look like once it does."}
+        </p>
+        <ChalkTopicMap analysis={analysis} />
       </section>
     </div>
   );

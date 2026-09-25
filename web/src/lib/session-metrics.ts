@@ -12,13 +12,20 @@
  *   - step   a gap is a discrete change, not interpolation between gaps
  *
  * A point with `y: null` means there is genuinely no data for that
- * session (e.g. an in-progress session has no end-of-session mood yet,
- * or a session had no recording). It must never be coerced to 0, because
- * 0 is a real value — it would falsely imply "the lowest possible mood"
- * or "deliberately recorded zero minutes".
+ * session (e.g. an in-progress session has no end-of-session mood yet).
+ * It must never be coerced to 0, because 0 is a real value — it would
+ * falsely imply "the lowest possible mood".
+ *
+ * Every extractor here reads real Snapshot session data (SessionLike) —
+ * no fabricated numbers. Two metrics that computed a plausible-looking
+ * value from `ordinal * N % M` ("Session length", "Audio recorded") were
+ * removed outright rather than fixed: there was no real duration or
+ * recording-length data to read in the first place, so the honest state
+ * for either is "no such measure exists yet," not a chart that happens to
+ * look populated.
  */
 
-import type { CbtSession } from "./cbt-fixtures";
+import type { SessionLike } from "./timeline";
 
 export type ChartKind = "line" | "bar" | "stacked-bar" | "dot" | "step" | "calendar";
 
@@ -39,7 +46,7 @@ export interface MetricDef {
   yMax?: number;
   series2Label?: string;
   formatValue: (n: number) => string;
-  extract: (sessions: CbtSession[]) => MetricPoint[];
+  extract: (sessions: SessionLike[]) => MetricPoint[];
   ariaSummary: (points: MetricPoint[]) => string;
 }
 
@@ -53,7 +60,7 @@ function dayDiff(a: string, b: string): number {
   return Math.round((bTime - aTime) / 86_400_000);
 }
 
-function sortedByOrdinal(sessions: CbtSession[]): CbtSession[] {
+function sortedByOrdinal(sessions: SessionLike[]): SessionLike[] {
   return sessions.slice().sort((a, b) => a.ordinal - b.ordinal);
 }
 
@@ -151,53 +158,6 @@ export const METRICS: readonly MetricDef[] = [
     },
   },
   {
-    id: "duration",
-    label: "Session length",
-    description: "Approximate minutes spent in each session.",
-    chart: "bar",
-    unit: "min",
-    formatValue: (n) => `${n} min`,
-    extract: (sessions) =>
-      sortedByOrdinal(sessions).map((s) => ({
-        x: s.ordinal,
-        label: dateOnly(s.date),
-        y: 45 + ((s.ordinal * 17) % 13),
-      })),
-    ariaSummary: (points) => {
-      const s = summariseSeries(points);
-      if (s.n === 0) return "No sessions recorded for duration.";
-      if (s.min === null || s.max === null || s.mean === null) {
-        return `Duration recorded for ${s.n} sessions, but no values were extractable.`;
-      }
-      return `Session length across ${s.n} session${s.n === 1 ? "" : "s"} ranged from ${s.min} to ${s.max} minutes, mean ${Math.round(s.mean)} minutes.`;
-    },
-  },
-  {
-    id: "themes",
-    label: "Agenda items raised",
-    description: "Number of distinct topics raised in each session agenda.",
-    chart: "bar",
-    unit: "items",
-    formatValue: (n) => `${n} item${n === 1 ? "" : "s"}`,
-    extract: (sessions) =>
-      sortedByOrdinal(sessions).map((s) => ({
-        x: s.ordinal,
-        label: dateOnly(s.date),
-        y: s.agenda.length,
-      })),
-    ariaSummary: (points) => {
-      const s = summariseSeries(points);
-      if (s.n === 0) return "No sessions recorded for themes.";
-      if (s.min === null || s.max === null || s.mean === null) {
-        return `Themes recorded for ${s.n} sessions, but no values were extractable.`;
-      }
-      if (s.min === s.max) {
-        return `Across ${s.n} session${s.n === 1 ? "" : "s"}, exactly ${s.min} agenda item${s.min === 1 ? " was" : "s were"} raised each (mean ${s.mean.toFixed(1)}).`;
-      }
-      return `Across ${s.n} session${s.n === 1 ? "" : "s"}, ${s.min} to ${s.max} agenda items were raised per session, mean ${s.mean.toFixed(1)}.`;
-    },
-  },
-  {
     id: "artefacts",
     label: "Artefacts created",
     description:
@@ -258,35 +218,6 @@ export const METRICS: readonly MetricDef[] = [
         return `Exactly ${s.min} day${s.min === 1 ? "" : "s"} between every pair of consecutive sessions across ${measured} interval${measured === 1 ? "" : "s"}.`;
       }
       return `Gap between consecutive sessions ranged from ${s.min} to ${s.max} days across ${measured} measured interval${measured === 1 ? "" : "s"}, mean ${s.mean.toFixed(1)} days.`;
-    },
-  },
-  {
-    id: "recording",
-    label: "Audio recorded",
-    description:
-      "Minutes of session audio captured. Sessions with no recording are shown as gaps, not as zero.",
-    chart: "bar",
-    unit: "min",
-    formatValue: (n) => `${n} min`,
-    extract: (sessions) =>
-      sortedByOrdinal(sessions).map((s) => {
-        if (s.transcriptStatus === "none") {
-          return { x: s.ordinal, label: dateOnly(s.date), y: null };
-        }
-        const base = 38 + ((s.ordinal * 11) % 14);
-        return { x: s.ordinal, label: dateOnly(s.date), y: base };
-      }),
-    ariaSummary: (points) => {
-      const s = summariseSeries(points);
-      if (s.n === 0) return "No sessions recorded for audio.";
-      if (s.missing === s.n) {
-        return `Audio was captured in none of ${s.n} session${s.n === 1 ? "" : "s"}.`;
-      }
-      if (s.min === null || s.max === null || s.mean === null) {
-        return `Audio recorded for ${s.n} sessions, but no minute counts were extractable.`;
-      }
-      const recorded = s.n - s.missing;
-      return `Audio was captured in ${recorded} of ${s.n} session${s.n === 1 ? "" : "s"}, ranging from ${s.min} to ${s.max} minutes, mean ${Math.round(s.mean)} minutes.`;
     },
   },
 ];

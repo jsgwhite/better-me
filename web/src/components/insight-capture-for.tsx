@@ -9,12 +9,17 @@
  */
 import { InsightCapture } from "@/components/insight-capture";
 import { saveInsight, raiseIssue } from "@/app/insight-actions";
+import { createHabit } from "@/app/goals/actions";
 import type { InsightSource } from "@/lib/store/types";
+import type { Area } from "@/lib/piem";
 
 export function InsightCaptureFor({
   source,
   sessionId,
   navigateAway = true,
+  areas,
+  initialIssueText,
+  initialHabitName,
   onDone,
 }: {
   source: InsightSource;
@@ -24,6 +29,11 @@ export function InsightCaptureFor({
    *  whose entire conversation only exists in memory, with nothing to come
    *  back to. */
   navigateAway?: boolean;
+  /** when given, "Habit" mode renders inline instead of linking to the
+   *  new-goal form — see InsightCapture's own `onCreateHabit`/`areas` props. */
+  areas?: Area[];
+  initialIssueText?: string;
+  initialHabitName?: string;
   onDone?: () => void;
 }) {
   return (
@@ -37,6 +47,10 @@ export function InsightCaptureFor({
         sessionId ? `/goals/new?sessionId=${encodeURIComponent(sessionId)}` : undefined
       }
       navigateAway={navigateAway}
+      areas={areas}
+      onCreateHabit={areas ? (input, areaIds) => createHabit(input, areaIds) : undefined}
+      initialIssueText={initialIssueText}
+      initialHabitName={initialHabitName}
       onDone={onDone}
     />
   );

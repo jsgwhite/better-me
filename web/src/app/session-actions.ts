@@ -34,7 +34,7 @@ function refresh(): void {
  * while it is happening, and the state the list already knows how to render if
  * a session is abandoned.
  */
-export async function startLiveSession(): Promise<SaveResult> {
+export async function startLiveSession(moodBefore: number | null = null): Promise<SaveResult> {
   const store = getStore();
   if (!store.writable) {
     return { saved: false, reason: "this copy is running read-only" };
@@ -46,6 +46,7 @@ export async function startLiveSession(): Promise<SaveResult> {
       status: "in_progress",
       transcriptStatus: "none",
       startedAt: new Date().toISOString(),
+      moodBefore,
     });
     refresh();
     return { saved: true, id: s.id };
@@ -155,6 +156,7 @@ export async function discardDraft(id: string): Promise<SaveResult> {
 export async function finishLiveSession(
   id: string,
   summary: string,
+  moodAfter: number | null = null,
 ): Promise<SaveResult> {
   const store = getStore();
   if (!store.writable) {
@@ -165,6 +167,7 @@ export async function finishLiveSession(
       summary: summary.trim() || "Live session",
       status: "complete",
       endedAt: new Date().toISOString(),
+      moodAfter,
     });
     // The draft is spent: the real summary is now on the session row, so
     // keeping the half-finished copy would leave the list offering to resume

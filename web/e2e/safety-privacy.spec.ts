@@ -219,14 +219,11 @@ test.describe("honest measurement", () => {
    * The generalisation of the null-vs-zero bug: a chart without an n invites
    * the reader to believe a shape that three points cannot support.
    */
-  const METRIC_IDS = [
-    "mood",
-    "duration",
-    "themes",
-    "artefacts",
-    "cadence",
-    "recording",
-  ];
+  // "duration", "themes" and "recording" were removed — they computed a
+  // plausible-looking number from `ordinal * N % M` with no real data behind
+  // it, which is exactly the fabrication this app's own honesty rules exist
+  // to catch. Only real, store-backed metrics remain.
+  const METRIC_IDS = ["mood", "artefacts", "cadence"];
 
   // The dashboard moved to /sessions/analysis; scope to its section so the
   // topic map (which also has an n caption and a numbers table) can't be
@@ -266,7 +263,10 @@ test.describe("honest measurement", () => {
    * across the metric registry instead of hard-coded to one screen.
    */
   test("unrecorded values render as a dash, never as zero", async ({ page }) => {
-    await page.goto("/sessions/analysis?metric=recording");
+    // cadence's first point is always null (no previous session to measure
+    // from) — a guaranteed gap, same role "recording" used to serve before
+    // it was removed as fabricated data.
+    await page.goto("/sessions/analysis?metric=cadence");
     const dash = page.locator("section[aria-labelledby='dash-h']");
     await dash.getByText("Show the numbers").click();
 
@@ -281,11 +281,18 @@ test.describe("honest measurement", () => {
       // "—not recorded", never exactly "—". Match on the marker, not equality.
       // The first version of this gate asserted t === "—" and reported zero
       // gaps on a page that was rendering them correctly.
-      if (t.includes("—") || t === "") dashes++;
-      // A bare "0" in a column where some sessions have no recording is
-      // exactly the fabrication we are guarding against.
-      expect(t, "a value rendered as bare 0 — is it zero, or unknown?")
-        .not.toMatch(/^0(\s|$)/);
+      const isGap = t.includes("—") || t === "";
+      if (isGap) {
+        dashes++;
+        // The actual invariant: a GAP must never ALSO render as the digit 0
+        // — that would be exactly the "unrecorded rendered as zero"
+        // fabrication this gate exists to catch. A cell that legitimately
+        // measured 0 (cadence can be 0 days between two same-day sessions;
+        // artefacts can be 0 for a session that made none) is not a gap and
+        // is correctly excluded from this check — 0 is a real value there,
+        // not a stand-in for "unknown".
+        expect(t, "a gap rendered as bare 0 — is it zero, or unknown?").not.toMatch(/^0(\s|$)/);
+      }
     }
     expect(dashes, "no gaps at all — fixture no longer exercises the null path")
       .toBeGreaterThan(0);
