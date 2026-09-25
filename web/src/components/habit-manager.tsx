@@ -110,12 +110,12 @@ export function HabitManager({
     const ids = [...selected];
     start(async () => {
       const results = await Promise.all(ids.map((id) => deleteHabit(id)));
-      const failed = results.filter((r) => !r.saved).length;
+      const notDeleted = results.filter((r) => !r.saved).length;
       setItems((cur) => cur.filter((m) => !ids.includes(m.id)));
       setSelected(new Set());
       setConfirmingBulkDelete(false);
-      if (failed > 0) {
-        setNotice(`${failed} of ${ids.length} did not delete.`);
+      if (notDeleted > 0) {
+        setNotice(`${notDeleted} of ${ids.length} did not delete.`);
       }
     });
   }
@@ -128,12 +128,12 @@ export function HabitManager({
       const results = await Promise.all(
         ids.map((id) => addStep(addingTo, { kind: "measure", metricId: id })),
       );
-      const failed = results.filter((r) => !r.saved).length;
+      const notAdded = results.filter((r) => !r.saved).length;
       setSelected(new Set());
       const routineName = routines.find((r) => r.id === addingTo)?.name ?? "that routine";
       setNotice(
-        failed > 0
-          ? `${ids.length - failed} of ${ids.length} added to ${routineName}.`
+        notAdded > 0
+          ? `${ids.length - notAdded} of ${ids.length} added to ${routineName}.`
           : `Added to ${routineName}.`,
       );
     });
