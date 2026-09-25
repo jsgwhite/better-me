@@ -30,22 +30,22 @@ test("T2 can walk the whole form and save — and the record is really stored", 
   const situation = `Awake at 2am after checking email ${Date.now()}`;
   await page.goto(FORM);
   await page.getByRole("textbox", { name: "Situation" }).fill(situation);
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await page.getByRole("textbox", { name: "Automatic thought" }).fill("I'll be useless tomorrow");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await page.getByRole("textbox", { name: "Add a feeling" }).fill("anxious");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("slider", { name: /anxious intensity before/i })).toBeVisible();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await page.getByRole("textbox", { name: "Add to Evidence for" }).fill("I did sleep badly");
   await page.getByRole("button", { name: "Add", exact: true }).first().click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await page.getByRole("textbox", { name: "Balanced thought" }).fill("I've worked tired before");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await page.getByRole("button", { name: "Save record" }).click();
   await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
@@ -65,14 +65,14 @@ test("T2 can walk the whole form and save — and the record is really stored", 
 test("T3 an untouched re-rating is unrated in the UI and to assistive tech", async ({ page }) => {
   await page.goto(FORM);
   await page.getByRole("textbox", { name: "Situation" }).fill("x");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("textbox", { name: "Automatic thought" }).fill("y");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("textbox", { name: "Add a feeling" }).fill("anxious");
   await page.getByRole("button", { name: "Add", exact: true }).click();
 
   // jump to the re-rate step without touching the "after" slider
-  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next" }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("How strong is the feeling now?")).toBeVisible();
 
   // 1. visibly a dash
@@ -94,12 +94,12 @@ test("T3 an untouched re-rating is unrated in the UI and to assistive tech", asy
 test("T4 a re-rating can be cleared back to unrated", async ({ page }) => {
   await page.goto(FORM);
   await page.getByRole("textbox", { name: "Situation" }).fill("x");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("textbox", { name: "Automatic thought" }).fill("y");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("textbox", { name: "Add a feeling" }).fill("anxious");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next" }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
 
   await page.getByRole("slider", { name: /anxious intensity after/i }).fill("30");
   await expect(page.getByText("30", { exact: true })).toBeVisible();
@@ -111,14 +111,14 @@ test("T5 nothing in the form is mandatory", async ({ page }) => {
   await page.goto(FORM);
   await expect(page.getByText("Nothing here is required")).toBeVisible();
   // straight to the end without entering anything
-  for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next" }).click();
+  for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: "Save record" }).click();
   await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 });
 
 test("T6 distortion labels name a thought, not a person", async ({ page }) => {
   await page.goto(FORM);
-  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next" }).click();
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText(/Notice any of these patterns/)).toBeVisible();
 
   const main = (await page.locator("main").innerText()).toLowerCase();
