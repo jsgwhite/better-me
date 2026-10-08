@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_GROUPS, isCurrent, type NavItem } from "@/lib/nav";
+import { EntityHelperLauncher } from "@/components/entity-helper-launcher";
 
 export function Rail() {
   const pathname = usePathname();
@@ -60,6 +61,7 @@ export function Rail() {
       </div>
 
       <div className="border-t border-neutral-800 p-3">
+        <div className="mb-3"><EntityHelperLauncher /></div>
         {/*
           data-testid is load-bearing here, not a convenience.
 
