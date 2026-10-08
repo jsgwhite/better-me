@@ -44,6 +44,7 @@ export function fixtureSnapshot(): Snapshot {
     goalMetrics: goals
       .filter((g) => g.metricId)
       .map((g) => ({ goalId: g.id, metricId: g.metricId as string })),
+    taskMetrics: [],
     piemRatings: piemRatings.map((r) => ({ ...r })),
     piemLogs: [],
     entryLogs: [],
@@ -108,6 +109,9 @@ export class FixtureStore implements Store {
   }
   async setGoalMetrics(_g: string, _m: string[]): Promise<void> {
     void _g; void _m;
+  }
+  async setTaskMetrics(_t: string, _m: string[]): Promise<void> {
+    void _t; void _m;
   }
   async setAreas(_areas: Area[]): Promise<void> {
     void _areas;

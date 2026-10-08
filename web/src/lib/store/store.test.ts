@@ -681,6 +681,64 @@ describe("goal ↔ metrics (many-to-many)", () => {
   });
 });
 
+describe("todo ↔ habits (association only)", () => {
+  it("setTaskMetrics replaces the whole set; zero links is valid", async () => {
+    const t = await store.createTask({ goalId: null, title: "Book the dentist" });
+    const a = await store.createMetric({ name: "Flossing", valueKind: "bool", evaluation: "at_least" });
+    const b = await store.createMetric({ name: "Water", valueKind: "count", evaluation: "at_least" });
+
+    expect((await store.read()).taskMetrics.filter((x) => x.taskId === t.id)).toEqual([]);
+
+    await store.setTaskMetrics(t.id, [a.id, b.id]);
+    let snap = await store.read();
+    expect(snap.taskMetrics.filter((x) => x.taskId === t.id).map((x) => x.metricId).sort())
+      .toEqual([a.id, b.id].sort());
+
+    await store.setTaskMetrics(t.id, [b.id]);
+    snap = await store.read();
+    expect(snap.taskMetrics.filter((x) => x.taskId === t.id).map((x) => x.metricId)).toEqual([b.id]);
+  });
+
+  it("links vanish with the todo or the habit, and never complete the todo", async () => {
+    const t = await store.createTask({ goalId: null, title: "Stretch" });
+    const m = await store.createMetric({ name: "Stretching", valueKind: "bool", evaluation: "at_least" });
+    await store.setTaskMetrics(t.id, [m.id]);
+
+    // logging the linked habit does not touch the todo
+    await store.putEntry({ metricId: m.id, observedOn: "2026-09-10", state: "logged", value: 1 });
+    expect((await store.read()).tasks.find((x) => x.id === t.id)?.doneOn).toBeUndefined();
+
+    await store.deleteMetric(m.id);
+    expect((await store.read()).taskMetrics).toEqual([]);
+
+    const m2 = await store.createMetric({ name: "Walk", valueKind: "bool", evaluation: "at_least" });
+    await store.setTaskMetrics(t.id, [m2.id]);
+    await store.deleteTask(t.id);
+    expect((await store.read()).taskMetrics).toEqual([]);
+  });
+
+  it("an existing v12 database gains task_metrics on open, keeping its todos", async () => {
+    const t = await store.createTask({ goalId: null, title: "Survives the upgrade" });
+    store.close();
+    const file = path.join(dir, "t.db");
+    const raw = new DatabaseSync(file);
+    raw.exec("DROP TABLE task_metrics");
+    raw.close();
+
+    store = new SqliteStore(file);
+    const snap = await store.read();
+    expect(snap.tasks.map((x) => x.id)).toContain(t.id);
+    expect(snap.taskMetrics).toEqual([]);
+    await store.setTaskMetrics(t.id, []);
+  });
+
+  it("the read-only fixture store accepts the call and keeps nothing", async () => {
+    const f = new FixtureStore();
+    await f.setTaskMetrics("t", ["m"]);
+    expect((await f.read()).taskMetrics).toEqual([]);
+  });
+});
+
 describe("piem logs (append-only history)", () => {
   it("keeps every save, including two the same day and area", async () => {
     store.seed(fixtureSnapshot());

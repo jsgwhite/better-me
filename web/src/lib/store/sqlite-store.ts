@@ -370,6 +370,10 @@ export class SqliteStore implements Store {
       goalId: str(r.goal_id),
       metricId: str(r.metric_id),
     }));
+    const taskMetrics = q("SELECT * FROM task_metrics").map((r) => ({
+      taskId: str(r.task_id),
+      metricId: str(r.metric_id),
+    }));
     const piemRatings = q(
       "SELECT * FROM piem_ratings ORDER BY observed_on",
     ).map((r) => ({
@@ -493,7 +497,7 @@ export class SqliteStore implements Store {
 
     return {
       metrics, entries, goals, tasks, sessions, artefacts, transcripts,
-      areas, goalAreas, metricAreas, goalMetrics, piemRatings, piemLogs, entryLogs, insights, sits,
+      areas, goalAreas, metricAreas, goalMetrics, taskMetrics, piemRatings, piemLogs, entryLogs, insights, sits,
       routines, routineSteps, stepResponses, sessionAnalyses, readings, readingSummaries,
     };
   }
@@ -1072,6 +1076,21 @@ export class SqliteStore implements Store {
         "INSERT OR IGNORE INTO goal_areas (goal_id,area_id) VALUES (?,?)",
       );
       for (const a of areaIds) stmt.run(goalId, a);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  async setTaskMetrics(taskId: string, metricIds: string[]): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM task_metrics WHERE task_id = ?").run(taskId);
+      const stmt = this.db.prepare(
+        "INSERT OR IGNORE INTO task_metrics (task_id,metric_id) VALUES (?,?)",
+      );
+      for (const m of metricIds) stmt.run(taskId, m);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

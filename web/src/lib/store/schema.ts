@@ -109,6 +109,15 @@ CREATE TABLE IF NOT EXISTS goal_metrics (
   PRIMARY KEY (goal_id, metric_id)
 );
 
+-- todo <-> habits, many-to-many. Association and nothing more: logging a habit
+-- does not complete a todo, completing a todo writes no entry, and linked
+-- habits feed no goal progress. None of that was asked for, so none is built.
+CREATE TABLE IF NOT EXISTS task_metrics (
+  task_id   TEXT NOT NULL REFERENCES tasks(id)   ON DELETE CASCADE,
+  metric_id TEXT NOT NULL REFERENCES metrics(id) ON DELETE CASCADE,
+  PRIMARY KEY (task_id, metric_id)
+);
+
 -- The self-recorded daily reading: one 1-10 value per area per day. This is a
 -- first-class metric of its own, kept deliberately apart from metrics/entries
 -- so the four values are never blended into one number and an ordinary habit
@@ -369,4 +378,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "12";
+export const SCHEMA_VERSION = "13";

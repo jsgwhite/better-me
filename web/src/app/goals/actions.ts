@@ -173,6 +173,14 @@ export async function setGoalMeasures(
   return guard(() => getStore().setGoalMetrics(goalId, metricIds));
 }
 
+/** Replace a todo's linked habits — association only. */
+export async function setTaskMeasures(
+  taskId: string,
+  metricIds: string[],
+): Promise<WriteResult> {
+  return guard(() => getStore().setTaskMetrics(taskId, metricIds));
+}
+
 // ---- areas ("use four / name my own / none") ------------------------------
 
 export async function setAreas(areas: Area[]): Promise<WriteResult> {
