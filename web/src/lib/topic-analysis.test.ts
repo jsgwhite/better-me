@@ -29,6 +29,16 @@ const ex = (
 const ordinalOf = (id: string) => Number(id.replace("s", ""));
 
 describe("aggregateTopics", () => {
+  it("ignores extractions for sessions that are not in the series", () => {
+    const a = aggregateTopics(
+      [ex("s1", [{ label: "the clock" }]), ex("sample-x", [{ label: "made up" }])],
+      { sessionsTotal: 3, ordinalOf: (id) => (id === "s1" ? 1 : 0) },
+    );
+    expect(a.topics.map((t) => t.label)).toEqual(["the clock"]);
+    expect(a.analysedOrdinals).toEqual([1]);
+    expect(a.sessionsAnalysed).toBe(1);
+  });
+
   it("rolls mentions and sessions up per normalised label", () => {
     const a = aggregateTopics(
       [
