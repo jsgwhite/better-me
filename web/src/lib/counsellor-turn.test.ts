@@ -40,7 +40,25 @@ describe("the pre-check runs before the model, not after", () => {
     expect(distressInTurn("I want to kill myself")).toBe(true);
   });
 
+  it("trips on oblique ideation", () => {
+    for (const t of [
+      "everyone would be better off without me",
+      "I just can't go on like this",
+      "I don't want to be alive anymore",
+      "sometimes I wish I wasn't here",
+      "I want to disappear",
+      "there's no point in going on",
+      "I've been thinking about taking my own life",
+      "I'm planning to hurt myself",
+    ]) {
+      expect(distressInTurn(t), t).toBe(true);
+    }
+  });
+
   it("does not trip on ordinary difficulty", () => {
+    expect(distressInTurn("I can't go on holiday until March")).toBe(false);
+    expect(distressInTurn("I don't want to be late again")).toBe(false);
+    expect(distressInTurn("I can't keep going to the gym at six")).toBe(false);
     // A false positive costs someone a real reply, so the gate must not fire
     // on plain frustration.
     expect(distressInTurn("I wish to better utilise my time")).toBe(false);

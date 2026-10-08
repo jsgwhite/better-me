@@ -17,6 +17,14 @@ import { defineConfig, devices } from "@playwright/test";
  *         e2e/empty-state.spec.ts. It renders "nothing tracked yet" and n = 0
  *         without any chance of perturbing the seeded assertions next door.
  */
+/**
+ * The gates assert the deterministic (no-model) behaviour, so they must never
+ * pick up a real key from the developer's .env.local — Next does not override
+ * variables that are already defined, even as empty strings. Without this the
+ * suite passes in CI and fails on any machine that has a key configured.
+ */
+const NO_MODEL_KEYS = { ANTHROPIC_API_KEY: "", GOOGLE_API_KEY: "" };
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
@@ -36,7 +44,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      env: { BETTER_ME_DB_PATH: ".data/e2e.db", BETTER_ME_SEED: "demo" },
+      env: { ...NO_MODEL_KEYS, BETTER_ME_DB_PATH: ".data/e2e.db", BETTER_ME_SEED: "demo" },
       command:
         "rm -rf .next && rm -f .data/e2e.db .data/e2e.db-shm .data/e2e.db-wal && npm run build && npx next start -p 3100",
       url: "http://127.0.0.1:3100/goals",
@@ -44,7 +52,7 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
-      env: { BETTER_ME_DB_PATH: ".data/e2e-empty.db", BETTER_ME_SEED: "empty" },
+      env: { ...NO_MODEL_KEYS, BETTER_ME_DB_PATH: ".data/e2e-empty.db", BETTER_ME_SEED: "empty" },
       // Reuses the build from the first server's command; just needs a clean db.
       command:
         "rm -f .data/e2e-empty.db .data/e2e-empty.db-shm .data/e2e-empty.db-wal && until [ -f .next/BUILD_ID ]; do sleep 1; done && npx next start -p 3101",
