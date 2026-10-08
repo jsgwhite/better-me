@@ -11,6 +11,8 @@ import { notFound } from "next/navigation";
 import { getStore } from "@/lib/store";
 import { ReadingAssistPanel } from "@/components/reading-assist-panel";
 import { MIN_BODY_CHARS } from "@/lib/reading-assist";
+import { MarkdownBody } from "@/components/markdown-body";
+import { looksLikeMarkdown, stripLeadingTitle } from "@/lib/reading-markdown";
 
 export const dynamic = "force-dynamic";
 
@@ -55,9 +57,15 @@ export default async function ReadingDetailPage({
       )}
 
       {reading.body ? (
-        <div className="whitespace-pre-wrap rounded-lg border border-neutral-800 bg-neutral-950 p-5 text-[14px] leading-relaxed text-neutral-200">
-          {reading.body}
-        </div>
+        reading.origin === "research" || (reading.origin === "pasted" && looksLikeMarkdown(reading.body)) ? (
+          <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-5">
+            <MarkdownBody source={stripLeadingTitle(reading.body, reading.title)} />
+          </div>
+        ) : (
+          <div className="whitespace-pre-wrap rounded-lg border border-neutral-800 bg-neutral-950 p-5 text-[14px] leading-relaxed text-neutral-200">
+            {reading.body}
+          </div>
+        )
       ) : reading.excerpt ? (
         <div className="whitespace-pre-wrap rounded-lg border border-neutral-800 bg-neutral-950 p-5 text-[14px] leading-relaxed text-neutral-200">
           {reading.excerpt}
