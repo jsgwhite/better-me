@@ -14,6 +14,7 @@ const SCREENS = [
   "/first-run",
   "/goals",
   "/goals/log",
+  "/plans",
   "/do",
   "/meditate/analysis",
   "/sessions/analysis",
@@ -129,4 +130,12 @@ test("ES7 Habits lists what's tracked and can add a new habit", async ({
   // and it's really in the store: back on the Habits screen it shows too
   await page.goto("/goals");
   await expect(page.getByText("Stretching", { exact: true })).toBeVisible();
+});
+
+test("ES8 Goals & todos states plainly that nothing is recorded", async ({ page }) => {
+  await page.goto("/plans");
+  await expect(page.getByText("No goals recorded.")).toBeVisible();
+  await expect(page.getByText("No open todos recorded.")).toBeVisible();
+  const main = await page.locator("main").innerText();
+  expect(main).not.toMatch(/\d\s*%/);
 });

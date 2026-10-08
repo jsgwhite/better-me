@@ -11,10 +11,13 @@ export type NavItem = {
 /**
  * Single source of truth for the left rail (design/goals — Nav).
  *
- * THREE places, not seven, not two groups of them:
+ * THREE practice places, not seven, not two groups of them — plus Goals &
+ * todos, the plain list of what you're working toward (ongoing goals) and
+ * what is next (short-term todos), added on request:
  *
  *   Home        the picture — everything Overview used to hold, now here
  *   Habits      track numbers, or read what they add up to
+ *   Goals & todos  ongoing goals and short-term todos, each linked to habits
  *   Mindfulness sit, or read what sitting has left behind
  *   Self talk   talk it through, or read past sessions
  *
@@ -40,6 +43,7 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "Home", glyph: "⌂" },
       { href: "/goals", label: "Habits", glyph: "◈" },
+      { href: "/plans", label: "Goals & todos", glyph: "◆" },
       { href: "/meditate/landing", label: "Mindfulness", glyph: "◎" },
       { href: "/sessions/landing", label: "Self talk", glyph: "◇" },
     ],

@@ -28,6 +28,7 @@ export interface WriteResult {
 }
 
 function refresh(): void {
+  revalidatePath("/plans");
   revalidatePath("/goals");
   revalidatePath("/goals/log");
   revalidatePath("/do");
