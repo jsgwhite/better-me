@@ -172,8 +172,11 @@ export default async function SessionPage({
 
       {session.summary && (
         <section className="mb-8">
+          {/* A live session stores the person's own words here (the wrap-up
+              passes their turns), not a written summary, so say that. Seeded
+              CBT sessions carry a real summary. */}
           <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-            Summary
+            {hasPhaseRail ? "Summary" : "What you said"}
           </h2>
           <p className="mb-3 max-w-prose text-sm leading-relaxed text-neutral-300">
             {session.summary}

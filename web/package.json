@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check:honesty": "node scripts/check-honesty.mjs",
+    "import:research": "node scripts/import-research.mjs",
     "gates": "tsc --noEmit && node scripts/check-honesty.mjs && vitest run src/ && playwright test",
     "test:e2e": "playwright test",
     "test:unit": "vitest run src/"
