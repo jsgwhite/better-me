@@ -4,7 +4,7 @@
  * way to add one. Server component; no client JS.
  */
 import Link from "next/link";
-import type { Routine, RoutineStep } from "@/lib/routines";
+import { anchorLine, type Routine, type RoutineStep } from "@/lib/routines";
 import { coversToday, nextToRun, type CoverageContext } from "@/lib/routine-coverage";
 
 const PART_LABEL: Record<Routine["part"], string> = {
@@ -68,6 +68,11 @@ export function RoutinesStrip({
                   <span className="ml-2 text-[11px] uppercase tracking-wide text-neutral-400">
                     {PART_LABEL[r.part]} · {count} step{count === 1 ? "" : "s"}
                   </span>
+                  {anchorLine(r.anchor) && (
+                    <span className="mt-0.5 block text-xs text-neutral-300">
+                      {anchorLine(r.anchor)}
+                    </span>
+                  )}
                   <span className="mt-0.5 block text-[11px] text-neutral-400">
                     {covered ? "done today" : "not done today"}
                     {isNext && !covered && (
