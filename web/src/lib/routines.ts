@@ -45,6 +45,13 @@ export interface Routine {
   part: RoutinePart;
   /** 'HH:MM' — a plan for roughly when, never an alarm. */
   timeOfDay?: string;
+  /**
+   * The cue this routine follows — habit stacking's "after…", e.g. "after
+   * the pharmacy visit". Something that already happens every day is a better
+   * trigger than a clock time, and it still never schedules or reminds.
+   * Stored without the "After" prefix; shown as "After <anchor>".
+   */
+  anchor?: string;
   remind: boolean;
 }
 
@@ -61,4 +68,10 @@ export interface StepResponse {
   stepId: string;
   observedOn: string;
   text: string;
+}
+
+/** "After the pharmacy visit" — the one place the anchor is phrased for display. */
+export function anchorLine(anchor: string | undefined): string | null {
+  const a = anchor?.trim().replace(/^after\s+/i, "");
+  return a ? `After ${a}` : null;
 }

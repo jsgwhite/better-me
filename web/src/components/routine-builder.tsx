@@ -152,6 +152,7 @@ function RoutineCard({
   run: (a: () => Promise<{ saved: boolean; reason?: string }>) => void;
 }) {
   const [name, setName] = useState(routine.name);
+  const [anchor, setAnchor] = useState(routine.anchor ?? "");
   const [newKind, setNewKind] = useState<StepKind>("intention");
   const [confirmDel, setConfirmDel] = useState(false);
   const ordered = [...steps].sort(
@@ -207,6 +208,26 @@ function RoutineCard({
         >
           Run
         </Link>
+      </div>
+
+      <div className="mb-4 flex items-center gap-2">
+        <label
+          htmlFor={`anchor-${routine.id}`}
+          className="shrink-0 text-sm text-neutral-400"
+        >
+          After…
+        </label>
+        <input
+          id={`anchor-${routine.id}`}
+          value={anchor}
+          placeholder="something that already happens daily, e.g. the pharmacy visit"
+          onChange={(e) => setAnchor(e.target.value)}
+          onBlur={() => {
+            if (anchor.trim() !== (routine.anchor ?? ""))
+              run(() => updateRoutine(routine.id, { anchor: anchor.trim() }));
+          }}
+          className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none placeholder:text-neutral-500 focus:border-amber-600"
+        />
       </div>
 
       {ordered.length === 0 ? (

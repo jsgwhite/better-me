@@ -283,6 +283,7 @@ CREATE TABLE IF NOT EXISTS routines (
   part         TEXT NOT NULL DEFAULT 'other'
                  CHECK (part IN ('morning','evening','other')),
   time_of_day  TEXT,                        -- 'HH:MM', nullable; a plan, never an alarm
+  anchor       TEXT,                        -- habit-stacking cue ("after I…"), nullable; never a trigger
   remind       INTEGER NOT NULL DEFAULT 0,  -- ships OFF; no scheduler/notification this phase
   sort         INTEGER NOT NULL DEFAULT 0
 );

@@ -12,6 +12,7 @@ import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
 import { StepBackLink } from "@/components/step-tabs";
 import { RoutineRunner } from "@/components/routine-runner";
+import { anchorLine } from "@/lib/routines";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
 import { bridgeFromHistory } from "@/lib/session-openers";
@@ -69,6 +70,11 @@ export default async function RunRoutinePage({
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         {routine.name}
       </h1>
+      {anchorLine(routine.anchor) && (
+        <p className="mb-2 text-sm text-amber-300/90">
+          {anchorLine(routine.anchor)}
+        </p>
+      )}
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
         Work through the steps in order, or skip any of them and stop whenever
         you like. What you log or write is saved; the sit and the talk are not.
