@@ -155,9 +155,12 @@ test("G3 every measurement kind renders its own control", async ({ page }) => {
 // ── G4 — the one that drives the design ─────────────────────────────────────
 test("G4 logging five metrics takes at most 6 interactions", async ({ page }) => {
   await page.goto("/goals/log");
+  // "N of M answered", not "of 7": other specs share this demo database and
+  // may add a habit (the entity helper's EH4 does), so the total is fixture
+  // state, not something this gate is about.
 
   const answeredBefore = Number(
-    (await page.getByText(/\d+ of 7 answered/).textContent())?.match(/^(\d+)/)?.[1],
+    (await page.getByText(/\d+ of \d+ answered/).textContent())?.match(/^(\d+)/)?.[1],
   );
 
   let taps = 0;
@@ -181,7 +184,7 @@ test("G4 logging five metrics takes at most 6 interactions", async ({ page }) =>
   // entries for today, so "5 of 7" was a bug in this test, not the app. A gate
   // that encodes incidental fixture state fails for the wrong reason.
   const after = Number(
-    (await page.getByText(/\d+ of 7 answered/).textContent())?.match(/^(\d+)/)?.[1],
+    (await page.getByText(/\d+ of \d+ answered/).textContent())?.match(/^(\d+)/)?.[1],
   );
   // All five targeted metrics are answered afterwards. We assert the END STATE,
   // not the delta: fixtures may already have answered some of them, and the
@@ -225,10 +228,10 @@ test("skip records a state distinct from unanswered", async ({ page }) => {
   // the answered COUNT, so the delta assertion below would be testing the run
   // order rather than the app. Screen time and Sleep are the two nothing else
   // writes to.
-  const before = await page.getByText(/\d+ of 7 answered/).textContent();
+  const before = await page.getByText(/\d+ of \d+ answered/).textContent();
   await page.getByRole("button", { name: "Skip Screen time" }).click();
   await expect(page.getByText("skipped").first()).toBeVisible();
-  const after = await page.getByText(/\d+ of 7 answered/).textContent();
+  const after = await page.getByText(/\d+ of \d+ answered/).textContent();
   expect(after).not.toBe(before); // a skip counts as answered
   measured.skip_is_data = true;
 });
