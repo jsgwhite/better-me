@@ -10,9 +10,15 @@ import { test, expect, type Page } from "@playwright/test";
 
 const known = { goals: [], habits: [] };
 
+/** ⌘K only works once the launcher has hydrated and attached its listener. */
+async function pressShortcut(page: Page) {
+  await expect(page.getByTestId("helper-launcher")).toHaveAttribute("data-ready", "true");
+  await page.keyboard.press("Control+k");
+}
+
 async function open(page: Page) {
   await page.goto("/plans");
-  await page.keyboard.press("Control+k");
+  await pressShortcut(page);
   await expect(page.getByRole("dialog", { name: "Ask the helper" })).toBeVisible();
 }
 
@@ -50,7 +56,7 @@ test("EH2 a proposal shows cards and writes nothing until Create", async ({ page
   await page.goto("/plans");
   await expect(page.getByText(title)).toHaveCount(0);
 
-  await page.keyboard.press("Control+k");
+  await pressShortcut(page);
   await propose(page, "a todo to ring the dentist");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("Created.")).toBeVisible();
