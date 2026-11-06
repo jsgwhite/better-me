@@ -3,10 +3,10 @@
 A second front door to the same data, for a model instead of a browser. See
 PLAN.md §6 (P8). The web app does not use this; Claude Desktop does.
 
-## Slice 1: `get_today` (read-only)
+## Tools
 
-Returns one day's habits (value plus a neutral verdict) and routines (cue such
-as "After the pharmacy visit", step count, done today).
+- `get_today` (read-only): one day's habits, each with its value and a neutral verdict, plus routines with their cue and whether they're done.
+- `log_entry` (writes): record one habit value for a day. An unknown or ambiguous name returns the real habit names so the model can retry. See [docs/MCP.md](../../docs/MCP.md).
 
 ## Run it
 
@@ -56,6 +56,6 @@ Restart Claude Desktop and ask "what have I logged in better-me today?".
 
 ## Next slices
 
-1. `log_entry` (first write), with a promptfoo eval that checks "10:05, walked after" turns into the right calls.
+1. A first eval: sentences like "10:05, walked after" against the real tool list, checking the tool calls Claude makes.
 2. `get_week`, plus a `habits://week` resource for the Sunday review.
 3. `set_first_action`, which pairs with a "choose tomorrow" routine step.
