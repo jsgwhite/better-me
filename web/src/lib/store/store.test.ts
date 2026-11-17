@@ -551,6 +551,30 @@ describe("additive migration of an existing database", () => {
   });
 });
 
+describe("additive migration: routines.anchor", () => {
+  it("adds the anchor column to an old routines table, keeping its rows", async () => {
+    const file = path.join(dir, "old-routines.db");
+    const raw = new DatabaseSync(file);
+    raw.exec(
+      `CREATE TABLE routines (
+         id TEXT PRIMARY KEY, name TEXT NOT NULL, part TEXT NOT NULL DEFAULT 'other',
+         time_of_day TEXT, remind INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0
+       );`,
+    );
+    raw.prepare("INSERT INTO routines (id,name,part) VALUES (?,?,?)").run("r_old", "Old", "other");
+    raw.close();
+
+    const s = new SqliteStore(file);
+    await s.updateRoutine("r_old", { anchor: "leave the pharmacy" });
+    const { routines } = await s.read();
+    expect(routines.find((r) => r.id === "r_old")).toMatchObject({
+      name: "Old",
+      anchor: "leave the pharmacy",
+    });
+    s.close();
+  });
+});
+
 describe("sessions: real times only, and artefacts that actually persist", () => {
   it("keeps an artefact against its session, and never invents a start time", async () => {
     const opened = await store.createSession({
@@ -744,6 +768,21 @@ describe("routines", () => {
     expect(routines.find((x) => x.id === r.id)?.name).toBe("Morning");
     const mine = routineSteps.filter((s) => s.routineId === r.id);
     expect(mine.map((s) => s.kind)).toEqual(["intention", "sit"]);
+  });
+
+  it("keeps a routine's anchor, and a blank edit clears it", async () => {
+    const r = await store.createRoutine({
+      name: "First action",
+      part: "morning",
+      anchor: "leave the pharmacy",
+      remind: false,
+    });
+    let { routines } = await store.read();
+    expect(routines.find((x) => x.id === r.id)?.anchor).toBe("leave the pharmacy");
+
+    await store.updateRoutine(r.id, { anchor: "  " });
+    ({ routines } = await store.read());
+    expect(routines.find((x) => x.id === r.id)?.anchor).toBeUndefined();
   });
 
   it("deleteRoutine cascades its steps and their responses", async () => {
