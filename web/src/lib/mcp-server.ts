@@ -27,6 +27,7 @@ const toolError = (text: string) => ({
 
 export function createServer(deps: { store: () => Store; today: () => string }): McpServer {
   const server = new McpServer({ name: "better-me", version: "0.2.0" });
+  let logTail: Promise<void> = Promise.resolve();
 
   server.registerTool(
     "get_today",
@@ -86,42 +87,52 @@ export function createServer(deps: { store: () => Store; today: () => string }):
       },
     },
     async ({ habit, value, state, observedOn, note }) => {
-      const store = deps.store();
-      if (!store.writable) {
-        return toolError("better-me is running read-only here, so nothing can be logged.");
-      }
-      const snap = await store.read();
-      const resolved = resolveHabit(snap.metrics ?? [], habit);
-      if (!resolved.ok) {
-        const list = resolved.candidates.join(", ") || "(none yet)";
-        return toolError(
-          resolved.reason === "ambiguous"
-            ? `"${habit}" matches more than one habit: ${list}. Call again with one of these names.`
-            : `No habit called "${habit}". The person's habits are: ${list}. Call again with one of these, or ask which they meant.`,
+      // The SDK dispatches calls concurrently. Keep read → plan → write in
+      // request order so `replaced` describes the write immediately before it.
+      const previous = logTail;
+      let release!: () => void;
+      logTail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
+        const store = deps.store();
+        if (!store.writable) {
+          return toolError("better-me is running read-only here, so nothing can be logged.");
+        }
+        const snap = await store.read();
+        const resolved = resolveHabit(snap.metrics ?? [], habit);
+        if (!resolved.ok) {
+          const list = resolved.candidates.join(", ") || "(none yet)";
+          return toolError(
+            resolved.reason === "ambiguous"
+              ? `"${habit}" matches more than one habit: ${list}. Call again with one of these names.`
+              : `No habit called "${habit}". The person's habits are: ${list}. Call again with one of these, or ask which they meant.`,
+          );
+        }
+        const { metric } = resolved;
+        const day = observedOn ?? deps.today();
+        const existing = (snap.entries ?? []).find(
+          (e) => e.metricId === metric.id && e.observedOn === day,
         );
-      }
-      const { metric } = resolved;
-      const day = observedOn ?? deps.today();
-      const existing = (snap.entries ?? []).find(
-        (e) => e.metricId === metric.id && e.observedOn === day,
-      );
-      const plan = planEntry(metric, { value, state, observedOn: day, note }, existing, deps.today());
-      if (!plan.ok) return toolError(plan.message);
+        const plan = planEntry(metric, { value, state, observedOn: day, note }, existing, deps.today());
+        if (!plan.ok) return toolError(plan.message);
 
-      await store.putEntry(plan.entry);
-      const result = {
-        habit: metric.name,
-        observedOn: day,
-        state: plan.entry.state,
-        value: plan.entry.value ?? null,
-        unit: metric.unit ?? null,
-        verdict: plan.verdict,
-        replaced: plan.replaced,
-      };
-      return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
-        structuredContent: result,
-      };
+        await store.putEntry(plan.entry);
+        const result = {
+          habit: metric.name,
+          observedOn: day,
+          state: plan.entry.state,
+          value: plan.entry.value ?? null,
+          unit: metric.unit ?? null,
+          verdict: plan.verdict,
+          replaced: plan.replaced,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result) }],
+          structuredContent: result,
+        };
+      } finally {
+        release();
+      }
     },
   );
 

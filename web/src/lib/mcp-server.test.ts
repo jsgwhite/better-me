@@ -63,6 +63,19 @@ describe("MCP server", () => {
     ]);
   });
 
+  it("serializes concurrent writes so replacement reports match the stored order", async () => {
+    const [first, second] = await Promise.all([
+      client.callTool({ name: "log_entry", arguments: { habit: "move", value: 40 } }),
+      client.callTool({ name: "log_entry", arguments: { habit: "move", value: 55 } }),
+    ]);
+
+    expect(first.structuredContent).toMatchObject({ value: 40, replaced: null });
+    expect(second.structuredContent).toMatchObject({ value: 55, replaced: { value: 40 } });
+    const entries = (await store.read()).entries ?? [];
+    expect(entries).toHaveLength(1);
+    expect(entries[0].value).toBe(55);
+  });
+
   it("an unknown habit is a tool error that lists the real names", async () => {
     const res = await client.callTool({ name: "log_entry", arguments: { habit: "walk", value: 40 } });
     expect(res.isError).toBe(true);
