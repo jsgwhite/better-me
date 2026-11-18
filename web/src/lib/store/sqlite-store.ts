@@ -83,6 +83,9 @@ export class SqliteStore implements Store {
     addColumn("sessions", "started_at", "TEXT");
     addColumn("sessions", "ended_at", "TEXT");
 
+    // v13: the habit-stacking cue a routine follows ("after I…").
+    addColumn("routines", "anchor", "TEXT");
+
     // v8: goal ↔ metrics is now many-to-many. Backfill the join from the old
     // single goals.metric_id ONCE, gated by a meta flag — running it every open
     // would resurrect a link the person later removed via setGoalMetrics.
@@ -223,10 +226,11 @@ export class SqliteStore implements Store {
       );
       put(
         `INSERT OR REPLACE INTO routines
-         (id,name,part,time_of_day,remind,sort) VALUES (?,?,?,?,?,?)`,
+         (id,name,part,time_of_day,anchor,remind,sort) VALUES (?,?,?,?,?,?,?)`,
         data.routines ?? [],
         (r) => [
-          r.id, r.name, r.part, r.timeOfDay ?? null, r.remind ? 1 : 0,
+          r.id, r.name, r.part, r.timeOfDay ?? null, r.anchor ?? null,
+          r.remind ? 1 : 0,
           (data.routines ?? []).indexOf(r),
         ],
       );
@@ -427,6 +431,7 @@ export class SqliteStore implements Store {
         name: str(r.name),
         part: str(r.part) as RoutinePart,
         timeOfDay: r.time_of_day == null ? undefined : str(r.time_of_day),
+        anchor: r.anchor == null ? undefined : str(r.anchor),
         remind: Number(r.remind) === 1,
       }),
     );
@@ -1195,11 +1200,12 @@ export class SqliteStore implements Store {
     const routine: Routine = { ...input, id: newId("r") };
     this.db
       .prepare(
-        `INSERT INTO routines (id,name,part,time_of_day,remind,sort)
-         VALUES (?,?,?,?,?,?)`,
+        `INSERT INTO routines (id,name,part,time_of_day,anchor,remind,sort)
+         VALUES (?,?,?,?,?,?,?)`,
       )
       .run(
         routine.id, routine.name, routine.part, routine.timeOfDay ?? null,
+        routine.anchor?.trim() || null,
         routine.remind ? 1 : 0, this.nextSort("routines"),
       );
     return routine;
@@ -1210,14 +1216,21 @@ export class SqliteStore implements Store {
     patch: Partial<Omit<Routine, "id">>,
   ): Promise<void> {
     const col: Record<string, string> = {
-      name: "name", part: "part", timeOfDay: "time_of_day", remind: "remind",
+      name: "name", part: "part", timeOfDay: "time_of_day", anchor: "anchor",
+      remind: "remind",
     };
     const sets: string[] = [];
     const vals: unknown[] = [];
     for (const [k, v] of Object.entries(patch)) {
       if (!(k in col)) continue;
       sets.push(`${col[k]} = ?`);
-      vals.push(k === "remind" ? (v ? 1 : 0) : (v ?? null));
+      vals.push(
+        k === "remind"
+          ? (v ? 1 : 0)
+          : k === "anchor"
+            ? (typeof v === "string" ? v.trim() : "") || null // blank clears it
+            : (v ?? null),
+      );
     }
     if (sets.length === 0) return;
     vals.push(id);

@@ -24,6 +24,8 @@ export default async function RoutinesPage() {
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
         A routine is a short set of steps you can run together — a proposal for
         the day, never a rule. Every step is also runnable on its own, any time.
+        A cue (&ldquo;after the pharmacy visit&rdquo;) ties a routine to
+        something you already do each day.
         Nothing here schedules or reminds you.
       </p>
       <RoutineBuilder
