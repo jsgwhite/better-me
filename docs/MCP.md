@@ -122,3 +122,55 @@ sequenceDiagram
   S-->>H: content (text) + structuredContent (JSON)
   H->>P: summary in plain words
 ```
+
+### `log_entry` (writes)
+
+The first tool that changes data. Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: true`, so the host asks before calling it. One value per habit per day: logging again replaces it, and the result says what was replaced. Logic lives in `src/lib/log-entry.ts` (`resolveHabit`, `planEntry`), and the tool wiring is in `src/lib/mcp-server.ts`.
+
+```mermaid
+sequenceDiagram
+  actor P as Person
+  participant H as Claude Desktop
+  participant S as server
+  participant R as resolveHabit / planEntry
+  participant DB as SQLite
+  P->>H: "walked 40 min after the pharmacy"
+  Note over H: model picks log_entry from tools/list
+  H->>P: Allow better-me to use log_entry?
+  P->>H: Allow
+  H->>S: tools/call log_entry {habit:"walk", value:40}
+  S->>R: resolveHabit(metrics, "walk")
+  R-->>S: none — candidates: Gym, Coffee, …
+  S-->>H: isError: No habit called "walk". The person's habits are: …
+  Note over H: model reads the error and self-corrects
+  H->>S: tools/call log_entry {habit:"Gym", value:40, note}
+  S->>R: planEntry(Gym, 40, existing?)
+  S->>DB: putEntry
+  S-->>H: {habit, value:40, verdict:"under", replaced:null}
+  H->>P: "Logged 40 min of Gym for today."
+```
+
+Real exchange (demo data, so "today" is 2026-09-01):
+
+```json
+>>> {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"log_entry","arguments":{"habit":"walk","value":40}}}
+<<< {"jsonrpc":"2.0","id":7,"result":{"isError":true,"content":[{"type":"text","text":"No habit called \"walk\". The person's habits are: Gym, Coffee, Deep work, Screen time, Sleep, Mood, Meditated. Call again with one of these, or ask which they meant."}]}}
+
+>>> {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"log_entry","arguments":{"habit":"Gym","value":40,"note":"after the pharmacy"}}}
+<<< {"jsonrpc":"2.0","id":8,"result":{"structuredContent":{"habit":"Gym","observedOn":"2026-09-01","state":"logged","value":40,"unit":"min","verdict":"under","replaced":null}, "content":[…]}}
+
+>>> {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"log_entry","arguments":{"habit":"Gym","value":55}}}
+<<< {"jsonrpc":"2.0","id":9,"result":{"structuredContent":{"habit":"Gym","observedOn":"2026-09-01","state":"logged","value":55,"unit":"min","verdict":"met","replaced":{"state":"logged","value":40}}, "content":[…]}}
+```
+
+What it refuses, and how it says so (all as `isError` text the model can act on):
+
+| Input | Reply |
+|---|---|
+| Unknown habit | the full list of the person's habit names |
+| Ambiguous ("m") | only the habits that matched |
+| Wrong value type | e.g. `"Mood" is a rating from 0 to 10.`, `"Gym" needs a number in min.` |
+| A future date | `2026-11-07 is in the future; today is 2026-11-06.` |
+| Read-only store | `better-me is running read-only here, so nothing can be logged.` |
+
+Matching order: exact → unique prefix → unique "contains", ignoring case and punctuation. It never guesses between two habits.
