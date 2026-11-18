@@ -41,6 +41,8 @@ If your Claude Desktop version ignores `cwd`, use
 `"command": "npx", "args": ["--prefix", "/ABSOLUTE/PATH/TO/better-me/web", "tsx", "/ABSOLUTE/PATH/TO/better-me/web/mcp/server.ts"]`
 with the same `env`.
 
+To watch every message, add `"BETTER_ME_MCP_TRACE": "/tmp/better-me-mcp.jsonl"` to `env`. See [docs/MCP.md](../../docs/MCP.md).
+
 Restart Claude Desktop and ask "what have I logged in better-me today?".
 
 ## MCP vs the web app, in this repo

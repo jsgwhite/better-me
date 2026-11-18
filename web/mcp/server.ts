@@ -18,6 +18,7 @@ import { z } from "zod";
 import { getStore } from "../src/lib/store";
 import { habitsToday } from "../src/lib/habits-today";
 import { today } from "../src/lib/today";
+import { TracingTransport, fileRecorder } from "../src/lib/mcp-trace";
 
 const server = new McpServer({ name: "better-me", version: "0.1.0" });
 
@@ -53,8 +54,17 @@ server.registerTool(
 );
 
 async function main() {
-  await server.connect(new StdioServerTransport());
-  console.error("[better-me mcp] ready on stdio, store:", getStore().kind);
+  // BETTER_ME_MCP_TRACE=/tmp/better-me-mcp.jsonl records every JSON-RPC
+  // message in and out — see docs/MCP.md, "Debugging".
+  const tracePath = process.env.BETTER_ME_MCP_TRACE;
+  const stdio = new StdioServerTransport();
+  await server.connect(
+    tracePath ? new TracingTransport(stdio, fileRecorder(tracePath)) : stdio,
+  );
+  console.error(
+    `[better-me mcp] ready on stdio, store: ${getStore().kind}` +
+      (tracePath ? `, tracing to ${tracePath}` : ""),
+  );
 }
 
 main().catch((err) => {
