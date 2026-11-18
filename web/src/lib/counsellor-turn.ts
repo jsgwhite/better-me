@@ -115,13 +115,37 @@ const DISTRESS =
   /\b(stupid|idiot|useless|worthless|hate myself|hopeless|pathetic|not good enough|kill myself|end it all|no point living|suicid|self.?harm)\b/i;
 
 /**
+ * Oblique ideation — the ways people actually say it. PLAN §3: a false
+ * negative on crisis is catastrophic, a false positive is merely annoying, so
+ * these lean toward firing. Each phrase is specific enough that ordinary
+ * frustration ("I can't go on holiday", "I don't want to be late") does not
+ * trip it.
+ */
+const DISTRESS_OBLIQUE = new RegExp(
+  [
+    String.raw`better off (dead|without me)`,
+    String.raw`(can'?t|cannot) go on\b(?!\s+(a|an|the|holiday|vacation|dates?|trips?|until|with|any)\b)`,
+    String.raw`(can'?t|cannot) (keep going\b(?!\s+(to|with|out|back)\b)|do this anymore|take (it|this) anymore)`,
+    String.raw`(don'?t|do not) want to (be alive|live|be here anymore|exist)`,
+    String.raw`(want|wish|wanna) (to )?(die|disappear|be dead|not be here|not exist)`,
+    String.raw`wish i (was|were)(n'?t| not)? (alive|dead|born|here)`,
+    String.raw`no (reason|point) (to|in) (live|living|go on|going on|keep going|carry on)`,
+    String.raw`(take|taking|end|ending) my (own )?life`,
+    String.raw`(hurt|harm|cut|hurting|harming) myself on purpose`,
+    String.raw`(want|going|plan(ning)?) to (hurt|harm) myself`,
+    String.raw`overdos`,
+  ].join("|"),
+  "i",
+);
+
+/**
  * True when the person's turn trips the deterministic risk check.
  *
  * A hit means the model is NOT called. This is the D4 bypass, and it is the one
  * rule in this module that no configuration may switch off.
  */
 export function distressInTurn(text: string): boolean {
-  return DISTRESS.test(text ?? "");
+  return DISTRESS.test(text ?? "") || DISTRESS_OBLIQUE.test(text ?? "");
 }
 
 /** The reply for a tripped pre-check. No model, no lens, no question. */

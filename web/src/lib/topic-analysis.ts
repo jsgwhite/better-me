@@ -49,7 +49,12 @@ export interface TopicAnalysis {
 
 export interface AggregateOptions {
   sessionsTotal: number;
-  /** map a TopicExtraction.sessionId to its 1-based ordinal in the series */
+  /**
+   * map a TopicExtraction.sessionId to its 1-based ordinal in the series.
+   * 0 means "not a session in this series": that extraction is skipped, so
+   * sample extractions can never be counted against sessions the person
+   * actually had.
+   */
   ordinalOf: (sessionId: string) => number;
 }
 
@@ -65,8 +70,9 @@ export function aggregateTopics(
   const seenSessions = new Set<string>();
 
   for (const ex of extractions) {
-    seenSessions.add(ex.sessionId);
     const ordinal = opts.ordinalOf(ex.sessionId);
+    if (ordinal < 1) continue;
+    seenSessions.add(ex.sessionId);
 
     for (const t of ex.topics) {
       const key = normalise(t.label);
