@@ -18,12 +18,40 @@ The app is the excuse. The engineering is the point.
 
 ---
 
+![The home screen with demo data](docs/screenshot.png)
+
 ## Status
 
-**Planning.** Repo scaffolded, no application code yet.
-Research briefs land in `research/`, plans in `docs/`.
+**Working local-first app**, single user, no accounts. See
+[docs/STATUS.md](docs/STATUS.md) for what exists and what is still outstanding.
 
-## Goals
+- **Habits, goals and todos:** daily logging, month history, routines, analysis views
+- **Live sessions:** model-led reflection with mood before and after, per-turn gists and thread tracking
+- **Voice journal:** on-device Whisper transcription
+- **Readings:** the research briefs plus pasted text and links, with summarise and ask
+- **Natural-language helper:** proposes goals, todos and habits; nothing is written until you confirm
+- **MCP server:** lets Claude Desktop read and log the same data ([web/mcp](web/mcp/README.md))
+
+## Engineering highlights
+
+- **Model calls follow one pattern:** a gate in code, a pure prompt, a strict parse, then an honest rejection rather than invented data.
+- **Product rules enforced in CI:** [`check-honesty.mjs`](web/scripts/check-honesty.mjs) fails the build on gamification language.
+- **Layered gates:** type check, unit tests (Vitest) and end-to-end tests (Playwright, with axe accessibility checks) against both a demo and an empty database.
+- **Hermetic tests:** the end-to-end servers blank the model API keys, so results don't depend on a local key.
+
+## Quick start
+
+Needs Node 22.5 or newer (for `node:sqlite`).
+
+```bash
+cd web
+npm ci
+cp .env.example .env.local        # add ANTHROPIC_API_KEY for the model features
+BETTER_ME_SEED=demo npm run dev   # http://localhost:3000 with demo data
+npm run gates                     # type check, honesty gate, unit and e2e tests
+```
+
+## Learning goals
 
 Learn, hands-on and in this order:
 
@@ -42,26 +70,24 @@ Learn, hands-on and in this order:
 - **Not for crisis use.** Any crisis signal short-circuits to human resources.
 - Not a commercial product. Not seeking users.
 
-## Planned Stack
+## Stack
 
-| Layer | Choice |
-|---|---|
-| Frontend | Next.js (App Router), TypeScript strict mode, Tailwind |
-| Backend | Python, FastAPI |
-| Database | Supabase Postgres + pgvector + Row Level Security |
-| Models | Anthropic / OpenAI / local, provider-agnostic from day one |
-| Evals | promptfoo, then DeepEval |
-| Tracing | Langfuse |
+| Layer | Now | Planned |
+|---|---|---|
+| App | Next.js (App Router), React, TypeScript, Tailwind | |
+| Data | SQLite via `node:sqlite` | Supabase Postgres + pgvector + Row Level Security |
+| Models | Anthropic API; local Whisper for transcription | provider-agnostic routing |
+| Tooling | MCP server, Vitest, Playwright | eval suite, tracing |
 
-## Repo Layout
+## Repo layout
 
 ```
 better-me/
+├── web/         # the app, MCP server and tests
 ├── docs/        # plans, architecture decisions, phase specs
 ├── research/    # research briefs that informed the plans
-├── README.md
-├── CONTRIBUTING.md
-└── LICENSE
+├── design/      # design work
+└── loops/       # long-running agent loop scripts
 ```
 
 ## Licence

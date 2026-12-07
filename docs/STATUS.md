@@ -55,7 +55,7 @@ Product
 - `e2e/live-session.spec.ts` L7 (a11y) can flake on a document-title streaming race.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),
-MCP server, fine-tuning.
+fine-tuning.
 
 ## Notes for whoever picks this up
 
