@@ -37,9 +37,11 @@ afterEach(async () => {
 });
 
 describe("MCP server", () => {
-  it("lists both tools, with log_entry marked as a write", async () => {
+  it("lists the tools, with log_entry marked as a write", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["get_today", "log_entry"]);
+    expect(tools.map((t) => t.name)).toEqual(
+      ["get_today", "log_entry", "create_habit", "create_routine", "add_todo", "list_todos"],
+    );
     expect(tools[1].annotations).toMatchObject({ readOnlyHint: false, idempotentHint: true });
     expect(Object.keys(tools[1].inputSchema.properties ?? {})).toEqual(
       ["habit", "value", "state", "observedOn", "note"],
@@ -84,5 +86,110 @@ describe("MCP server", () => {
       text: 'No habit called "walk". The person\'s habits are: Move / exercise. Call again with one of these, or ask which they meant.',
     }]);
     expect((await store.read()).entries).toEqual([]);
+  });
+
+  describe("create tools", () => {
+    it("create_habit adds a habit that log_entry can then use", async () => {
+      const res = await client.callTool({
+        name: "create_habit",
+        arguments: { name: "Sleep", valueKind: "quantity", evaluation: "within_band", bandLow: 7, bandHigh: 9, unit: "hours" },
+      });
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toMatchObject({ created: "habit", name: "Sleep", bandLow: 7, bandHigh: 9 });
+      const log = await client.callTool({ name: "log_entry", arguments: { habit: "sleep", value: 8 } });
+      expect(log.structuredContent).toMatchObject({ habit: "Sleep", verdict: "met" });
+    });
+
+    it("create_habit defaults to no aim, and refuses a duplicate or a missing target", async () => {
+      const res = await client.callTool({ name: "create_habit", arguments: { name: "Mood", valueKind: "rating" } });
+      expect(res.structuredContent).toMatchObject({ evaluation: "none" });
+      expect(res.structuredContent).not.toHaveProperty("target");
+
+      const dup = await client.callTool({ name: "create_habit", arguments: { name: "move / EXERCISE", valueKind: "duration" } });
+      expect(dup.isError).toBe(true);
+      expect(JSON.stringify(dup.content)).toContain("already exists");
+
+      const noTarget = await client.callTool({ name: "create_habit", arguments: { name: "Coffee", valueKind: "count", evaluation: "at_most" } });
+      expect(noTarget.isError).toBe(true);
+      expect((await store.read()).metrics.map((m) => m.name)).toEqual(["Move / exercise", "Mood"]);
+    });
+
+    it("create_routine stores steps in order, resolves measure habits, and shows in get_today", async () => {
+      const res = await client.callTool({
+        name: "create_routine",
+        arguments: {
+          name: "Gym session",
+          part: "evening",
+          timeOfDay: "18:00",
+          anchor: "After getting home from work",
+          steps: [
+            { kind: "intention", prompt: "What's the focus today?" },
+            { kind: "measure", habit: "move" },
+            { kind: "lookback" },
+          ],
+        },
+      });
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toMatchObject({
+        cue: "After getting home from work",
+        steps: [
+          { kind: "intention", prompt: "What's the focus today?" },
+          { kind: "measure", habit: "Move / exercise" },
+          { kind: "lookback", prompt: null },
+        ],
+      });
+      const snap = await store.read();
+      expect(snap.routineSteps.map((s) => s.kind)).toEqual(["intention", "measure", "lookback"]);
+      const today = await client.callTool({ name: "get_today", arguments: {} });
+      expect(JSON.stringify(today.structuredContent)).toContain("Gym session");
+    });
+
+    it("create_routine rejects an unknown habit and a bad time, writing nothing", async () => {
+      const bad = await client.callTool({
+        name: "create_routine",
+        arguments: { name: "X", steps: [{ kind: "measure", habit: "swimming" }] },
+      });
+      expect(bad.isError).toBe(true);
+      expect(JSON.stringify(bad.content)).toContain("Move / exercise");
+      const time = await client.callTool({
+        name: "create_routine",
+        arguments: { name: "Y", timeOfDay: "7am", steps: [{ kind: "sit" }] },
+      });
+      expect(time.isError).toBe(true);
+      expect((await store.read()).routines).toHaveLength(0);
+    });
+
+    it("add_todo links habits and a goal, refuses an open duplicate, and list_todos reads it", async () => {
+      await store.createGoal({ statement: "Get stronger", metricId: null });
+      const res = await client.callTool({
+        name: "add_todo",
+        arguments: { title: "Buy a squat rack", dueOn: "2026-11-13", goal: "stronger", habits: ["move"] },
+      });
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toMatchObject({
+        title: "Buy a squat rack", dueOn: "2026-11-13", goal: "Get stronger", habits: ["Move / exercise"],
+      });
+      const dup = await client.callTool({ name: "add_todo", arguments: { title: "buy a squat rack" } });
+      expect(dup.isError).toBe(true);
+      const badDay = await client.callTool({ name: "add_todo", arguments: { title: "Z", dueOn: "2026-02-30" } });
+      expect(badDay.isError).toBe(true);
+
+      const list = await client.callTool({ name: "list_todos", arguments: {} });
+      expect(list.structuredContent).toMatchObject({
+        open: [{ title: "Buy a squat rack", goal: "Get stronger" }],
+        goals: ["Get stronger"],
+      });
+      expect((await store.read()).taskMetrics).toHaveLength(1);
+    });
+
+    it("concurrent create_habit calls with the same name create one habit", async () => {
+      const args = { name: "Water", valueKind: "count" as const };
+      const [a, b] = await Promise.all([
+        client.callTool({ name: "create_habit", arguments: args }),
+        client.callTool({ name: "create_habit", arguments: args }),
+      ]);
+      expect([a.isError, b.isError].filter(Boolean)).toHaveLength(1);
+      expect((await store.read()).metrics.filter((m) => m.name === "Water")).toHaveLength(1);
+    });
   });
 });

@@ -7,6 +7,12 @@ PLAN.md §6 (P8). The web app does not use this; Claude Desktop does.
 
 - `get_today` (read-only): one day's habits, each with its value and a neutral verdict, plus routines with their cue and whether they're done.
 - `log_entry` (writes): record one habit value for a day. An unknown or ambiguous name returns the real habit names so the model can retry. See [docs/MCP.md](../../docs/MCP.md).
+- `create_habit` (writes): add a habit (measure). valueKind + evaluation, target or band only if the person stated one; a duplicate name is an error.
+- `create_routine` (writes): add a routine with ordered steps (intention, question, lookback, measure, piem, sit, talk), an optional cue (`anchor`) and rough time. Measure steps name an existing habit or log all.
+- `add_todo` (writes): add a todo, optionally due, linked to a goal by statement and to habits by name. An open todo with the same title is refused.
+- `list_todos` (read-only): open and recently done todos, plus goal statements.
+
+All writes run one at a time (read, check, write), so concurrent calls can't create duplicates. Validation for the create tools is in `src/lib/mcp-create.ts`.
 
 ## Run it
 
