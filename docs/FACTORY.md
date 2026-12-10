@@ -66,10 +66,14 @@ database.
 
 - Script: `.claude/factory/opencode/review.sh` (`--dry-run`, `--pr N`).
   Model from `OPENCODE_REVIEW_MODEL` (default `opencode-go/minimax-m4`),
-  with one retry on `OPENCODE_REVIEW_FALLBACK` (default `opencode-go/glm-5.3-flash`).
-  Chosen for value (Dec 2026): MiniMax M4 scores close to Kimi K3.1 Pro on the
-  Artificial Analysis index (~69.6 vs ~70.2) with several times the requests per
-  5-hour window; GLM-5.3-Flash is a cheap fallback on a different provider.
+  with one retry on `OPENCODE_REVIEW_FALLBACK` (default `opencode-go/deepseek-v4.1-flash`).
+  Chosen on a four-model trial on PR #68 (2026-12-10, real cost from
+  `opencode stats`): MiniMax M4 $0.068 and the only model to catch the stale
+  DEPLOYMENT.md line and the missing component test; DeepSeek V4 Pro $0.037 (2
+  minor findings); DeepSeek V4.1 Flash $0.021 (1 finding, the missing test);
+  big-pickle free (no findings). Kimi K3.1 Pro is roughly 3x the cost of M4, so
+  it is only worth it for hard PRs. One small PR is an early signal, not a
+  verdict; confirm in the model tracker over a week of real runs.
   Kimi K3.1 Pro is the upgrade if review quality disappoints.
 - Install the schedule: `.claude/factory/opencode/install.sh`.
 - Each run posts a comment starting "**OpenCode review** (model, sha)" and

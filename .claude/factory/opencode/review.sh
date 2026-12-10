@@ -5,7 +5,7 @@
 #
 # Usage: review.sh [--dry-run] [--pr N]
 # Env:   OPENCODE_REVIEW_MODEL    (default opencode-go/minimax-m4)
-#        OPENCODE_REVIEW_FALLBACK (default opencode-go/glm-5.3-flash; tried once
+#        OPENCODE_REVIEW_FALLBACK (default opencode-go/deepseek-v4.1-flash; tried once
 #                                  if the main model fails or times out)
 #        OPENCODE_REVIEW_TIMEOUT seconds (default 600)
 #        MODEL_TRACKER  path to the Obsidian model-usage-tracker.md (optional)
@@ -13,7 +13,7 @@ set -uo pipefail
 
 REPO="jsgwhite/better-me"
 MODEL="${OPENCODE_REVIEW_MODEL:-opencode-go/minimax-m4}"
-FALLBACK="${OPENCODE_REVIEW_FALLBACK:-opencode-go/glm-5.3-flash}"
+FALLBACK="${OPENCODE_REVIEW_FALLBACK:-opencode-go/deepseek-v4.1-flash}"
 TIMEOUT="${OPENCODE_REVIEW_TIMEOUT:-600}"
 TRACKER="${MODEL_TRACKER:-$HOME/Documents/Obsidian Vault/Personal notes/Ai learning/Multi agent/model-usage-tracker.md}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
