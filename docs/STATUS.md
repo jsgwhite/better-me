@@ -50,7 +50,6 @@ Product
 - Thread leads need a substantive raising insight (many are just a goal name).
 - The helper creates entities only; recording log entries by natural language is
   deliberately a later change (a wrong value or date would become analysed data).
-- "Sample input (test)" scaffolding still ships in the live session UI.
 - Mood scale relabel (e.g. optimism) not built.
 - `e2e/live-session.spec.ts` L7 (a11y) can flake on a document-title streaming race.
 

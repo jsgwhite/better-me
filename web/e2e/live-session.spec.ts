@@ -14,7 +14,8 @@ const ROUTE = "/sessions/live";
 /**
  * Open the loop ("just start"), and flip on the test-only "Sample input" toggle
  * so the canned "Add a sample turn" button is available. Typing is the default
- * now; the sample turns are behind a toggle that goes away after testing.
+ * now; the toggle only renders because playwright.config.ts sets the test-only
+ * BETTER_ME_SAMPLE_INPUT=on flag (src/lib/flags.ts).
  */
 async function justStart(page: Page) {
   await page.getByRole("button", { name: "Start talking" }).click();

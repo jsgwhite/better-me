@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { LIVE_SESSION_ENABLED } from "@/lib/flags";
+import { LIVE_SESSION_ENABLED, SAMPLE_INPUT_ENABLED } from "@/lib/flags";
 import { SessionTurnLoop } from "@/components/session-turn-loop";
 import { getStore } from "@/lib/store";
 import { sessions } from "@/lib/cbt-fixtures";
@@ -97,6 +97,7 @@ export default async function LiveSessionPage({
         resumed={resumedState}
         resumedId={resumedState ? resume ?? null : null}
         persist
+        sampleInput={SAMPLE_INPUT_ENABLED}
       />
     </div>
   );
