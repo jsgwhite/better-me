@@ -11,6 +11,7 @@ agents decide implementation details and propose what comes next.
 | Worker | 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
 | Reviewer | 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
 | Digest | 08:13 daily | Posts a summary of the last 24 hours to the pinned digest issue | `.claude/factory/digest.md` |
+| OpenCode reviewer (experiment) | 11:52, 16:52, 22:52 on Jason's Mac | Cheap second-opinion review of the same PRs, for comparison | `.claude/factory/opencode/review.sh` |
 | Explorer | Sunday 19:23 | Compares the app with STATUS.md, PLAN.md and the design mockups; proposes up to 3 issues | `.claude/factory/explorer.md` |
 
 Times avoid Anthropic's weekday peak window (05:00 to 11:00 US Pacific, about

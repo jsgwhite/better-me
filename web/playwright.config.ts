@@ -44,7 +44,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      env: { ...NO_MODEL_KEYS, BETTER_ME_DB_PATH: ".data/e2e.db", BETTER_ME_SEED: "demo" },
+      env: { ...NO_MODEL_KEYS, BETTER_ME_DB_PATH: ".data/e2e.db", BETTER_ME_SEED: "demo", BETTER_ME_SAMPLE_INPUT: "on" },
       command:
         "rm -rf .next && rm -f .data/e2e.db .data/e2e.db-shm .data/e2e.db-wal && npm run build && npx next start -p 3100",
       url: "http://127.0.0.1:3100/goals",

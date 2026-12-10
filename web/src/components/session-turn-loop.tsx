@@ -14,7 +14,9 @@
  * Input: type by default (the always-present draft box), with a mic button to
  * dictate — anything dictated lands in the draft to correct before sending. A
  * test-only "Sample input" toggle exposes deterministic canned turns (the path
- * the e2e gate drives); it goes away after the testing phase.
+ * the e2e gate drives). It renders only when the host passes `sampleInput`,
+ * which the live page sets from the test-only SAMPLE_INPUT_ENABLED flag, so a
+ * real user never sees it.
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -164,6 +166,9 @@ export interface SessionTurnLoopProps {
   /** the session row that draft belongs to, so saves patch it rather than
    *  opening a second row for the same conversation */
   resumedId?: string | null;
+  /** test-only: show the "Sample input (test)" toggle for deterministic canned
+   *  turns. Off unless a host passes SAMPLE_INPUT_ENABLED (see lib/flags.ts). */
+  sampleInput?: boolean;
 }
 
 export function SessionTurnLoop({
@@ -182,6 +187,7 @@ export function SessionTurnLoop({
   persist = false,
   resumed = null,
   resumedId = null,
+  sampleInput = false,
 }: SessionTurnLoopProps) {
   // A resumed session starts from the saved state, not a blank one — the
   // lens, the turns taken, the wrap offer already dismissed. Anything less
@@ -191,7 +197,7 @@ export function SessionTurnLoop({
     newLiveSession(`live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
   );
   // Type is the default and always available. "Sample input" is a test-only
-  // toggle (canned turns) that goes away after the testing phase.
+  // toggle (canned turns), rendered only when `sampleInput` is set.
   const [sampleMode, setSampleMode] = useState(false);
   const [micAvailable, setMicAvailable] = useState(false);
   const [autoSpeak, setAutoSpeakState] = useState(false);
@@ -617,7 +623,7 @@ export function SessionTurnLoop({
       stopStream();
       recorderRef.current = null;
       setNotice(
-        "This machine did not grant microphone access. Switch to sample input to try the loop.",
+        "This machine did not grant microphone access. You can type your turn instead.",
       );
     }
   }
@@ -636,7 +642,7 @@ export function SessionTurnLoop({
           type: chunksRef.current[0]?.type || "audio/webm",
         });
         if (blob.size === 0) {
-          setNotice("No audio was captured. Try again, or use sample input.");
+          setNotice("No audio was captured. Try again, or type your turn instead.");
           setBusy(false);
           return;
         }
@@ -667,7 +673,7 @@ export function SessionTurnLoop({
         });
       } catch {
         setNotice(
-          "Local transcription did not complete. The recording was not saved. Sample input still works.",
+          "Local transcription did not complete. The recording was not saved. Typing still works.",
         );
       } finally {
         setBusy(false);
@@ -951,16 +957,18 @@ export function SessionTurnLoop({
           />
           Suggest habits and routines
         </label>
-        {/* Test scaffolding — canned turns, removed after the testing phase. */}
-        <label className="ml-auto flex items-center gap-2 text-xs text-neutral-400">
-          <input
-            type="checkbox"
-            checked={sampleMode}
-            onChange={(e) => setSampleMode(e.target.checked)}
-            className="accent-neutral-600"
-          />
-          Sample input (test)
-        </label>
+        {/* Test scaffolding — canned turns, only behind the test-only flag. */}
+        {sampleInput && (
+          <label className="ml-auto flex items-center gap-2 text-xs text-neutral-400">
+            <input
+              type="checkbox"
+              checked={sampleMode}
+              onChange={(e) => setSampleMode(e.target.checked)}
+              className="accent-neutral-600"
+            />
+            Sample input (test)
+          </label>
+        )}
       </div>
 
       {/* transcript */}
@@ -1198,7 +1206,7 @@ export function SessionTurnLoop({
                 </span>
               )}
 
-              {sampleMode && (
+              {sampleInput && sampleMode && (
                 <button
                   type="button"
                   onClick={addSampleTurn}
