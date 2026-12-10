@@ -27,6 +27,8 @@ Times avoid Anthropic's weekday peak window (05:00 to 11:00 US Pacific, about
 | `agent:needs-human` | Blocked on a question in the issue comments | Worker, reviewer |
 | `agent:done` | Draft PR open; the issue closes when the PR merges | Worker |
 | `priority:1` / `priority:2` / `priority:3` | Order within `agent:ready` (1 first; unlabelled counts as 3) | Jason |
+| `agent:automerge` | Jason judges this task low risk; the reviewer may merge it if its own risk check passes | Jason |
+| `factory:live-merge` | Put on issue #63 to switch real merging on. Without it the reviewer only reports what it would do | Jason |
 | `factory:digest` | The pinned issue the digest posts to | Setup |
 
 Lifecycle: `agent:proposed` -> (Jason promotes) -> `agent:ready` -> `agent:in-progress`
@@ -85,6 +87,32 @@ database.
 - Review after two weeks: if its findings match or beat the Claude
   reviewer's, consider making it the first pass and calling Claude only on
   "Needs changes" or safety-related PRs.
+
+## Auto-merge lane (opt-in per task)
+
+Jason adds `agent:automerge` to an issue he considers low risk. The worker
+does the task as usual and opens a draft PR. The reviewer then reviews it and
+makes a separate, repeated risk decision (see `.claude/factory/reviewer.md`):
+hard stops (safety, privacy, honesty gate, schema, CI and agent config,
+dependencies, `proposed` decision records, size, test changes, scope creep)
+always send it to Jason. If the PR becomes risky at any point, the label is
+removed and the issue goes to `agent:needs-human`.
+
+When the worker splits an `agent:automerge` issue, the children inherit the
+label by default. The worker may override it (leave it off) for a child it
+expects to hit a hard stop, and says why in the split comment ("auto-merge:
+overridden, because ..."). It never adds the label to children of an unmarked
+issue. Children still start as `agent:proposed`, so nothing runs until Jason
+promotes them, and every child PR still gets its own risk check.
+
+Two switches, both Jason's:
+1. `agent:automerge` on the issue: this task may be merged without me.
+2. `factory:live-merge` on issue #63: merging is real. Off by default, so the
+   reviewer first only says "would merge / would not merge" for a few PRs and
+   Jason checks it agrees with him.
+
+Merges are squash merges pinned to the reviewed commit (`sha`), and the main
+ruleset still needs the `gates` check green. Revert with `git revert`.
 
 ## Autonomy ladder
 
