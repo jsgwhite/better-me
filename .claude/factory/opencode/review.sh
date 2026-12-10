@@ -62,7 +62,7 @@ while read -r num sha; do
 
   prompt=$(cat <<PROMPT
 You are a sceptical code reviewer for the better-me repo. Review this pull request.
-Do not edit any files. Reply with markdown only, in this shape:
+Do not edit any files or run commands that change anything. Reply with markdown only, in this shape:
 
 Verdict: Ready / Needs changes / Needs a human decision
 Findings:
@@ -84,19 +84,28 @@ $criteria
 $diff
 PROMPT
 )
+  # Review inside a throwaway worktree at the PR head, so the model reads the
+  # PR's real code and anything it touches is discarded afterwards.
+  repo_root="$(cd "$HERE/../../.." && pwd)"
+  wt="$(mktemp -d /tmp/bm-review-XXXXXX)"
+  git -C "$repo_root" fetch -q origin "pull/$num/head" \
+    && git -C "$repo_root" worktree add -q --detach "$wt" FETCH_HEAD \
+    || { echo "PR #$num: could not create worktree"; rm -rf "$wt"; continue; }
+  run_log="$LOG_DIR/runs/$(date +%Y%m%d-%H%M)-pr$num.log"; mkdir -p "$LOG_DIR/runs"
   start=$(date +%s)
   used="$MODEL"
-  out=$(cd "$HERE/../../.." && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-        opencode run -m "$MODEL" "$prompt" 2>>"$LOG_DIR/opencode-review.err")
+  out=$(cd "$wt" && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
+        opencode run -m "$MODEL" "$prompt" 2>>"$run_log")
   rc=$?
   if { [ $rc -ne 0 ] || [ ${#out} -lt 40 ]; } && [ -n "$FALLBACK" ] && [ "$FALLBACK" != "$MODEL" ]; then
     echo "PR #$num: $MODEL failed (exit $rc), trying $FALLBACK"
     used="$FALLBACK"
-    out=$(cd "$HERE/../../.." && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-          opencode run -m "$FALLBACK" "$prompt" 2>>"$LOG_DIR/opencode-review.err")
+    out=$(cd "$wt" && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
+          opencode run -m "$FALLBACK" "$prompt" 2>>"$run_log")
     rc=$?
   fi
   secs=$(( $(date +%s) - start ))
+  git -C "$repo_root" worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
   mins=$(( (secs + 59) / 60 ))
 
   if [ $rc -ne 0 ] || [ ${#out} -lt 40 ]; then
@@ -139,3 +148,6 @@ PY
   fi
   reviewed=$((reviewed + 1))
 done <<< "$prs"
+
+# Keep two weeks of per-run OpenCode traces.
+find "$LOG_DIR/runs" -name '*.log' -mtime +14 -delete 2>/dev/null || true
