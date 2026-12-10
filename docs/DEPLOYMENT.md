@@ -25,8 +25,9 @@ external services.
 
 ### Optional: the real microphone → Whisper path
 
-Without these the "Microphone" button disables itself and "Sample input" still
-works.
+Without these the microphone button ("Record with the microphone") is not
+shown; typing a turn always works. (The "Sample input (test)" control is e2e scaffolding, hidden unless
+`BETTER_ME_SAMPLE_INPUT=on`; see the env vars below.)
 
 ```bash
 brew install ffmpeg whisper-cpp        # -> /opt/homebrew/bin/{ffmpeg,whisper-cli}
@@ -83,6 +84,8 @@ BETTER_ME_WHISPER            /opt/homebrew/bin/whisper-cli
 BETTER_ME_WHISPER_MODEL      ~/models/ggml-large-v3-turbo-q5_0.bin
 BETTER_ME_FFMPEG             /opt/homebrew/bin/ffmpeg
 BETTER_ME_OPENCODE           opencode
+BETTER_ME_SAMPLE_INPUT       off unless "on" (test-only: shows the live session's
+                             "Sample input (test)" toggle; the e2e harness sets it)
 ```
 
 ---
