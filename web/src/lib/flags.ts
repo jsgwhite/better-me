@@ -4,10 +4,11 @@
  * The repo had no flag mechanism; the session-workflow rebuild
  * (docs/PLAN-SESSION-WORKFLOW.md) ships each phase behind one. Flags are read
  * from the environment on the server only, once, when this module loads:
- * changing one needs a server restart. Where a flag gates a whole route, a
- * disabled feature ships no client code; where it is passed to a client
- * component as a prop (SAMPLE_INPUT_ENABLED), the code still ships in the
- * bundle and only its rendering is gated.
+ * changing one needs a server restart. A flag gates what renders, not what
+ * ships: where it is passed to a client component as a prop
+ * (LIVE_SESSION_ENABLED as `liveEnabled` to the flow and routine runners,
+ * SAMPLE_INPUT_ENABLED to the live session), that component's code is still
+ * in the client bundle when the flag is off.
  *
  * Convention: a feature flag is ON unless its env var is exactly `"off"`. New,
  * in-progress features stay reachable in dev and CI by default and can be

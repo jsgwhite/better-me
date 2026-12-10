@@ -25,8 +25,8 @@ external services.
 
 ### Optional: the real microphone → Whisper path
 
-Without these the "Microphone" button disables itself; typing a turn always
-works. (The "Sample input (test)" control is e2e scaffolding, hidden unless
+Without these the microphone button ("Record with the microphone") is not
+shown; typing a turn always works. (The "Sample input (test)" control is e2e scaffolding, hidden unless
 `BETTER_ME_SAMPLE_INPUT=on`; see the env vars below.)
 
 ```bash
