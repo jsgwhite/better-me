@@ -25,8 +25,9 @@ external services.
 
 ### Optional: the real microphone → Whisper path
 
-Without these the "Microphone" button disables itself and "Sample input" still
-works.
+Without these the "Microphone" button disables itself; typing a turn still
+works. (The live session's "Sample input (test)" toggle is test scaffolding and
+is hidden unless `BETTER_ME_SAMPLE_INPUT=on`.)
 
 ```bash
 brew install ffmpeg whisper-cpp        # -> /opt/homebrew/bin/{ffmpeg,whisper-cli}
@@ -76,6 +77,7 @@ npm run test:e2e
 
 ```
 BETTER_ME_LIVE_SESSION       on unless "off"
+BETTER_ME_SAMPLE_INPUT       off unless "on" (test-only; the e2e config sets it)
 BETTER_ME_SUMMARY_MODE       "stub" (default) | "live"
 BETTER_ME_PROSE_MODEL        opencode-go/glm-5.3
 BETTER_ME_EXTRACT_MODEL      opencode-go/glm-5.3-flash

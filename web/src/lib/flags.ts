@@ -3,12 +3,15 @@
  *
  * The repo had no flag mechanism; the session-workflow rebuild
  * (docs/PLAN-SESSION-WORKFLOW.md) ships each phase behind one. Flags are read
- * from the environment at build/request time — server-only, so a disabled
- * feature ships no client code for itself.
+ * from the environment at build/request time on the server. A flag decides
+ * what the server renders or passes down; it does not by itself keep a
+ * client component's code out of the bundle (the sample-input toggle's code
+ * ships either way, and is simply not rendered when its flag is off).
  *
- * Convention: a flag is ON unless its env var is exactly `"off"`. New,
+ * Convention: a feature flag is ON unless its env var is exactly `"off"`. New,
  * in-progress features stay reachable in dev and CI by default and can be
- * killed in a deploy without a code change.
+ * killed in a deploy without a code change. The one exception is a test-only
+ * flag (below), which is OFF unless its env var is exactly `"on"`.
  */
 
 /** The interactive live-session turn loop (`/sessions/live`). Plan phase 1+. */
