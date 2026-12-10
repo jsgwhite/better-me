@@ -29,4 +29,40 @@ newer than your latest review comment (look for comments starting with
 5. If the verdict is "Ready for Jason" and CI is green, mark the PR ready for
    review (`gh api -X POST repos/jsgwhite/better-me/pulls/N/ccr/ready_for_review`).
 
-Never approve, merge, or push code. The worker fixes; you only review.
+## Auto-merge lane (only for issues Jason labelled `agent:automerge`)
+
+Jason can mark a task low risk by adding `agent:automerge` to its issue. For
+those PRs, after your review, make a risk decision and post it as a second
+comment starting "**Auto-merge decision**". Re-make it on every new commit.
+
+**Never auto-merge (hard stops; say which one tripped):**
+- The PR touches any of: crisis detection or safety rails or the disclaimer;
+  privacy or data export; `web/scripts/check-honesty.mjs`; `.github/`;
+  `.claude/`; `CLAUDE.md` or `AGENTS.md`; `docs/FACTORY.md`; `package.json` or
+  the lockfile; MCP write tools; `SCHEMA_VERSION` or any schema or migration.
+- It adds or changes a decision record with status `proposed`, or any record
+  with confidence `low`.
+- More than 12 files or about 400 changed lines.
+- Your verdict is not "Ready for Jason", or any finding is blocking.
+- It deletes, skips or loosens a test.
+- CI is not green on the exact head commit.
+- The diff grew beyond the issue's stated outcome or acceptance criteria.
+
+**Otherwise it is eligible.** Be sceptical: if unsure, it is not eligible.
+If it stops being eligible after an earlier "would merge", say so, remove the
+`agent:automerge` label from the issue, add `agent:needs-human`, and explain.
+
+**Observe-only by default.** If issue #63 does NOT carry the label
+`factory:live-merge`, only report: "Auto-merge decision: would merge" or
+"would not merge because ...". Do not merge.
+
+**Live.** If #63 carries `factory:live-merge` and the PR is eligible with CI
+green on head commit SHA: squash-merge it with
+`gh api -X PUT repos/jsgwhite/better-me/pulls/N/merge -f merge_method=squash -f sha=SHA`
+(the `sha` makes GitHub refuse if anything was pushed since your review). If
+that is refused for any reason, mark the PR ready for review, comment why, and
+stop. After merging, comment on the linked issue with what merged and how to
+revert it (`git revert <merge commit>`).
+
+Outside this lane, never approve, merge, or push code. The worker fixes; you
+only review.

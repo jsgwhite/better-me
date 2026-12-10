@@ -21,3 +21,9 @@ Links to STATUS.md lines, plans in `docs/`, design mockups in `design/`, or scre
 ## Out of scope
 
 What the agent should not touch.
+
+## Risk
+
+Low-risk and happy for the factory to merge it if its risk check passes? Add
+the `agent:automerge` label after creating the issue. Leave it off for
+anything touching safety, privacy, data or schema.

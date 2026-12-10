@@ -47,7 +47,7 @@ Rules for any agent run:
    invent work outside the queue; propose it as an `agent:proposed` issue.
 2. One issue, one branch (`claude/<issue-number>-<slug>`), one draft PR. Keep
    diffs small enough to review in about ten minutes.
-3. Never merge, never push to `main`, never force-push a branch you did not create.
+3. Never push to `main`, never force-push a branch you did not create, and never merge, except the reviewer role in the auto-merge lane (`docs/FACTORY.md`), which only applies to issues Jason labelled `agent:automerge`.
 4. Record decisions: small ones in the PR's Decisions section, hard-to-reverse
    or cross-cutting ones as a decision record in `docs/decisions/` with status
    `proposed`.
