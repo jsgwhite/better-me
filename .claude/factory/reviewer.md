@@ -20,6 +20,12 @@ newer than your latest review comment (look for comments starting with
    - Decisions: is each recorded choice reasonable? Does any contradict an
      accepted record in `docs/decisions/`?
    - Size: could Jason review it in about ten minutes?
+   - Trial (remove after a few PRs): if the `/code-review` skill is available
+     in this run, also run it on the PR at medium effort and fold its verified
+     findings into yours (drop any you cannot confirm against the code). Do not
+     use its `--comment` or `--fix` options. At the end of your comment add one
+     line: "code-review skill: used (N findings kept)" or "code-review skill:
+     not available in this run".
 3. Post one PR comment that starts with "**Factory review**" and contains:
    a verdict (Ready for Jason / Needs changes / Needs Jason's decision), a
    short list of findings with file and line, and nothing else. Be sceptical:
