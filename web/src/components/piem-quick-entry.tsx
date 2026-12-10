@@ -5,27 +5,19 @@
  * data-recording surface as a quick gut read, not an assessment: type a digit,
  * Tab, next area. Design choices, each load-bearing:
  *
- *  - A stepper starting at 5, NOT an empty box. 5 means "normal", and normal is
- *    the commonest answer, so starting there costs one click to say "a bit
- *    worse" instead of five to say "average". The faster the read, the more
- *    often it gets given, and a read that is actually given beats a more
- *    precise one that is skipped.
+ *  - 5 shown by default on a day with no saved reading. 5 means "normal", and
+ *    normal is the commonest answer, so an ordinary day is just Save, and "a
+ *    bit worse" is one arrow press. The faster the read, the more often it
+ *    gets given, and a read that is actually given beats a more precise one
+ *    that is skipped.
  *
- *    The box itself still starts BLANK, not pre-filled with 5 — an untouched
- *    area must render empty (P3), because a prefilled digit would be a
- *    fabricated reading the person never gave. "Starts at 5" describes the
- *    stepper's own arithmetic: pressing ▲ or ▼ on a blank box computes from an
- *    assumed 5, so the first press writes 6 or 4 straight into the box. That
- *    press is itself the touch — it is what makes the area recordable, same
- *    as typing a digit directly. An area nobody presses or types into stays
- *    blank and is therefore never included in what Save writes.
- *  - A "Fill blanks with 5" button, for the commonest round: every area at
- *    its normal reading, in one click instead of an up-then-down press per
- *    box. It fills ONLY boxes that are still blank (a typed value is never
- *    overwritten), writes nothing by itself (Save is still the deliberate
- *    act), and its label states the number without calling 5 good or bad.
- *    Pressing it is the person's own touch on every blank area, the same as
- *    typing 5 into each, so the boxes still start blank on load.
+ *    This REVERSES an earlier rule (boxes start blank, so no digit appears
+ *    that the person never gave). Jason decided it, issue #83: the shown 5 is
+ *    a suggestion, not a reading. It is muted until touched, nothing is
+ *    written until Save, and pressing Save is the person choosing to keep it.
+ *    Any box can be emptied to leave that area out; an empty box is never
+ *    written. A day that already has a saved round shows the saved values,
+ *    never defaults, and saved history is not changed by any of this.
  *  - No verdict colour, no ✓, no face on the number. Grading the digit would
  *    turn a self-recorded reading into a score, which the app does not do.
  *  - A day scroller, so a missed day can be filled in later. The same control
@@ -50,7 +42,8 @@ import { shiftDate } from "@/lib/measurements";
 import { DayLogHeader, SavedRounds } from "@/components/day-log-header";
 import { getHideCopyPaste, setHideCopyPaste, onHideCopyPasteChange } from "@/lib/settings";
 
-/** What a stepper press assumes it's starting from on a blank box. */
+/** The normal reading: shown on a day with no saved round, and what a stepper
+ *  press on an emptied box starts from. */
 const DEFAULT_READING = 5;
 
 export function PiemQuickEntry({
@@ -86,6 +79,20 @@ export function PiemQuickEntry({
   const [values, setValues] = useState<Record<string, string>>(() =>
     valuesFor(today),
   );
+  /**
+   * Whether an area nobody has touched shows (and Save writes) the default 5.
+   * True only on a day with no saved reading; a saved day shows what was
+   * saved. Turned off after Save and after Clear, so the next round on that
+   * day starts empty rather than re-suggesting.
+   */
+  const [suggestDefaults, setSuggestDefaults] = useState(
+    () => Object.keys(valuesFor(today)).length === 0,
+  );
+  /** What a box shows: what was typed or saved, else the suggested 5, else blank. */
+  function shown(areaId: string): string {
+    if (areaId in values) return values[areaId];
+    return suggestDefaults ? String(DEFAULT_READING) : "";
+  }
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   /** The day Copy was last pressed on, or null if nothing's been copied yet. */
@@ -106,7 +113,9 @@ export function PiemQuickEntry({
 
   function goToDay(next: string) {
     setDate(next);
-    setValues(valuesFor(next));
+    const saved = valuesFor(next);
+    setValues(saved);
+    setSuggestDefaults(Object.keys(saved).length === 0);
     setViewingRoundAt(null);
     setConfirmingClear(false);
   }
@@ -118,25 +127,11 @@ export function PiemQuickEntry({
     setValues((v) => ({ ...v, [areaId]: raw }));
   }
 
-  /** A press on a blank box assumes 5 and steps from there — see the note above. */
+  /** Steps from what the box shows; an empty box steps from 5. */
   function step(areaId: string, delta: number) {
-    const now = Number(values[areaId] ?? DEFAULT_READING);
+    const now = Number(shown(areaId) || DEFAULT_READING);
     const base = Number.isFinite(now) && now >= 1 && now <= 10 ? now : DEFAULT_READING;
     set(areaId, String(Math.min(10, Math.max(1, base + delta))));
-  }
-
-  /**
-   * One click for the normal reading: put 5 in every area that is still
-   * blank. Typed values are left alone, and nothing is written until Save.
-   */
-  function fillBlanks() {
-    setValues((v) => {
-      const next = { ...v };
-      for (const a of areas) {
-        if ((next[a.id] ?? "") === "") next[a.id] = String(DEFAULT_READING);
-      }
-      return next;
-    });
   }
 
   /**
@@ -152,6 +147,7 @@ export function PiemQuickEntry({
   function pasteDay() {
     if (!copySource) return;
     for (const r of initial) {
+      // An untouched suggested 5 is not a reading yet, so Paste may replace it.
       if (r.observedOn === copySource && (values[r.areaId] ?? "") === "") {
         set(r.areaId, String(r.value));
       }
@@ -176,7 +172,7 @@ export function PiemQuickEntry({
   }
 
   const filled = areas
-    .map((a) => ({ areaId: a.id, raw: values[a.id] ?? "" }))
+    .map((a) => ({ areaId: a.id, raw: shown(a.id) }))
     .map(({ areaId, raw }) => ({ areaId, n: Number(raw), raw }))
     .filter(({ raw, n }) => raw !== "" && Number.isInteger(n) && n >= 1 && n <= 10)
     .map(({ areaId, n }) => ({ areaId, value: n }));
@@ -210,6 +206,7 @@ export function PiemQuickEntry({
         })),
       ]);
       setValues({});
+      setSuggestDefaults(false);
     });
   }
 
@@ -331,10 +328,9 @@ export function PiemQuickEntry({
 
         {!viewing && (
           <p className="mb-3 text-xs text-neutral-400">
-            1 to 10, first instinct — how each area feels today. Leave any blank,
-            or use the arrows: either one starts from 5, the normal reading.
-            &ldquo;Fill blanks with 5&rdquo; puts 5 in every box still empty;
-            nothing is kept until you press Save.
+            1 to 10, first instinct — how each area feels today. Each box
+            starts at 5, the normal reading; change it, or empty a box to leave
+            that area out. Nothing is kept until you press Save.
           </p>
         )}
         <div className="flex flex-wrap items-end gap-4">
@@ -349,17 +345,20 @@ export function PiemQuickEntry({
                   step={1}
                   inputMode="numeric"
                   disabled={!!viewing}
-                  value={viewing ? (viewing.get(area.id) ?? "") : (values[area.id] ?? "")}
+                  value={viewing ? (viewing.get(area.id) ?? "") : shown(area.id)}
+                  data-suggested={!viewing && !(area.id in values) && suggestDefaults ? "true" : undefined}
+                  title={!viewing && !(area.id in values) && suggestDefaults ? "Suggested: 5, the normal reading. Saved only if you press Save." : undefined}
+                  onFocus={(e) => e.currentTarget.select()}
                   placeholder="–"
                   aria-label={`${area.name}, 1 to 10`}
                   onChange={(e) => set(area.id, e.target.value)}
                   style={{ borderColor: area.colour }}
-                  className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 disabled:cursor-not-allowed disabled:opacity-60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  className="w-16 rounded border-2 bg-neutral-900 px-2 py-1.5 text-center text-sm text-neutral-100 data-[suggested=true]:italic data-[suggested=true]:text-neutral-400 placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 disabled:cursor-not-allowed disabled:opacity-60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 {/* One stepper, not two — the box's own native spinner is
                     switched off above so this is the only up/down control,
                     and it can be sized for an easy tap/click. Each press
-                    starts from 5 on a blank box — see the top-of-file note. */}
+                    steps from the shown value; an empty box steps from 5. */}
                 <span className="flex flex-col">
                   <button
                     type="button"
@@ -391,6 +390,7 @@ export function PiemQuickEntry({
                   type="button"
                   onClick={() => {
                     setValues({});
+                    setSuggestDefaults(false);
                     setConfirmingClear(false);
                   }}
                   className="font-medium text-amber-400 underline hover:text-amber-300"
@@ -407,14 +407,6 @@ export function PiemQuickEntry({
               </span>
             ) : (
               <span className="ml-auto flex items-center gap-3 self-center text-xs text-neutral-400">
-                <button
-                  type="button"
-                  onClick={fillBlanks}
-                  disabled={areas.every((a) => (values[a.id] ?? "") !== "")}
-                  className="rounded border border-neutral-700 px-2 py-1 text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
-                >
-                  Fill blanks with 5
-                </button>
                 <button
                   type="button"
                   onClick={() => setConfirmingClear(true)}

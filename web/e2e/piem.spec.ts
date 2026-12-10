@@ -58,31 +58,62 @@ test("P2 a value persists across a reload after an explicit Save", async ({ page
   ).toHaveValue("6");
 });
 
-test("P3 an untouched area is blank — a placeholder, never a fabricated 0", async ({
+/**
+ * Days are reached with the day scroller, counting back from the demo's
+ * today (2026-09-01). The demo seed leaves every seventh day unrecorded
+ * (seedPiem), so 2026-08-25, 08-18 and 08-11 have no saved round, and each
+ * test below owns its own day so they never depend on run order.
+ */
+async function openDay(page: import("@playwright/test").Page, daysBack: number, iso: string) {
+  await page.goto(ROUTE);
+  const earlier = page.getByRole("button", { name: "Quick read, earlier day" });
+  for (let i = 0; i < daysBack; i++) await earlier.click();
+  const fieldset = page.getByRole("group", { name: `Quick read for ${iso}` });
+  await expect(fieldset).toBeVisible();
+  return fieldset;
+}
+
+const AREAS = ["Physical", "Intellectual", "Emotional", "Meaning"];
+const boxIn = (fieldset: import("@playwright/test").Locator, name: string) =>
+  fieldset.getByRole("spinbutton", { name: new RegExp(`${name}, 1 to 10`, "i") });
+const saveReading = (page: import("@playwright/test").Page) =>
+  page
+    .getByRole("region", { name: "Daily reading" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+
+test("P3 a day with a saved round shows its saved values, never the suggested 5", async ({
   page,
 }) => {
-  await page.goto(ROUTE);
-  // Emotional is left untouched; it must be empty, not zero.
-  const emotional = page.getByRole("spinbutton", { name: /Emotional, 1 to 10/i });
-  await expect(emotional).toHaveValue("");
-  await expect(emotional).toHaveAttribute("placeholder", "–");
+  // 2026-08-27 is seeded without an Intellectual reading (seedPiem skips it
+  // every fifth day), so that area must stay blank: no default fills a gap
+  // in a day that was already recorded.
+  const fieldset = await openDay(page, 5, "2026-08-27");
+  const intellectual = boxIn(fieldset, "Intellectual");
+  await expect(intellectual).toHaveValue("");
+  await expect(intellectual).toHaveAttribute("placeholder", "–");
+  await expect(intellectual).not.toHaveAttribute("data-suggested", "true");
+  await expect(boxIn(fieldset, "Physical")).not.toHaveValue("");
+  await expect(boxIn(fieldset, "Physical")).not.toHaveAttribute("data-suggested", "true");
 });
 
-test("P4 leaving every area untouched records nothing — no separate skip step needed", async ({
-  page,
-}) => {
-  await page.goto(ROUTE);
-  // No "Skip" button exists: not entering a reading and not saving it is
-  // already the honest no-op, so there is nothing extra to click.
+test("P4 the suggested 5 records nothing until Save is pressed", async ({ page }) => {
+  let fieldset = await openDay(page, 14, "2026-08-18");
+  for (const a of AREAS) {
+    await expect(boxIn(fieldset, a)).toHaveValue("5");
+    await expect(boxIn(fieldset, a)).toHaveAttribute("data-suggested", "true");
+  }
+  // No "Skip" button exists: not saving is already the honest no-op.
   await expect(
     page.getByRole("button", { name: /Skip today.?s read/i }),
   ).toHaveCount(0);
 
-  await page.reload();
-  const intellectual = page.getByRole("spinbutton", {
-    name: /Intellectual, 1 to 10/i,
-  });
-  await expect(intellectual).toHaveValue("");
+  // Leave without saving: the day is still unrecorded, so it still only
+  // suggests 5 rather than showing a saved reading.
+  fieldset = await openDay(page, 14, "2026-08-18");
+  for (const a of AREAS) {
+    await expect(boxIn(fieldset, a)).toHaveAttribute("data-suggested", "true");
+  }
 });
 
 test("P5 no critical or serious accessibility violations", async ({ page }) => {
@@ -116,61 +147,34 @@ test("P6 the reading control carries no gamification language", async ({
   }
 });
 
-/**
- * P7 — "Fill blanks with 5" (issue #83). Run on 2026-08-25, a day the demo
- * seed deliberately leaves unrecorded (seedPiem skips every seventh day) and
- * no other spec writes to, so "blank on load" is a real claim here.
- */
-async function openUnrecordedDay(page: import("@playwright/test").Page) {
-  await page.goto(ROUTE);
-  const earlier = page.getByRole("button", { name: "Quick read, earlier day" });
-  for (let i = 0; i < 7; i++) await earlier.click();
-  const fieldset = page.getByRole("group", { name: "Quick read for 2026-08-25" });
-  await expect(fieldset).toBeVisible();
-  return fieldset;
-}
+test("P7 on a day with no reading, Save alone writes four 5s", async ({ page }) => {
+  let fieldset = await openDay(page, 21, "2026-08-11");
+  await saveReading(page);
+  // Save starts a fresh round: the boxes empty, no 5s re-suggested.
+  await expect(boxIn(fieldset, "Physical")).toHaveValue("");
 
-test("P7 Fill blanks with 5 fills only blank boxes, and only Save writes them", async ({
+  fieldset = await openDay(page, 21, "2026-08-11");
+  for (const a of AREAS) {
+    await expect(boxIn(fieldset, a)).toHaveValue("5");
+    // now a saved reading, not a suggestion
+    await expect(boxIn(fieldset, a)).not.toHaveAttribute("data-suggested", "true");
+  }
+});
+
+test("P8 an emptied box is not written; typing and arrows work from the shown 5", async ({
   page,
 }) => {
-  let fieldset = await openUnrecordedDay(page);
-  const box = (name: string) =>
-    fieldset.getByRole("spinbutton", { name: new RegExp(`${name}, 1 to 10`, "i") });
-  const fillBlanks = page.getByRole("button", { name: "Fill blanks with 5" });
+  let fieldset = await openDay(page, 7, "2026-08-25");
+  await boxIn(fieldset, "Physical").fill("8");
+  await page.getByRole("button", { name: "Intellectual down" }).click();
+  await expect(boxIn(fieldset, "Intellectual")).toHaveValue("4");
+  await boxIn(fieldset, "Meaning").fill("");
+  await expect(boxIn(fieldset, "Meaning")).toHaveValue("");
+  await saveReading(page);
 
-  // Blank on load: no prefilled 5 anywhere.
-  for (const a of ["Physical", "Intellectual", "Emotional", "Meaning"]) {
-    await expect(box(a)).toHaveValue("");
-  }
-
-  // A typed value is never overwritten; every blank box gets 5.
-  await box("Physical").fill("8");
-  await fillBlanks.click();
-  await expect(box("Physical")).toHaveValue("8");
-  await expect(box("Intellectual")).toHaveValue("5");
-  await expect(box("Emotional")).toHaveValue("5");
-  await expect(box("Meaning")).toHaveValue("5");
-  // Nothing left blank, so the control has nothing more to do.
-  await expect(fillBlanks).toBeDisabled();
-
-  // Nothing is written until Save: a reload without saving shows blanks.
-  fieldset = await openUnrecordedDay(page);
-  await expect(box("Intellectual")).toHaveValue("");
-
-  // Fill again, then empty one box by hand: a box left blank is not written.
-  await box("Physical").fill("8");
-  await page.getByRole("button", { name: "Fill blanks with 5" }).click();
-  await box("Meaning").fill("");
-  await page
-    .getByRole("region", { name: "Daily reading" })
-    .getByRole("button", { name: "Save", exact: true })
-    .click();
-  // Save clears the boxes for a fresh round.
-  await expect(box("Intellectual")).toHaveValue("");
-
-  fieldset = await openUnrecordedDay(page);
-  await expect(box("Physical")).toHaveValue("8");
-  await expect(box("Intellectual")).toHaveValue("5");
-  await expect(box("Emotional")).toHaveValue("5");
-  await expect(box("Meaning")).toHaveValue("");
+  fieldset = await openDay(page, 7, "2026-08-25");
+  await expect(boxIn(fieldset, "Physical")).toHaveValue("8");
+  await expect(boxIn(fieldset, "Intellectual")).toHaveValue("4");
+  await expect(boxIn(fieldset, "Emotional")).toHaveValue("5");
+  await expect(boxIn(fieldset, "Meaning")).toHaveValue("");
 });
