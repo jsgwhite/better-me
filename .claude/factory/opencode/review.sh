@@ -114,6 +114,9 @@ PROMPT
     note="Run failed or hung: $status. Check the OpenCode weekly cap."
   else
     status="ok"
+    # Drop any chatter before the verdict line.
+    trimmed=$(printf '%s\n' "$out" | awk 'f||/^[*_ ]*Verdict:/{f=1;print}')
+    [ -n "$trimmed" ] && out="$trimmed"
     note="Reviewed PR #$num @ $short (${lines} diff lines); compare with the Factory review."
     body="$marker ($used, $short)
 
