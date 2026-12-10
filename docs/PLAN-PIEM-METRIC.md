@@ -187,6 +187,9 @@ to a one-line "skipped for today — you can still add it" note. Nothing blocks 
 rest of the form. No nagging, no loss framing (G8-safe).
 
 **Empty / partial states:** an untouched area shows placeholder `–`, never `0`.
+*(Changed by `docs/decisions/0002-piem-shows-5-by-default.md`: on a day with no
+saved reading each area now shows a muted, labelled suggestion of 5, written
+only on Save; an emptied box shows `–` and is not written.)*
 Recording three of four is fine and honest — the fourth stays absent. If `areas`
 is empty, render "No areas set up yet" + a link to `/first-run`; record nothing.
 
@@ -218,7 +221,9 @@ entries`; PR3 adds `areas` + `piemRatings` to that read.)
 - P2: entering values then reloading shows them persisted (proves `savePiem` →
   `piem_ratings`).
 - P3: an untouched area shows a placeholder, and the page body contains **no
-  bare `0`** styled as a value for it (guards fabricated-zero).
+  bare `0`** styled as a value for it (guards fabricated-zero). *(Now: a day
+  with a saved round shows its saved values and blanks, never the suggested 5;
+  see decision 0002.)*
 - P4: "Skip today's read" records nothing and the four inputs stay empty after
   reload.
 - P5: `AxeBuilder` scan (`wcag2a`,`wcag2aa`) — no critical/serious violations.

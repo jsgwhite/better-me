@@ -33,7 +33,7 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { savePiemReading, deletePiemLogRound } from "@/app/piem-actions";
 import type { Area } from "@/lib/piem";
@@ -62,12 +62,26 @@ export function PiemQuickEntry({
 }) {
   const [date, setDate] = useState(today);
   const [logs, setLogs] = useState<PiemLog[]>(initialLogs);
+  const suggestedNoteId = useId();
 
   /**
    * What the boxes show for a day: whatever was already recorded, else blank.
    * Strings so "" stays a real, distinct "not recorded" — an untouched area
    * must render empty, never a fabricated 5.
    */
+  /**
+   * Whether a day already has a saved reading. Checks the local `logs` too,
+   * not only `initial`: `initial` is only as fresh as the last server render,
+   * so a day saved in this visit must not go back to suggesting 5s when the
+   * person scrolls away and back.
+   */
+  function dayHasReading(day: string, knownLogs: PiemLog[]): boolean {
+    return (
+      initial.some((r) => r.observedOn === day) ||
+      knownLogs.some((l) => l.observedOn === day)
+    );
+  }
+
   function valuesFor(day: string): Record<string, string> {
     const v: Record<string, string> = {};
     for (const r of initial) {
@@ -86,7 +100,7 @@ export function PiemQuickEntry({
    * day starts empty rather than re-suggesting.
    */
   const [suggestDefaults, setSuggestDefaults] = useState(
-    () => Object.keys(valuesFor(today)).length === 0,
+    () => !dayHasReading(today, initialLogs),
   );
   /** What a box shows: what was typed or saved, else the suggested 5, else blank. */
   function shown(areaId: string): string {
@@ -115,7 +129,7 @@ export function PiemQuickEntry({
     setDate(next);
     const saved = valuesFor(next);
     setValues(saved);
-    setSuggestDefaults(Object.keys(saved).length === 0);
+    setSuggestDefaults(!dayHasReading(next, logs));
     setViewingRoundAt(null);
     setConfirmingClear(false);
   }
@@ -328,11 +342,14 @@ export function PiemQuickEntry({
 
         {!viewing && (
           <p className="mb-3 text-xs text-neutral-400">
-            1 to 10, first instinct — how each area feels today. Each box
-            starts at 5, the normal reading; change it, or empty a box to leave
-            that area out. Nothing is kept until you press Save.
+            {suggestDefaults
+              ? "1 to 10, first instinct — how each area feels today. Each box shows 5, the normal reading, as a suggestion; change it, or empty a box to leave that area out. Nothing is kept until you press Save."
+              : "1 to 10, first instinct — how each area feels today. Leave any blank; the arrows on an empty box start from 5, the normal reading. Nothing is kept until you press Save."}
           </p>
         )}
+        <span id={suggestedNoteId} className="sr-only">
+          Suggested value, the normal reading. Not recorded unless you press Save.
+        </span>
         <div className="flex flex-wrap items-end gap-4">
           {areas.map((area) => (
             <label key={area.id} className="flex flex-col gap-1">
@@ -348,6 +365,9 @@ export function PiemQuickEntry({
                   value={viewing ? (viewing.get(area.id) ?? "") : shown(area.id)}
                   data-suggested={!viewing && !(area.id in values) && suggestDefaults ? "true" : undefined}
                   title={!viewing && !(area.id in values) && suggestDefaults ? "Suggested: 5, the normal reading. Saved only if you press Save." : undefined}
+                  // The muting is visual; this gives a screen reader the same
+                  // cue, so a suggested 5 is not heard as a value already given.
+                  aria-describedby={!viewing && !(area.id in values) && suggestDefaults ? suggestedNoteId : undefined}
                   onFocus={(e) => e.currentTarget.select()}
                   placeholder="–"
                   aria-label={`${area.name}, 1 to 10`}

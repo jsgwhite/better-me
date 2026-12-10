@@ -102,7 +102,12 @@ test("P4 the suggested 5 records nothing until Save is pressed", async ({ page }
   for (const a of AREAS) {
     await expect(boxIn(fieldset, a)).toHaveValue("5");
     await expect(boxIn(fieldset, a)).toHaveAttribute("data-suggested", "true");
+    // visibly a suggestion: muted, not styled like a value the person gave
+    await expect(boxIn(fieldset, a)).toHaveCSS("font-style", "italic");
+    // and a screen reader gets the same cue
+    await expect(boxIn(fieldset, a)).toHaveAccessibleDescription(/suggested value/i);
   }
+  await expect(fieldset.getByText(/shows 5, the normal reading, as a suggestion/)).toBeVisible();
   // No "Skip" button exists: not saving is already the honest no-op.
   await expect(
     page.getByRole("button", { name: /Skip today.?s read/i }),
@@ -150,8 +155,19 @@ test("P6 the reading control carries no gamification language", async ({
 test("P7 on a day with no reading, Save alone writes four 5s", async ({ page }) => {
   let fieldset = await openDay(page, 21, "2026-08-11");
   await saveReading(page);
-  // Save starts a fresh round: the boxes empty, no 5s re-suggested.
+  // Save starts a fresh round: the boxes empty, no 5s re-suggested, and the
+  // hint no longer claims the boxes show 5.
   await expect(boxIn(fieldset, "Physical")).toHaveValue("");
+  await expect(fieldset.getByText(/as a suggestion/)).toHaveCount(0);
+
+  // Scroll away and back in the same visit: the day now has a reading, so
+  // it must not go back to suggesting 5s that a second Save would write.
+  await page.getByRole("button", { name: "Quick read, later day" }).click();
+  await page.getByRole("button", { name: "Quick read, earlier day" }).click();
+  await expect(page.getByRole("group", { name: "Quick read for 2026-08-11" })).toBeVisible();
+  for (const a of AREAS) {
+    await expect(boxIn(fieldset, a)).not.toHaveAttribute("data-suggested", "true");
+  }
 
   fieldset = await openDay(page, 21, "2026-08-11");
   for (const a of AREAS) {
@@ -165,7 +181,12 @@ test("P8 an emptied box is not written; typing and arrows work from the shown 5"
   page,
 }) => {
   let fieldset = await openDay(page, 7, "2026-08-25");
-  await boxIn(fieldset, "Physical").fill("8");
+  // Real keystrokes, not fill(): clicking a box showing 5 and typing 8 must
+  // give 8, not "58".
+  await boxIn(fieldset, "Physical").click();
+  await page.keyboard.type("8");
+  await expect(boxIn(fieldset, "Physical")).toHaveValue("8");
+  await expect(boxIn(fieldset, "Physical")).toHaveCSS("font-style", "normal");
   await page.getByRole("button", { name: "Intellectual down" }).click();
   await expect(boxIn(fieldset, "Intellectual")).toHaveValue("4");
   await boxIn(fieldset, "Meaning").fill("");
