@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Goals & todos — one basic screen. Goals are the ongoing, long-term things;
- * todos are the short-term things. Either may link to any number of habits
+ * Goals — one basic screen. Ongoing goals are the long-term things;
+ * short-term goals are the next concrete things (stored as Task rows, the
+ * former "todos"; the UI no longer says todo). Either may link to any number of habits
  * (zero is fine). A link is association only: nothing here completes, scores
  * or rolls up anything from a linked habit.
  *
@@ -148,7 +149,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
     <div className="space-y-10">
       <div className="flex flex-wrap gap-2">
         <button className={primary} onClick={() => { resetForm(); setAdding("goal"); }}>Add a goal</button>
-        <button className={primary} onClick={() => { resetForm(); setAdding("todo"); }}>Add a todo</button>
+        <button className={primary} onClick={() => { resetForm(); setAdding("todo"); }}>Add a short-term goal</button>
       </div>
 
       {adding && (
@@ -166,7 +167,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
           }}
         >
           <label className="block text-xs text-neutral-400">
-            {adding === "goal" ? "Goal" : "Todo"}
+            {adding === "goal" ? "Goal" : "Short-term goal"}
             <input className={`${field} mt-1`} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
           <label className="block text-xs text-neutral-400">
@@ -175,7 +176,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
           </label>
           {adding === "todo" && goals.length > 0 && (
             <label className="block text-xs text-neutral-400">
-              Under a goal (optional)
+              Under an ongoing goal (optional)
               <select className={`${field} mt-1`} value={goalId} onChange={(e) => setGoalId(e.target.value)}>
                 <option value="">No goal</option>
                 {goals.map((g) => (
@@ -196,7 +197,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
 
       <section aria-labelledby="ongoing">
         <h2 id="ongoing" className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          Ongoing — goals
+          Ongoing goals
         </h2>
         {goals.length === 0 ? (
           <p className="text-sm text-neutral-400">No goals recorded.</p>
@@ -213,7 +214,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
                     {editBtn(`g:${g.id}`, goalHabits[g.id] ?? [])}
                     {confirmDel === `g:${g.id}` ? (
                       <span className="flex items-center gap-2 text-[11px] text-neutral-300">
-                        {n > 0 ? `Also deletes ${n} todo${n === 1 ? "" : "s"}.` : "Delete this goal?"}
+                        {n > 0 ? `Also deletes ${n} short-term goal${n === 1 ? "" : "s"}.` : "Delete this goal?"}
                         <button className={btn} disabled={pending} onClick={() => act(() => removeGoal(g.id), () => setConfirmDel(null))}>Delete</button>
                         <button className={btn} onClick={() => setConfirmDel(null)}>Keep</button>
                       </span>
@@ -233,10 +234,10 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
 
       <section aria-labelledby="short">
         <h2 id="short" className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
-          Short term — todos
+          Short-term goals
         </h2>
         {open.length === 0 ? (
-          <p className="text-sm text-neutral-400">No open todos recorded.</p>
+          <p className="text-sm text-neutral-400">No open short-term goals recorded.</p>
         ) : (
           <ul className="space-y-3">
             {open.map((t) => (
@@ -262,7 +263,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
                   {editBtn(`t:${t.id}`, taskHabits[t.id] ?? [])}
                   {confirmDel === `t:${t.id}` ? (
                     <span className="flex items-center gap-2 text-[11px] text-neutral-300">
-                      Delete this todo?
+                      Delete this short-term goal?
                       <button className={btn} disabled={pending} onClick={() => act(() => removeTodo(t.id), () => setConfirmDel(null))}>Delete</button>
                       <button className={btn} onClick={() => setConfirmDel(null)}>Keep</button>
                     </span>

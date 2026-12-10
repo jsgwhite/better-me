@@ -1,22 +1,30 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * Goals & todos. Demo world: habits exist. The claims: a todo can link to
+ * Goals. Demo world: habits exist. The claims: a short-term goal can link to
  * several habits and the links survive a reload; zero links is a valid state;
  * logging nothing is implied by a link; no percentages or progress anywhere.
  */
 
-test("PL1 the rail offers Goals & todos and the page says what it is", async ({ page }) => {
+test("PL1 the rail offers Goals and the page says what it is", async ({ page }) => {
   await page.goto("/plans");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Goals & todos");
-  await expect(page.getByRole("navigation").getByRole("link", { name: /Goals & todos$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Goals");
+  await expect(page.getByRole("navigation").getByRole("link", { name: /Goals$/ })).toBeVisible();
 });
 
-test("PL2 a todo linked to two habits keeps both links after a reload", async ({ page }) => {
+test("PL1b neither the rail nor the goals page mentions todos", async ({ page }) => {
+  await page.goto("/plans");
+  // open the add form too, so its labels are on the page
+  await page.getByRole("button", { name: "Add a short-term goal" }).click();
+  expect((await page.getByRole("navigation").innerText()).toLowerCase()).not.toMatch(/todo/);
+  expect((await page.locator("main").innerText()).toLowerCase()).not.toMatch(/todo/);
+});
+
+test("PL2 a short-term goal linked to two habits keeps both links after a reload", async ({ page }) => {
   const title = `Ring the dentist ${Date.now()}`;
   await page.goto("/plans");
-  await page.getByRole("button", { name: "Add a todo" }).click();
-  await page.getByLabel("Todo", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Add a short-term goal" }).click();
+  await page.getByLabel("Short-term goal", { exact: true }).fill(title);
   const boxes = page.getByRole("group", { name: /Habits/ }).getByRole("checkbox");
   expect(await boxes.count()).toBeGreaterThan(1);
   await boxes.nth(0).check();
@@ -41,11 +49,11 @@ test("PL3 a goal with no habits is valid and states it", async ({ page }) => {
   await expect(card).toContainText("No habits linked.");
 });
 
-test("PL4 marking a todo done moves it to Done with its date, and it can be reopened", async ({ page }) => {
+test("PL4 marking a short-term goal done moves it to Done with its date, and it can be reopened", async ({ page }) => {
   const title = `Water plants ${Date.now()}`;
   await page.goto("/plans");
-  await page.getByRole("button", { name: "Add a todo" }).click();
-  await page.getByLabel("Todo", { exact: true }).fill(title);
+  await page.getByRole("button", { name: "Add a short-term goal" }).click();
+  await page.getByLabel("Short-term goal", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const row = page.getByRole("listitem").filter({ hasText: title });
   await row.getByRole("checkbox").click();
