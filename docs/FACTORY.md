@@ -69,6 +69,13 @@ dependencies, `proposed` decision records, size, test changes, scope creep)
 always send it to Jason. If the PR becomes risky at any point, the label is
 removed and the issue goes to `agent:needs-human`.
 
+When the worker splits an `agent:automerge` issue, the children inherit the
+label by default. The worker may override it (leave it off) for a child it
+expects to hit a hard stop, and says why in the split comment ("auto-merge:
+overridden, because ..."). It never adds the label to children of an unmarked
+issue. Children still start as `agent:proposed`, so nothing runs until Jason
+promotes them, and every child PR still gets its own risk check.
+
 Two switches, both Jason's:
 1. `agent:automerge` on the issue: this task may be merged without me.
 2. `factory:live-merge` on issue #63: merging is real. Off by default, so the

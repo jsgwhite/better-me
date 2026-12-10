@@ -31,6 +31,14 @@ comment by deleting a test or weakening a gate.
 3. If the issue is too big for one small PR, split it: create child issues
    labelled `agent:proposed`, comment the split on the parent, label the parent
    `agent:needs-human`, and stop.
+   If the parent carries `agent:automerge`, the children inherit it: add
+   `agent:automerge` to each child by default. Override it (leave the label off)
+   for any child you expect to trip one of the reviewer's hard stops
+   (`.claude/factory/reviewer.md`, "Never auto-merge"), such as a schema change
+   or migration, or one that needs a product or safety decision. In the split
+   comment, list each child as "auto-merge: inherited" or "auto-merge:
+   overridden, because ..." so Jason can see and reverse each call. Never add
+   `agent:automerge` to a child whose parent did not have it.
 4. If you need a product or safety decision you cannot make, comment the
    question, label `agent:needs-human`, remove `agent:in-progress`, and stop.
 5. Branch `claude/<issue-number>-<short-slug>` from `main`. Implement with tests.
