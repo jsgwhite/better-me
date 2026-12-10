@@ -19,6 +19,13 @@
  *    press is itself the touch — it is what makes the area recordable, same
  *    as typing a digit directly. An area nobody presses or types into stays
  *    blank and is therefore never included in what Save writes.
+ *  - A "Fill blanks with 5" button, for the commonest round: every area at
+ *    its normal reading, in one click instead of an up-then-down press per
+ *    box. It fills ONLY boxes that are still blank (a typed value is never
+ *    overwritten), writes nothing by itself (Save is still the deliberate
+ *    act), and its label states the number without calling 5 good or bad.
+ *    Pressing it is the person's own touch on every blank area, the same as
+ *    typing 5 into each, so the boxes still start blank on load.
  *  - No verdict colour, no ✓, no face on the number. Grading the digit would
  *    turn a self-recorded reading into a score, which the app does not do.
  *  - A day scroller, so a missed day can be filled in later. The same control
@@ -116,6 +123,20 @@ export function PiemQuickEntry({
     const now = Number(values[areaId] ?? DEFAULT_READING);
     const base = Number.isFinite(now) && now >= 1 && now <= 10 ? now : DEFAULT_READING;
     set(areaId, String(Math.min(10, Math.max(1, base + delta))));
+  }
+
+  /**
+   * One click for the normal reading: put 5 in every area that is still
+   * blank. Typed values are left alone, and nothing is written until Save.
+   */
+  function fillBlanks() {
+    setValues((v) => {
+      const next = { ...v };
+      for (const a of areas) {
+        if ((next[a.id] ?? "") === "") next[a.id] = String(DEFAULT_READING);
+      }
+      return next;
+    });
   }
 
   /**
@@ -312,6 +333,8 @@ export function PiemQuickEntry({
           <p className="mb-3 text-xs text-neutral-400">
             1 to 10, first instinct — how each area feels today. Leave any blank,
             or use the arrows: either one starts from 5, the normal reading.
+            &ldquo;Fill blanks with 5&rdquo; puts 5 in every box still empty;
+            nothing is kept until you press Save.
           </p>
         )}
         <div className="flex flex-wrap items-end gap-4">
@@ -384,6 +407,14 @@ export function PiemQuickEntry({
               </span>
             ) : (
               <span className="ml-auto flex items-center gap-3 self-center text-xs text-neutral-400">
+                <button
+                  type="button"
+                  onClick={fillBlanks}
+                  disabled={areas.every((a) => (values[a.id] ?? "") !== "")}
+                  className="rounded border border-neutral-700 px-2 py-1 text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+                >
+                  Fill blanks with 5
+                </button>
                 <button
                   type="button"
                   onClick={() => setConfirmingClear(true)}

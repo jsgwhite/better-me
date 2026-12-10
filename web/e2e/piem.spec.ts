@@ -115,3 +115,62 @@ test("P6 the reading control carries no gamification language", async ({
     expect(body, `log page says "${word}"`).not.toContain(word);
   }
 });
+
+/**
+ * P7 — "Fill blanks with 5" (issue #83). Run on 2026-08-25, a day the demo
+ * seed deliberately leaves unrecorded (seedPiem skips every seventh day) and
+ * no other spec writes to, so "blank on load" is a real claim here.
+ */
+async function openUnrecordedDay(page: import("@playwright/test").Page) {
+  await page.goto(ROUTE);
+  const earlier = page.getByRole("button", { name: "Quick read, earlier day" });
+  for (let i = 0; i < 7; i++) await earlier.click();
+  const fieldset = page.getByRole("group", { name: "Quick read for 2026-08-25" });
+  await expect(fieldset).toBeVisible();
+  return fieldset;
+}
+
+test("P7 Fill blanks with 5 fills only blank boxes, and only Save writes them", async ({
+  page,
+}) => {
+  let fieldset = await openUnrecordedDay(page);
+  const box = (name: string) =>
+    fieldset.getByRole("spinbutton", { name: new RegExp(`${name}, 1 to 10`, "i") });
+  const fillBlanks = page.getByRole("button", { name: "Fill blanks with 5" });
+
+  // Blank on load: no prefilled 5 anywhere.
+  for (const a of ["Physical", "Intellectual", "Emotional", "Meaning"]) {
+    await expect(box(a)).toHaveValue("");
+  }
+
+  // A typed value is never overwritten; every blank box gets 5.
+  await box("Physical").fill("8");
+  await fillBlanks.click();
+  await expect(box("Physical")).toHaveValue("8");
+  await expect(box("Intellectual")).toHaveValue("5");
+  await expect(box("Emotional")).toHaveValue("5");
+  await expect(box("Meaning")).toHaveValue("5");
+  // Nothing left blank, so the control has nothing more to do.
+  await expect(fillBlanks).toBeDisabled();
+
+  // Nothing is written until Save: a reload without saving shows blanks.
+  fieldset = await openUnrecordedDay(page);
+  await expect(box("Intellectual")).toHaveValue("");
+
+  // Fill again, then empty one box by hand: a box left blank is not written.
+  await box("Physical").fill("8");
+  await page.getByRole("button", { name: "Fill blanks with 5" }).click();
+  await box("Meaning").fill("");
+  await page
+    .getByRole("region", { name: "Daily reading" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  // Save clears the boxes for a fresh round.
+  await expect(box("Intellectual")).toHaveValue("");
+
+  fieldset = await openUnrecordedDay(page);
+  await expect(box("Physical")).toHaveValue("8");
+  await expect(box("Intellectual")).toHaveValue("5");
+  await expect(box("Emotional")).toHaveValue("5");
+  await expect(box("Meaning")).toHaveValue("");
+});
