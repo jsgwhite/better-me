@@ -13,7 +13,9 @@ concurrency:
 
 jobs:
   gates:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where Playwright's --with-deps cannot
+    # find its font packages (2026-12-10). Unpin once Playwright supports it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
