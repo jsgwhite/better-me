@@ -4,13 +4,16 @@
 # be compared. See docs/FACTORY.md, "OpenCode reviewer".
 #
 # Usage: review.sh [--dry-run] [--pr N]
-# Env:   OPENCODE_REVIEW_MODEL  (default opencode/big-pickle)
+# Env:   OPENCODE_REVIEW_MODEL    (default opencode-go/minimax-m4)
+#        OPENCODE_REVIEW_FALLBACK (default opencode-go/glm-5.3-flash; tried once
+#                                  if the main model fails or times out)
 #        OPENCODE_REVIEW_TIMEOUT seconds (default 600)
 #        MODEL_TRACKER  path to the Obsidian model-usage-tracker.md (optional)
 set -uo pipefail
 
 REPO="jsgwhite/better-me"
-MODEL="${OPENCODE_REVIEW_MODEL:-opencode/big-pickle}"
+MODEL="${OPENCODE_REVIEW_MODEL:-opencode-go/minimax-m4}"
+FALLBACK="${OPENCODE_REVIEW_FALLBACK:-opencode-go/glm-5.3-flash}"
 TIMEOUT="${OPENCODE_REVIEW_TIMEOUT:-600}"
 TRACKER="${MODEL_TRACKER:-$HOME/Documents/Obsidian Vault/Personal notes/Ai learning/Multi agent/model-usage-tracker.md}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -44,8 +47,8 @@ while read -r num sha; do
   short=${sha:0:7}
   # Skip if this head commit already has an OpenCode review.
   if gh api "repos/$REPO/issues/$num/comments?per_page=100" --jq '.[].body' \
-       | grep -qF "$marker ($MODEL, $short)"; then
-    echo "PR #$num @ $short already reviewed by $MODEL"; continue
+       | grep -qE "^\*\*OpenCode review\*\* \([^,]+, $short\)"; then
+    echo "PR #$num @ $short already has an OpenCode review"; continue
   fi
 
   diff=$(gh api "repos/$REPO/pulls/$num" -H "Accept: application/vnd.github.diff")
@@ -82,9 +85,18 @@ $diff
 PROMPT
 )
   start=$(date +%s)
+  used="$MODEL"
   out=$(cd "$HERE/../../.." && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
         opencode run -m "$MODEL" "$prompt" 2>>"$LOG_DIR/opencode-review.err")
-  rc=$?; secs=$(( $(date +%s) - start ))
+  rc=$?
+  if { [ $rc -ne 0 ] || [ ${#out} -lt 40 ]; } && [ -n "$FALLBACK" ] && [ "$FALLBACK" != "$MODEL" ]; then
+    echo "PR #$num: $MODEL failed (exit $rc), trying $FALLBACK"
+    used="$FALLBACK"
+    out=$(cd "$HERE/../../.." && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
+          opencode run -m "$FALLBACK" "$prompt" 2>>"$LOG_DIR/opencode-review.err")
+    rc=$?
+  fi
+  secs=$(( $(date +%s) - start ))
   mins=$(( (secs + 59) / 60 ))
 
   if [ $rc -ne 0 ] || [ ${#out} -lt 40 ]; then
@@ -94,7 +106,7 @@ PROMPT
   else
     status="ok"
     note="Reviewed PR #$num @ $short (${lines} diff lines); compare with the Factory review."
-    body="$marker ($MODEL, $short)
+    body="$marker ($used, $short)
 
 $out
 
@@ -109,7 +121,7 @@ _Second-opinion review by OpenCode, run on Jason's Mac in ${secs}s. The Claude f
 
   # Log a row to the model tracker (quality left blank for Jason to fill).
   if [ $DRY -eq 0 ] && [ -f "$TRACKER" ]; then
-    row="| $(date +%F) | review (factory PR #$num) | \`$MODEL\` | ~${mins} min | see Model Pulse / \`opencode stats\` |  | no | $note |"
+    row="| $(date +%F) | review (factory PR #$num) | \`$used\` | ~${mins} min | see Model Pulse / \`opencode stats\` |  | no | $note |"
     python3 - "$TRACKER" "$row" <<'PY'
 import sys
 path, row = sys.argv[1], sys.argv[2]

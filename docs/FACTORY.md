@@ -65,7 +65,12 @@ not in the cloud, so Model Pulse picks up its usage from OpenCode's local
 database.
 
 - Script: `.claude/factory/opencode/review.sh` (`--dry-run`, `--pr N`).
-  Model from `OPENCODE_REVIEW_MODEL` (default `opencode/big-pickle`).
+  Model from `OPENCODE_REVIEW_MODEL` (default `opencode-go/minimax-m4`),
+  with one retry on `OPENCODE_REVIEW_FALLBACK` (default `opencode-go/glm-5.3-flash`).
+  Chosen for value (Dec 2026): MiniMax M4 scores close to Kimi K3.1 Pro on the
+  Artificial Analysis index (~69.6 vs ~70.2) with several times the requests per
+  5-hour window; GLM-5.3-Flash is a cheap fallback on a different provider.
+  Kimi K3.1 Pro is the upgrade if review quality disappoints.
 - Install the schedule: `.claude/factory/opencode/install.sh`.
 - Each run posts a comment starting "**OpenCode review** (model, sha)" and
   adds a row to the Obsidian model-usage tracker with quality left blank.
