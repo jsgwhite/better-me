@@ -14,3 +14,11 @@
 /** The interactive live-session turn loop (`/sessions/live`). Plan phase 1+. */
 export const LIVE_SESSION_ENABLED =
   process.env.BETTER_ME_LIVE_SESSION !== "off";
+
+/**
+ * TEST-ONLY: the live session's "Sample input (test)" toggle, which drives
+ * deterministic canned turns for the e2e gate. Unlike the feature flags above
+ * this one is OFF unless its env var is exactly `"on"`, so test scaffolding
+ * never reaches a real user by default. playwright.config.ts turns it on.
+ */
+export const SAMPLE_INPUT_ENABLED = process.env.BETTER_ME_SAMPLE_INPUT === "on";
