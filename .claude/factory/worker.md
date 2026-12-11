@@ -10,7 +10,8 @@ root `CLAUDE.md` first. Repo: `jsgwhite/better-me`. Use `gh api` for GitHub.
 2. For each PR in AGENT_PRS, check for unaddressed review comments or failing
    CI since its last commit. Collect these as FIX_WORK.
 3. Count PRs in AGENT_PRS: that is WIP.
-4. List open issues labelled `agent:ready`, not `agent:in-progress`, sorted by
+4. List open issues labelled `agent:ready`, not `agent:in-progress` and not
+   `agent:opencode` (the OpenCode worker on Jason's Mac takes those), sorted by
    `priority:1`, `priority:2`, then the rest, oldest first.
 5. If FIX_WORK is empty and (WIP >= 2 or no ready issue): post nothing, change
    nothing, and stop. Say in one line why you stopped.

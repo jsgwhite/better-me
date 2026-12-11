@@ -11,6 +11,7 @@ agents decide implementation details and propose what comes next.
 | Worker | 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
 | Reviewer | 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
 | Digest | 08:13 daily | Posts a summary of the last 24 hours to the pinned digest issue | `.claude/factory/digest.md` |
+| OpenCode worker | 10:37, 15:37, 21:37 on Jason's Mac, once installed | Does one `agent:ready` issue that is also labelled `agent:opencode`, with a cheap OpenCode model; opens a draft PR | `.claude/factory/opencode/dev.mjs` |
 | OpenCode reviewer (experiment) | 11:52, 16:52, 22:52 on Jason's Mac | Cheap second-opinion review of the same PRs, for comparison | `.claude/factory/opencode/review.sh` |
 | Explorer | Sunday 19:23 | Compares the app with STATUS.md, PLAN.md and the design mockups; proposes up to 3 issues | `.claude/factory/explorer.md` |
 
@@ -23,6 +24,8 @@ Times avoid Anthropic's weekday peak window (05:00 to 11:00 US Pacific, about
 |---|---|---|
 | `agent:proposed` | An idea from the explorer or anyone; not approved | Explorer, Jason |
 | `agent:ready` | Approved, scoped, has acceptance criteria | Jason |
+| `agent:opencode` | With `agent:ready`: the OpenCode worker does this one, and the Claude worker skips it | Jason |
+| `type:docs` / `type:tests` / `type:ui` / `type:data` / `type:logic` | Optional: the kind of work, if the OpenCode worker guesses it wrong | Jason |
 | `agent:in-progress` | Claimed by a worker run | Worker |
 | `agent:needs-human` | Blocked on a question in the issue comments | Worker, reviewer |
 | `agent:done` | Draft PR open; the issue closes when the PR merges | Worker |
@@ -87,6 +90,49 @@ database.
 - Review after two weeks: if its findings match or beat the Claude
   reviewer's, consider making it the first pass and calling Claude only on
   "Needs changes" or safety-related PRs.
+
+## OpenCode worker (opt-in per task)
+
+Add `agent:opencode` to an `agent:ready` issue and a cheaper OpenCode model
+does it, on Jason's Mac. It suits issues that already spell out the answer.
+It shares the WIP limit of 2, and its PRs are reviewed like any other.
+
+**Models.** One default coder, with two backups, listed in `router.mjs`. All
+are cheap, since the tag marks easier tasks. The worker sorts each issue into a
+kind of task (docs, tests, ui, data, logic) and uses the first coder that
+hasn't been going wrong on that kind. The reviewer's models (`review.sh`) are
+always different: the worker won't start if they overlap, and a model is never
+asked to review a PR it wrote.
+
+**Learning.** Each result is a comment on the PR, or on the issue if there was
+no PR: model, kind of task, cost, time, and why it went wrong. A hidden line in
+the comment lets the worker read it back. `dev.mjs --report` sums them up.
+
+| Result | When |
+|---|---|
+| success | Merged with no changes asked for |
+| rework | Merged after a "Needs changes" review |
+| failure | Timed out, changed nothing, failed a gate, touched off-limits files, too big, or closed unmerged |
+| not counted | Weekly cap, network or script trouble, or put on hold |
+
+**Alerts.** Two failures in a model's last three results on a kind of task, or
+three in a row that weren't a success, and the worker moves to the next coder
+for that kind for 30 days. It says so, with the reasons, on the digest issue
+(#63) and in a notification on the Mac.
+
+**When it fails.** The issue loses `agent:opencode`, so the Claude worker takes
+it next. If OpenCode was unavailable, the label stays and it tries again.
+
+**Safety.** This repo is public, so it only takes issues Jason wrote and reads
+only his comments. The model runs in a macOS sandbox on a throwaway clone, with
+no GitHub sign-in and no access to Jason's documents, keys or other projects.
+The script, not the model, runs the gates and pushes. Changes to crisis
+support, the schema, dependencies, CI or agent instructions are refused.
+Known gap: the model still has internet access and could read OpenCode's own
+sign-in, which OpenCode needs to work.
+
+Install (once, from the main checkout): `.claude/factory/opencode/install-dev.sh`.
+Tests: `node --test .claude/factory/opencode/router.test.mjs` (not in CI).
 
 ## Auto-merge lane (opt-in per task)
 
