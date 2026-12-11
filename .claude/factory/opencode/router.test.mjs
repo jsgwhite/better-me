@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CODERS, taskType, isBenched, pickCoder, reviewers, resultTag, readResults, offLimits, isInfra } from "./router.mjs";
+import { CODERS, taskType, isBenched, pickCoder, reviewers, resultTag, readResults, slotsUsed, offLimits, isInfra } from "./router.mjs";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -58,6 +58,13 @@ test("results survive a round trip through a comment; strangers' are ignored", (
   assert.deepEqual(readResults([c("me", a)], "me"), [a]);
   assert.deepEqual(readResults([c("me", a), c("me", { ...a, outcome: "success" })], "me")[0].outcome, "success");
   assert.deepEqual(readResults([c("stranger", a)], "me"), []);
+});
+
+test("an OpenCode PR takes half a slot; PRs outside the factory take none", () => {
+  const pr = (ref, body = null) => ({ head: { ref }, body });
+  const oc = pr("claude/84-x", "## Decisions\n\nOpenCode coder: `a/b`\n");
+  assert.equal(slotsUsed([oc, oc]), 1);
+  assert.equal(slotsUsed([oc, pr("claude/85-y"), pr("claude/pin-ci")]), 1.5);
 });
 
 test("off-limits files", () => {

@@ -8,10 +8,10 @@ agents decide implementation details and propose what comes next.
 
 | Role | When (NZ time) | What it does | Prompt |
 |---|---|---|---|
-| Worker | 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
-| Reviewer | 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
+| Worker | 01:07, 05:07, 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
+| Reviewer | 06:37, 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
 | Digest | 08:13 daily | Posts a summary of the last 24 hours to the pinned digest issue | `.claude/factory/digest.md` |
-| OpenCode worker | 10:37, 15:37, 21:37 on Jason's Mac, once installed | Does one `agent:ready` issue that is also labelled `agent:opencode`, with a cheap OpenCode model; opens a draft PR | `.claude/factory/opencode/dev.mjs` |
+| OpenCode worker | 10:37, 15:37, 21:37 on Jason's Mac, once installed | Does up to two `agent:ready` issues also labelled `agent:opencode`, with a cheap OpenCode model; opens a draft PR | `.claude/factory/opencode/dev.mjs` |
 | OpenCode reviewer (experiment) | 11:52, 16:52, 22:52 on Jason's Mac | Cheap second-opinion review of the same PRs, for comparison | `.claude/factory/opencode/review.sh` |
 | Explorer | Sunday 19:23 | Compares the app with STATUS.md, PLAN.md and the design mockups; proposes up to 3 issues | `.claude/factory/explorer.md` |
 
@@ -44,8 +44,9 @@ template.
 ## Budget rules (why it cannot run away)
 
 1. **Pull, never push.** Workers only take `agent:ready` issues.
-2. **WIP limit of 2.** If two or more agent PRs are waiting for Jason, the
-   worker only addresses review feedback and opens nothing new. Review speed
+2. **WIP limit of 4 slots.** A Claude PR takes one slot and an OpenCode PR half.
+   Without a free slot of the right size, a worker opens nothing new; the Claude
+   worker only addresses review feedback. Review speed
    sets the pace.
 3. **Cheap exits.** Every run checks the queue and the WIP limit before
    installing anything, and stops if there is nothing to do.
@@ -95,7 +96,7 @@ database.
 
 Add `agent:opencode` to an `agent:ready` issue and a cheaper OpenCode model
 does it, on Jason's Mac. It suits issues that already spell out the answer.
-It shares the WIP limit of 2, and its PRs are reviewed like any other.
+It shares the WIP limit, at half a slot each and up to two per run, and its PRs are reviewed like any other.
 
 **Models.** One default coder, with two backups, listed in `router.mjs`. All
 are cheap, since the tag marks easier tasks. The worker sorts each issue into a
