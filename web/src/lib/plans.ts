@@ -64,8 +64,8 @@ export function checkTodo(
   known: { metrics: Pick<Metric, "id">[]; goals: Pick<Goal, "id">[] },
 ): Checked<TodoInput> {
   const title = clean(raw.title);
-  if (!title) return { ok: false, reason: "say what the todo is" };
-  if (title.length > 300) return { ok: false, reason: "keep the todo under 300 characters" };
+  if (!title) return { ok: false, reason: "say what the goal is" };
+  if (title.length > 300) return { ok: false, reason: "keep the goal under 300 characters" };
   const dueOn = clean(raw.dueOn);
   if (dueOn && !isRealDay(dueOn)) return { ok: false, reason: "that is not a real date" };
   const goalId = clean(raw.goalId);

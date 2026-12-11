@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Writes for the Goals & todos screen. SERVER ONLY.
+ * Writes for the Goals screen (ongoing goals, and short-term goals stored as tasks). SERVER ONLY.
  *
  * Every input is re-checked here against the store's own rows (checkGoal /
  * checkTodo), whatever the client claims. Each action returns a result
@@ -84,7 +84,7 @@ export async function setTodoDone(id: string, done: boolean): Promise<PlanResult
   return run(async () => {
     const store = getStore();
     const snap = await store.read();
-    if (!snap.tasks.some((t) => t.id === id)) return { saved: false, reason: "that todo no longer exists" };
+    if (!snap.tasks.some((t) => t.id === id)) return { saved: false, reason: "that short-term goal no longer exists" };
     await store.updateTask(id, { doneOn: done ? today() : undefined });
     return { saved: true, id };
   });
@@ -106,7 +106,7 @@ export async function setTodoHabits(taskId: string, metricIds: string[]): Promis
   return run(async () => {
     const store = getStore();
     const snap = await store.read();
-    if (!snap.tasks.some((t) => t.id === taskId)) return { saved: false, reason: "that todo no longer exists" };
+    if (!snap.tasks.some((t) => t.id === taskId)) return { saved: false, reason: "that short-term goal no longer exists" };
     const known = new Set(snap.metrics.map((m) => m.id));
     if (!metricIds.every((m) => known.has(m))) return { saved: false, reason: "one of those habits no longer exists" };
     await store.setTaskMetrics(taskId, [...new Set(metricIds)]);

@@ -132,10 +132,10 @@ test("ES7 Habits lists what's tracked and can add a new habit", async ({
   await expect(page.getByText("Stretching", { exact: true })).toBeVisible();
 });
 
-test("ES8 Goals & todos states plainly that nothing is recorded", async ({ page }) => {
+test("ES8 Goals states plainly that nothing is recorded", async ({ page }) => {
   await page.goto("/plans");
   await expect(page.getByText("No goals recorded.")).toBeVisible();
-  await expect(page.getByText("No open todos recorded.")).toBeVisible();
+  await expect(page.getByText("No open short-term goals recorded.")).toBeVisible();
   const main = await page.locator("main").innerText();
   expect(main).not.toMatch(/\d\s*%/);
 });
