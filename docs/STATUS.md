@@ -54,6 +54,9 @@ Product
 - The helper creates entities only; recording log entries by natural language is
   deliberately a later change (a wrong value or date would become analysed data).
 - Mood scale relabel (e.g. optimism) not built.
+- Editing a saved PIEM round still saves a new round with a new timestamp.
+  Editing in place is proposed in `docs/decisions/0003-piem-edit-round-in-place.md`
+  and waits for Jason to accept it before any code changes.
 - `e2e/live-session.spec.ts` L7 (a11y) can flake on a document-title streaming race.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),
