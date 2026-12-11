@@ -14,7 +14,7 @@ root `CLAUDE.md` first. Repo: `jsgwhite/better-me`. Use `gh api` for GitHub.
 4. List open issues labelled `agent:ready`, not `agent:in-progress` and not
    `agent:opencode` (the OpenCode worker on Jason's Mac takes those), sorted by
    `priority:1`, `priority:2`, then the rest, oldest first.
-5. If FIX_WORK is empty and (WIP > 1 or no ready issue): post nothing, change
+5. If FIX_WORK is empty and (WIP > 3 or no ready issue): post nothing, change
    nothing, and stop. Say in one line why you stopped.
 
 ## 1. Address feedback first
@@ -24,7 +24,7 @@ fix the review comments or CI failure, run the affected gates, push, and reply
 to each comment saying what you changed or why you did not. Never resolve a
 comment by deleting a test or weakening a gate.
 
-## 2. Take one new task (only if WIP is 1 or less)
+## 2. Take one new task (only if WIP is 3 or less)
 
 1. Take the first ready issue. Add `agent:in-progress`, remove `agent:ready`,
    and comment "Picked up by the factory worker."

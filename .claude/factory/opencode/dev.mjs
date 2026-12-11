@@ -15,7 +15,7 @@ import { CODERS, taskType, pickCoder, reviewers, isBenched, offLimits, isInfra, 
 const REPO = "jsgwhite/better-me";
 const OWNER = "jsgwhite";
 const DIGEST_ISSUE = 63;
-const WIP_LIMIT = 2;
+const WIP_LIMIT = 4;
 const TIMEOUT_MS = 30 * 60_000;
 const GATE_TIMEOUT_MS = 10 * 60_000;
 const MAX_LINES = 600; // the bigger-PR limit Jason set on 2026-12-11

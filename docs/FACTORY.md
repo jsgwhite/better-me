@@ -44,7 +44,7 @@ template.
 ## Budget rules (why it cannot run away)
 
 1. **Pull, never push.** Workers only take `agent:ready` issues.
-2. **WIP limit of 2 slots.** A Claude PR takes one slot and an OpenCode PR half.
+2. **WIP limit of 4 slots.** A Claude PR takes one slot and an OpenCode PR half.
    Without a free slot of the right size, a worker opens nothing new; the Claude
    worker only addresses review feedback. Review speed
    sets the pace.
