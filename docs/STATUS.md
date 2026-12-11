@@ -57,7 +57,10 @@ Product
 - Editing a saved PIEM round still saves a new round with a new timestamp.
   Editing in place is proposed in `docs/decisions/0003-piem-edit-round-in-place.md`
   and waits for Jason to accept it before any code changes.
-- `e2e/live-session.spec.ts` L7 (a11y) can flake on a document-title streaming race.
+- After a revalidating server action (e.g. the first live-session turn), the page
+  can briefly have no `<title>` while the refreshed tree and its streamed metadata
+  arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
+  title to return before scanning (#66); the app-side gap itself is not changed.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),
 fine-tuning.

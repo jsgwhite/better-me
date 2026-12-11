@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Request } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
@@ -362,10 +362,41 @@ test("L20 a typed draft is editable before it is sent, and nothing goes out on i
   await expect(convo.getByText("worried about work tonight")).toBeVisible();
 });
 
+/**
+ * Count the Next.js server-action round-trips (POSTs carrying a `next-action`
+ * header) that have not finished yet.
+ *
+ * Why L7 needs this: the first turn calls the `startLiveSession` action, which
+ * revalidates. The action's response carries a fresh RSC tree, and with
+ * streaming metadata React can commit that tree (dropping the old <title>)
+ * before the metadata chunk arrives and re-adds it. An axe scan that lands in
+ * that gap reports `document-title` (serious). Waiting for every action to
+ * finish and the title to be back is the real condition; no timer is involved.
+ */
+function trackServerActions(page: Page): () => number {
+  let inFlight = 0;
+  const isAction = (r: Request) =>
+    r.method() === "POST" && r.headers()["next-action"] !== undefined;
+  page.on("request", (r) => {
+    if (isAction(r)) inFlight++;
+  });
+  const done = (r: Request) => {
+    if (isAction(r)) inFlight--;
+  };
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return () => inFlight;
+}
+
 test("L7 no critical or serious a11y violations across the loop", async ({
   page,
 }) => {
+  const actionsInFlight = trackServerActions(page);
   const scan = async (stage: string) => {
+    // Let the document settle first (see trackServerActions). The scan itself
+    // is unchanged: same tags, same critical/serious bar.
+    await expect.poll(actionsInFlight).toBe(0);
+    await expect(page).toHaveTitle(/\S/);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa"])
       .analyze();
