@@ -43,7 +43,9 @@ including the empty-world server (3101).
 Honesty / safety
 - Crisis detection is still a deterministic phrase list (now including oblique
   ideation) rather than the classifier plus red-team suite in `docs/PLAN.md` §3 / P3-P4.
-- No eval suite that fails the build on a bad prompt change (PLAN P3).
+- Prompt evals (`web/src/evals/`) cover the counsellor turn and the entity
+  proposal only, with hand-written outputs; no recorded live-model outputs
+  and no evals for the other prompts or the crisis rail yet (PLAN P3).
 - `/sessions/analysis` topic section is labelled sample data; there is no real
   topic-extraction pipeline over real sessions yet.
 
