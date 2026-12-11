@@ -73,6 +73,11 @@ export function readResults(comments, owner) {
   return [...byId.values()];
 }
 
+/** Slots the open factory PRs use: 1 each, or half for one OpenCode wrote. */
+export const slotsUsed = (pulls) => pulls
+  .filter((p) => /^claude\/\d+-/.test(p.head.ref))
+  .reduce((n, p) => n + (/^OpenCode coder: /m.test(p.body ?? "") ? 0.5 : 1), 0);
+
 /** Files an OpenCode run may never change: hand the task to Claude instead. */
 const OFF_LIMITS = [
   /^\.(github|claude)\//,

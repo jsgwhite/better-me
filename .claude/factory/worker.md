@@ -9,11 +9,12 @@ root `CLAUDE.md` first. Repo: `jsgwhite/better-me`. Use `gh api` for GitHub.
    straight after `claude/`). Call this set AGENT_PRS.
 2. For each PR in AGENT_PRS, check for unaddressed review comments or failing
    CI since its last commit. Collect these as FIX_WORK.
-3. Count PRs in AGENT_PRS: that is WIP.
+3. WIP is the slots used by AGENT_PRS: 1 each, or 0.5 if the PR body has a line
+   starting `OpenCode coder:`. A PR of yours needs a whole slot.
 4. List open issues labelled `agent:ready`, not `agent:in-progress` and not
    `agent:opencode` (the OpenCode worker on Jason's Mac takes those), sorted by
    `priority:1`, `priority:2`, then the rest, oldest first.
-5. If FIX_WORK is empty and (WIP >= 2 or no ready issue): post nothing, change
+5. If FIX_WORK is empty and (WIP > 1 or no ready issue): post nothing, change
    nothing, and stop. Say in one line why you stopped.
 
 ## 1. Address feedback first
@@ -23,7 +24,7 @@ fix the review comments or CI failure, run the affected gates, push, and reply
 to each comment saying what you changed or why you did not. Never resolve a
 comment by deleting a test or weakening a gate.
 
-## 2. Take one new task (only if WIP < 2)
+## 2. Take one new task (only if WIP is 1 or less)
 
 1. Take the first ready issue. Add `agent:in-progress`, remove `agent:ready`,
    and comment "Picked up by the factory worker."
