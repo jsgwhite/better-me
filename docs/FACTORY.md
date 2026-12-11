@@ -11,7 +11,7 @@ agents decide implementation details and propose what comes next.
 | Worker | 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
 | Reviewer | 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
 | Digest | 08:13 daily | Posts a summary of the last 24 hours to the pinned digest issue | `.claude/factory/digest.md` |
-| OpenCode worker | 10:37, 15:37, 21:37 on Jason's Mac, once installed | Does one `agent:ready` issue that is also labelled `agent:opencode`, with the best-value OpenCode model; opens a draft PR | `.claude/factory/opencode/dev.mjs` |
+| OpenCode worker | 10:37, 15:37, 21:37 on Jason's Mac, once installed | Does one `agent:ready` issue that is also labelled `agent:opencode`, with a cheap OpenCode model; opens a draft PR | `.claude/factory/opencode/dev.mjs` |
 | OpenCode reviewer (experiment) | 11:52, 16:52, 22:52 on Jason's Mac | Cheap second-opinion review of the same PRs, for comparison | `.claude/factory/opencode/review.sh` |
 | Explorer | Sunday 19:23 | Compares the app with STATUS.md, PLAN.md and the design mockups; proposes up to 3 issues | `.claude/factory/explorer.md` |
 
@@ -97,32 +97,28 @@ Add `agent:opencode` to an `agent:ready` issue and a cheaper OpenCode model
 does it, on Jason's Mac. It suits issues that already spell out the answer.
 It shares the WIP limit of 2, and its PRs are reviewed like any other.
 
-**Choosing the model.** The worker sorts the issue into a task type (docs,
-tests, ui, data, logic), then asks Model Pulse which `opencode-go` models are
-available, what they cost and how they scored. For each it works out
+**Models.** One default coder, with two backups, listed in `router.mjs`. All
+are cheap, since the tag marks easier tasks. The worker sorts each issue into a
+kind of task (docs, tests, ui, data, logic) and uses the first coder that
+hasn't been going wrong on that kind. The reviewer's models (`review.sh`) are
+always different: the worker won't start if they overlap, and a model is never
+asked to review a PR it wrote.
 
-> cost of one try + chance of a bad result x $1
+**Learning.** Each result is a comment on the PR, or on the issue if there was
+no PR: model, kind of task, cost, time, and why it went wrong. A hidden line in
+the comment lets the worker read it back. `dev.mjs --report` sums them up.
 
-and takes the lowest. The $1 stands for the rework a bad result causes. The
-chance starts from Model Pulse's benchmark and ratings, and real results on
-that task type soon outweigh both. A model Model Pulse has never benchmarked
-or rated is not used. `dev.mjs --pick` shows the current ranking.
+| Result | When |
+|---|---|
+| success | Merged with no changes asked for |
+| rework | Merged after a "Needs changes" review |
+| failure | Timed out, changed nothing, failed a gate, touched off-limits files, too big, or closed unmerged |
+| not counted | Weekly cap, network or script trouble, or put on hold |
 
-**Learning.** Each result is kept on the Mac with its cost, time and reason,
-and posted to Model Pulse as a rating tagged `factory` and the task type.
-`dev.mjs --report` sums them up.
-
-| Result | When | Rating |
-|---|---|---|
-| success | Merged with no changes asked for | 5 |
-| rework | Merged after a "Needs changes" review | 3 |
-| failure | Timed out, changed nothing, failed a gate, touched off-limits files, too big, or closed unmerged | 1 |
-| not counted | Weekly cap, network or script trouble, or put on hold | none |
-
-**Alerts.** Two failures in a model's last three results on a task type, or
-three in a row that weren't a success, and the worker stops using it for that
-type for 30 days. It says so, with the reasons, on the digest issue (#63) and
-in a notification on the Mac.
+**Alerts.** Two failures in a model's last three results on a kind of task, or
+three in a row that weren't a success, and the worker moves to the next coder
+for that kind for 30 days. It says so, with the reasons, on the digest issue
+(#63) and in a notification on the Mac.
 
 **When it fails.** The issue loses `agent:opencode`, so the Claude worker takes
 it next. If OpenCode was unavailable, the label stays and it tries again.

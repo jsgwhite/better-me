@@ -93,15 +93,21 @@ PROMPT
     || { echo "PR #$num: could not create worktree"; rm -rf "$wt"; continue; }
   run_log="$LOG_DIR/runs/$(date +%Y%m%d-%H%M)-pr$num.log"; mkdir -p "$LOG_DIR/runs"
   start=$(date +%s)
-  used="$MODEL"
+  # A model never reviews its own code: swap in the fallback if it wrote this PR.
+  coder=$(echo "$meta" | sed -n 's/^OpenCode coder: `\(.*\)`.*/\1/p' | head -1)
+  main="$MODEL"; backup="$FALLBACK"
+  [ "$backup" = "$coder" ] && backup=""
+  if [ "$main" = "$coder" ]; then main="$backup"; backup=""; fi
+  [ -z "$main" ] && { echo "PR #$num: no reviewer model other than its author"; git -C "$repo_root" worktree remove --force "$wt"; continue; }
+  used="$main"
   out=$(cd "$wt" && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-        opencode run -m "$MODEL" "$prompt" 2>>"$run_log")
+        opencode run -m "$main" "$prompt" 2>>"$run_log")
   rc=$?
-  if { [ $rc -ne 0 ] || [ ${#out} -lt 40 ]; } && [ -n "$FALLBACK" ] && [ "$FALLBACK" != "$MODEL" ]; then
-    echo "PR #$num: $MODEL failed (exit $rc), trying $FALLBACK"
-    used="$FALLBACK"
+  if { [ $rc -ne 0 ] || [ ${#out} -lt 40 ]; } && [ -n "$backup" ] && [ "$backup" != "$main" ]; then
+    echo "PR #$num: $main failed (exit $rc), trying $backup"
+    used="$backup"
     out=$(cd "$wt" && perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-          opencode run -m "$FALLBACK" "$prompt" 2>>"$run_log")
+          opencode run -m "$backup" "$prompt" 2>>"$run_log")
     rc=$?
   fi
   secs=$(( $(date +%s) - start ))

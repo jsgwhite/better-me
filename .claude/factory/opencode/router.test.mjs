@@ -1,14 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { taskType, isBenched, rankModels, offLimits, isInfra, chanceOfSuccess } from "./router.mjs";
+import { readFileSync } from "node:fs";
+import { CODERS, taskType, isBenched, pickCoder, reviewers, resultTag, readResults, offLimits, isInfra } from "./router.mjs";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
 const issue = (title, body = "", labels = []) => ({ title, body, labels });
 const row = (model, outcome, daysAgo = 1, type = "ui") => ({ model, outcome, type, ts: NOW - daysAgo * DAY, cost: 0.05 });
-const model = (key, x = {}) => ({ key, last_seen: 5, status: "ok", score: 1, avg_rating: null, cost_input: 0.15, cost_output: 0.6, ...x });
-const rank = (models, ledger = [], reviews = []) =>
-  rankModels({ models, ledger, reviews, type: "ui", now: NOW }).map((r) => r.model);
 
 test("task type: label wins, then title, then body before Out of scope", () => {
   assert.equal(taskType(issue("Restyle the page", "", ["type:docs"])), "docs");
@@ -39,25 +37,27 @@ test("hitting the OpenCode cap never counts against a model", () => {
   assert.equal(isInfra("TypeError: x is undefined"), false);
 });
 
-test("equal quality: cheaper wins", () => {
-  assert.deepEqual(rank([model("dear", { cost_input: 3, cost_output: 15 }), model("cheap")]), ["cheap", "dear"]);
+test("uses the first coder, or the next one if it keeps failing that kind of task", () => {
+  assert.equal(pickCoder([], "ui", NOW), CODERS[0]);
+  const l = [row(CODERS[0], "failure", 2), row(CODERS[0], "failure", 1)];
+  assert.equal(pickCoder(l, "ui", NOW), CODERS[1]);
+  assert.equal(pickCoder(l, "docs", NOW), CODERS[0]);
+  const all = CODERS.flatMap((m) => [row(m, "failure", 2), row(m, "failure", 1)]);
+  assert.equal(pickCoder(all, "ui", NOW), undefined);
 });
 
-test("a cheap model with poor results loses to a dearer one with good results", () => {
-  const l = [row("cheap", "failure", 9), row("cheap", "rework", 8), row("cheap", "success", 7), row("dear", "success", 6), row("dear", "success", 5)];
-  assert.equal(rank([model("cheap"), model("dear", { cost_input: 1, cost_output: 3 })], l)[0], "dear");
+test("no model both writes and reviews", () => {
+  const r = reviewers(readFileSync(new URL("./review.sh", import.meta.url), "utf8"));
+  assert.equal(r.length, 2);
+  for (const m of r) assert.ok(!CODERS.includes(m), m);
 });
 
-test("leaves out benched, withdrawn, failing and never-tested models", () => {
-  const l = [row("benched", "failure", 2), row("benched", "failure", 1)];
-  const ms = [model("ok"), model("benched"), model("gone", { last_seen: 1 }), model("down", { status: "error" }), model("untested", { score: null })];
-  assert.deepEqual(rank(ms, l), ["ok"]);
-});
-
-test("a rating this worker posted is not counted twice", () => {
-  const m = model("a");
-  const posted = { model_key: "a", rating: 1, tags: ["edit", "factory"] };
-  assert.equal(chanceOfSuccess(m, "ui", [], [posted]), chanceOfSuccess(m, "ui", [], []));
+test("results survive a round trip through a comment; strangers' are ignored", () => {
+  const c = (login, r) => ({ user: { login }, body: `text\n\n${resultTag(r)}` });
+  const a = { id: "1", outcome: "open", why: "used --> and -- in text" };
+  assert.deepEqual(readResults([c("me", a)], "me"), [a]);
+  assert.deepEqual(readResults([c("me", a), c("me", { ...a, outcome: "success" })], "me")[0].outcome, "success");
+  assert.deepEqual(readResults([c("stranger", a)], "me"), []);
 });
 
 test("off-limits files", () => {

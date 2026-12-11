@@ -1,4 +1,4 @@
-// Which OpenCode model should do this task? Pure functions, no I/O.
+// Which OpenCode model should do this task? Plain functions, no I/O.
 // Tests: node --test .claude/factory/opencode/router.test.mjs
 // How it works, in words: docs/FACTORY.md, "OpenCode worker".
 
@@ -23,10 +23,12 @@ export function taskType(issue) {
   return "logic";
 }
 
-/** Dollars a bad attempt costs: another agent's run plus Jason's time. */
-export const REWORK_COST = 1;
-/** How many results the benchmark counts for, before real work outweighs it. */
-const PRIOR_WEIGHT = 3;
+/**
+ * Models that write code, first choice first. All cheap: the tag is for easier tasks.
+ * Keep them different from the reviewer's models in review.sh.
+ */
+export const CODERS = ["opencode-go/qwen3.8-flash", "opencode-go/glm-5.3-flash", "opencode-go/mimo-v2.6-flash"];
+
 /** A benched model gets another chance after this long. */
 export const BENCH_DAYS = 30;
 /** What an outcome says about the model. `infra` (weekly cap, network) says nothing. */
@@ -45,54 +47,30 @@ export function isBenched(ledger, model, type, now = Date.now()) {
   return failures >= 2 || (last.length === 3 && last.every((r) => r.outcome !== "success"));
 }
 
-/** Chance this model gets the task right, from benchmark, ratings and real results. */
-export function chanceOfSuccess(m, type, ledger, reviews) {
-  // The benchmark is six small puzzles, so even 100% is only weak evidence.
-  let sum = PRIOR_WEIGHT * (0.3 + 0.35 * (m.score ?? 0.5));
-  let weight = PRIOR_WEIGHT;
-  for (const r of reviews) {
-    // Ratings this worker posted are already in the ledger: don't count them twice.
-    if (r.model_key !== m.key || r.tags.includes("factory")) continue;
-    if (!r.tags.includes("edit") && !r.tags.includes(type)) continue;
-    sum += (r.rating - 1) / 4;
-    weight += 1;
-  }
-  for (const r of counted(ledger)) {
-    if (r.model !== m.key) continue;
-    const w = r.type === type ? 2 : 0.5;
-    sum += w * VALUE[r.outcome];
-    weight += w;
-  }
-  return sum / weight;
-}
+/** The first coder that has not been going wrong on this kind of task. */
+export const pickCoder = (results, type, now = Date.now()) => CODERS.find((m) => !isBenched(results, m, type, now));
 
-/** Dollars one attempt costs: the average of real runs, else a typical run at list price. */
-export function costPerAttempt(m, ledger) {
-  const seen = ledger.filter((r) => r.model === m.key && r.cost > 0 && r.outcome !== "infra");
-  if (seen.length) return seen.reduce((s, r) => s + r.cost, 0) / seen.length;
-  const { cost_input: i, cost_output: o } = m;
-  return (80_000 * i + 1_500_000 * i * 0.1 + 20_000 * o) / 1e6;
-}
+/** The reviewer's models, read out of review.sh so the two can't drift apart. */
+export const reviewers = (reviewSh) => [...reviewSh.matchAll(/:-(opencode[\w-]*\/[\w.-]+)\}/g)].map((m) => m[1]);
 
 /**
- * Rank the usable models for a task type, cheapest expected total first:
- *   attempt cost + (chance of a bad result x REWORK_COST)
- * so a cheap model that keeps failing loses to a dearer one that doesn't.
+ * Results live in GitHub comments, as a hidden line. The last one for an id wins.
+ * The repo is public, so only the owner's comments count.
  */
-export function rankModels({ models, reviews, ledger, type, now = Date.now() }) {
-  const newest = Math.max(0, ...models.map((m) => m.last_seen));
-  return models
-    .filter((m) => m.last_seen === newest) // still offered by OpenCode
-    .filter((m) => m.status === "ok" && m.cost_input !== null && m.cost_output !== null)
-    // Some evidence first: a benchmark, a rating or a real result.
-    .filter((m) => m.score !== null || m.avg_rating !== null || ledger.some((r) => r.model === m.key))
-    .filter((m) => !isBenched(ledger, m.key, type, now))
-    .map((m) => {
-      const chance = chanceOfSuccess(m, type, ledger, reviews);
-      const cost = costPerAttempt(m, ledger);
-      return { model: m.key, chance, cost, expected: cost + (1 - chance) * REWORK_COST };
-    })
-    .sort((a, b) => a.expected - b.expected);
+const MARK = "<!-- opencode-result ";
+export const resultTag = (row) => `${MARK}${JSON.stringify(row).replaceAll("--", "\\u002d\\u002d")} -->`;
+export function readResults(comments, owner) {
+  const byId = new Map();
+  for (const c of comments) {
+    if (c.user.login !== owner) continue;
+    const at = c.body.lastIndexOf(MARK);
+    if (at < 0) continue;
+    try {
+      const r = JSON.parse(c.body.slice(at + MARK.length, c.body.indexOf(" -->", at)));
+      byId.set(r.id, r);
+    } catch { /* edited by hand: ignore it */ }
+  }
+  return [...byId.values()];
 }
 
 /** Files an OpenCode run may never change: hand the task to Claude instead. */
