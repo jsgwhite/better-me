@@ -8,8 +8,8 @@ agents decide implementation details and propose what comes next.
 
 | Role | When (NZ time) | What it does | Prompt |
 |---|---|---|---|
-| Worker | 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
-| Reviewer | 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
+| Worker | 01:07, 05:07, 10:07, 15:07, 21:07 daily | Fixes review feedback on its open PRs; if under the WIP limit, takes one `agent:ready` issue and opens a draft PR | `.claude/factory/worker.md` |
+| Reviewer | 06:37, 11:37, 16:37, 22:37 daily | Reviews agent PRs that have new commits since its last review | `.claude/factory/reviewer.md` |
 | Digest | 08:13 daily | Posts a summary of the last 24 hours to the pinned digest issue | `.claude/factory/digest.md` |
 | OpenCode worker | 10:37, 15:37, 21:37 on Jason's Mac, once installed | Does up to two `agent:ready` issues also labelled `agent:opencode`, with a cheap OpenCode model; opens a draft PR | `.claude/factory/opencode/dev.mjs` |
 | OpenCode reviewer (experiment) | 11:52, 16:52, 22:52 on Jason's Mac | Cheap second-opinion review of the same PRs, for comparison | `.claude/factory/opencode/review.sh` |
