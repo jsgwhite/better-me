@@ -188,6 +188,18 @@ function RoutineCard({
   const [anchor, setAnchor] = useState(routine.anchor ?? "");
   const [newKind, setNewKind] = useState<StepKind>("intention");
   const [confirmDel, setConfirmDel] = useState(false);
+  // Re-seed an input whenever its SAVED value changes (a save's refresh lands
+  // after the action resolves, so the props can lag the click that reopened
+  // the editor). Adjusting state during render is React's documented pattern
+  // for "reset state when a prop changes"; it never clobbers typing, because
+  // the saved value only changes after a blur has sent that same text.
+  const savedAnchor = routine.anchor ?? "";
+  const [seeded, setSeeded] = useState({ name: routine.name, anchor: savedAnchor });
+  if (seeded.name !== routine.name || seeded.anchor !== savedAnchor) {
+    if (seeded.name !== routine.name) setName(routine.name);
+    if (seeded.anchor !== savedAnchor) setAnchor(savedAnchor);
+    setSeeded({ name: routine.name, anchor: savedAnchor });
+  }
   /**
    * Open or close the editor, starting it from the SAVED values each time, so
    * a skipped (blank) or rejected rename never leaves the header and the
@@ -241,10 +253,10 @@ function RoutineCard({
         <button
           type="button"
           onClick={toggle}
-          // while a save is in flight the props are stale until the refresh
-          // lands; reopening now would seed the inputs from them and a later
-          // blur could write the old name back
-          disabled={pending}
+          // never disabled while a save is pending: mousedown on "Done
+          // editing" blurs an input, which starts a save, and a disabled
+          // button would then drop the click. Stale props are handled by the
+          // re-seed above instead.
           aria-label={`${open ? "Done editing" : "Edit"} ${routine.name}`}
           aria-expanded={open}
           // only point at the editor while it is rendered (no dangling IDREF)

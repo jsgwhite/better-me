@@ -24,7 +24,8 @@ test("R1 a routine built in the builder persists across a reload", async ({ page
   await expect(page.locator("input[id^='name-']")).toHaveCount(0);
 
   // clean up so the demo world doesn't accumulate blanks across runs
-  await page.getByRole("button", { name: /^Edit / }).last().click();
+  // by name, so a different store order can never delete a seeded routine
+  await page.getByRole("button", { name: "Edit New routine", exact: true }).click();
   await page.getByRole("button", { name: "Delete routine" }).click();
   await page.getByRole("button", { name: "Yes, delete" }).click();
   await expect(runs()).toHaveCount(before);
@@ -121,6 +122,26 @@ test("R4 Routines is reached from the rail, opens closed, expands to edit, and r
   await expect(main.locator("input[id^='name-']")).toHaveCount(1);
   await done.click();
   await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+
+  // edit the cue, then ONE click on Done editing closes the editor (the blur
+  // save must not swallow the click), and the edit is saved
+  await edit.click();
+  const cue = main.locator("input[id^='anchor-']");
+  const original = await cue.inputValue();
+  const changed = `${original} (e2e)`.trim();
+  await cue.fill(changed);
+  const saved = page.waitForResponse((r) => r.request().method() === "POST");
+  await main.getByRole("button", { name: /^Done editing / }).click();
+  await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+  await saved;
+  await edit.click();
+  await expect(main.locator("input[id^='anchor-']")).toHaveValue(changed);
+  // put the demo world back
+  await main.locator("input[id^='anchor-']").fill(original);
+  const restored = page.waitForResponse((r) => r.request().method() === "POST");
+  await main.getByRole("button", { name: /^Done editing / }).click();
+  await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+  await restored;
 
   // and running one still works from here
   await main.getByRole("link", { name: "Run" }).first().click();
