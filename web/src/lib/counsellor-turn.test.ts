@@ -157,21 +157,21 @@ describe("the validator rejects what the app refuses to say", () => {
     );
   });
 
-  it("rejects a routine bundling more habits than a day could hold", () => {
-    rejects(
-      {
-        suggestion: {
-          kind: "routine",
-          statement: "Morning routine",
-          rationale: "a shared starting point",
-          items: ["a", "b", "c", "d", "e", "f"],
-        },
+  it("accepts a long routine: the person decides how many habits", () => {
+    const items = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    const t = validateTurn({
+      ...ok,
+      suggestion: {
+        kind: "routine",
+        statement: "Morning routine",
+        rationale: "a shared starting point",
+        items,
       },
-      "suggestion",
-    );
+    });
+    expect(t.suggestion?.items).toEqual(items);
   });
 
-  it("allows a routine within the item cap", () => {
+  it("allows a short routine", () => {
     const t = validateTurn({
       ...ok,
       suggestion: {
@@ -204,7 +204,7 @@ describe("parsing", () => {
       .toThrow(TurnRejected);
   });
 
-  it("caps a routine's items at the model's own limit rather than trusting it", () => {
+  it("keeps every routine item rather than quietly trimming the list", () => {
     const raw = JSON.stringify({
       reflection: "You want more structure in the mornings.",
       question: "What would that structure need to include?",
@@ -217,7 +217,7 @@ describe("parsing", () => {
       },
     });
     const t = parseTurn(raw, { model: "m", modality: null });
-    expect(t.suggestion?.items?.length).toBeLessThanOrEqual(5);
+    expect(t.suggestion?.items).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
   });
 
   it("drops a suggestion with an unknown kind rather than inventing one", () => {
@@ -359,7 +359,7 @@ describe("the prompt", () => {
       previousQuestions: [],
     });
     expect(p).toContain('"goal" | "habit" | "routine"');
-    expect(p).toMatch(/never propose more than \d+ habits/);
+    expect(p).toMatch(/they decide how many habits it holds/);
   });
 
   it("drops the suggestion schema and tells the model not to propose one when off", () => {
