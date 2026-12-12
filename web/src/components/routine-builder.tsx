@@ -214,14 +214,18 @@ function RoutineCard({
 
   const editorId = `editor-${routine.id}`;
 
+  const headingId = `routine-${routine.id}`;
+
   return (
-    <section
-      aria-label={routine.name}
+    // an article named by its heading, not a region landmark named by a
+    // user-typed string (two routines with one name would repeat a landmark)
+    <article
+      aria-labelledby={headingId}
       className="rounded-lg border border-neutral-700 bg-neutral-950 p-5"
     >
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-medium text-neutral-100">
+          <h2 id={headingId} className="text-[15px] font-medium text-neutral-100">
             {routine.name}
           </h2>
           <p className="mt-0.5 text-[11px] uppercase tracking-wide text-neutral-400">
@@ -237,15 +241,21 @@ function RoutineCard({
         <button
           type="button"
           onClick={toggle}
+          // while a save is in flight the props are stale until the refresh
+          // lands; reopening now would seed the inputs from them and a later
+          // blur could write the old name back
+          disabled={pending}
+          aria-label={`${open ? "Done editing" : "Edit"} ${routine.name}`}
           aria-expanded={open}
           // only point at the editor while it is rendered (no dangling IDREF)
           aria-controls={open ? editorId : undefined}
-          className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:border-neutral-500"
+          className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:border-neutral-500 disabled:opacity-50"
         >
           {open ? "Done editing" : "Edit"}
         </button>
         <Link
           href={`/goals/routines/${routine.id}/run`}
+          aria-label={`Run ${routine.name}`}
           className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600"
         >
           Run
@@ -453,6 +463,6 @@ function RoutineCard({
           )}
         </div>
       )}
-    </section>
+    </article>
   );
 }

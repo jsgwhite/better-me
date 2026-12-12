@@ -24,7 +24,7 @@ test("R1 a routine built in the builder persists across a reload", async ({ page
   await expect(page.locator("input[id^='name-']")).toHaveCount(0);
 
   // clean up so the demo world doesn't accumulate blanks across runs
-  await page.getByRole("button", { name: "Edit", exact: true }).last().click();
+  await page.getByRole("button", { name: /^Edit / }).last().click();
   await page.getByRole("button", { name: "Delete routine" }).click();
   await page.getByRole("button", { name: "Yes, delete" }).click();
   await expect(runs()).toHaveCount(before);
@@ -47,7 +47,7 @@ test("R2 the builder has no critical or serious a11y violations, closed and open
 
   await scan("closed");
   // the editor (name, When, steps, Delete) is scanned too, not only the cards
-  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Edit / }).first().click();
   await expect(page.locator("input[id^='name-']")).toHaveCount(1);
   await scan("open");
 });
@@ -113,7 +113,7 @@ test("R4 Routines is reached from the rail, opens closed, expands to edit, and r
   const main = page.locator("main");
   await expect(main.getByRole("heading", { name: "Point the day somewhere" })).toBeVisible();
   await expect(main.locator("input[id^='name-']")).toHaveCount(0);
-  const edit = main.getByRole("button", { name: "Edit", exact: true }).first();
+  const edit = main.getByRole("button", { name: /^Edit / }).first();
   await expect(edit).toHaveAttribute("aria-expanded", "false");
   await edit.click();
   const done = main.getByRole("button", { name: "Done editing" });

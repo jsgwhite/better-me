@@ -74,9 +74,11 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
 /**
  * Is this entry the current page?
  *
- * Exact match for "/" and for any entry that has children — a section head
- * must not light up merely because you are on one of its children, or Home
- * would be current everywhere.
+ * - "/" (Home) is current only on "/" itself, or it would light up everywhere.
+ * - An entry with `notUnder` is never current on those paths or below them.
+ *   That is how two overlapping entries are told apart: Habits (`/goals`) lists
+ *   `/goals/routines` in `notUnder`, so only Routines lights up there.
+ * - Otherwise the entry is current on its own href and on any path below it.
  */
 export function isCurrent(item: NavItem, pathname: string): boolean {
   if (item.href === "/") return pathname === "/";
