@@ -72,8 +72,14 @@ export function RoutineBuilder({
     });
   }
 
+  /**
+   * Run a write, then re-read. `openCreated` opens the routine whose id the
+   * action returns; only "Add a blank routine" passes it, so a suggested
+   * routine or a new step never opens a card unasked.
+   */
   function run(
     action: () => Promise<{ saved: boolean; reason?: string; id?: string }>,
+    { openCreated = false }: { openCreated?: boolean } = {},
   ) {
     setProblem(null);
     start(async () => {
@@ -82,7 +88,7 @@ export function RoutineBuilder({
         setProblem(r.reason ?? "it did not save");
         return;
       }
-      if (r.id) {
+      if (openCreated && r.id) {
         const created = r.id;
         setOpenIds((prev) => new Set(prev).add(created));
       }
@@ -148,8 +154,9 @@ export function RoutineBuilder({
         type="button"
         disabled={pending}
         onClick={() =>
-          run(() =>
-            createRoutine({ name: "New routine", part: "other", remind: false }),
+          run(
+            () => createRoutine({ name: "New routine", part: "other", remind: false }),
+            { openCreated: true },
           )
         }
         className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
@@ -181,6 +188,18 @@ function RoutineCard({
   const [anchor, setAnchor] = useState(routine.anchor ?? "");
   const [newKind, setNewKind] = useState<StepKind>("intention");
   const [confirmDel, setConfirmDel] = useState(false);
+  /**
+   * Open or close the editor, starting it from the SAVED values each time, so
+   * a skipped (blank) or rejected rename never leaves the header and the
+   * reopened input disagreeing, and a half-confirmed delete is never waiting.
+   */
+  function toggle() {
+    setName(routine.name);
+    setAnchor(routine.anchor ?? "");
+    setConfirmDel(false);
+    onToggle();
+  }
+
   const ordered = [...steps].sort(
     (a, b) => steps.indexOf(a) - steps.indexOf(b),
   );
@@ -217,9 +236,10 @@ function RoutineCard({
         </div>
         <button
           type="button"
-          onClick={onToggle}
+          onClick={toggle}
           aria-expanded={open}
-          aria-controls={editorId}
+          // only point at the editor while it is rendered (no dangling IDREF)
+          aria-controls={open ? editorId : undefined}
           className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:border-neutral-500"
         >
           {open ? "Done editing" : "Edit"}

@@ -30,18 +30,41 @@ test("R1 a routine built in the builder persists across a reload", async ({ page
   await expect(runs()).toHaveCount(before);
 });
 
-test("R2 the builder has no critical or serious a11y violations", async ({ page }) => {
+test("R2 the builder has no critical or serious a11y violations, closed and open", async ({ page }) => {
   await page.goto("/goals/routines");
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
-    .analyze();
-  const bad = results.violations.filter(
-    (v) => v.impact === "critical" || v.impact === "serious",
+  const scan = async (state: string) => {
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const bad = results.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious",
+    );
+    if (bad.length) {
+      console.error(state, bad.map((v) => `${v.impact}: ${v.id} — ${v.help}`).join("\n"));
+    }
+    expect(bad, state).toHaveLength(0);
+  };
+
+  await scan("closed");
+  // the editor (name, When, steps, Delete) is scanned too, not only the cards
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await expect(page.locator("input[id^='name-']")).toHaveCount(1);
+  await scan("open");
+});
+
+test("R2b the Routines page states facts, never a score or a shortfall", async ({ page }) => {
+  // moved here from the old Habits strip test (G1c) when the strip went (#90)
+  await page.goto("/goals/routines");
+  const main = page.locator("main");
+  await expect(main.getByRole("link", { name: "Run" }).first()).toHaveAttribute(
+    "href",
+    /\/goals\/routines\/[\w-]+\/run$/,
   );
-  if (bad.length) {
-    console.error(bad.map((v) => `${v.impact}: ${v.id} — ${v.help}`).join("\n"));
+  const text = (await main.innerText()).toLowerCase();
+  expect(text).not.toMatch(/\b0 of \d+\b/);
+  for (const w of ["streak", "overdue", "well done", "keep it up"]) {
+    expect(text).not.toContain(w);
   }
-  expect(bad).toHaveLength(0);
 });
 
 test("R3 the runner walks a routine to a recap that scores nothing", async ({ page }) => {
