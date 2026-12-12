@@ -18,7 +18,7 @@
  * live-model evals, which are out of scope here (issue #67).
  */
 import { describe, expect, it } from "vitest";
-import { buildTurnPrompt, parseTurn, TurnRejected, MAX_ROUTINE_ITEMS } from "@/lib/counsellor-turn";
+import { buildTurnPrompt, parseTurn, TurnRejected } from "@/lib/counsellor-turn";
 import { buildEntityProposalPrompt, parseEntityProposal, EntityProposalRejected } from "@/lib/entity-proposal";
 import { newLiveSession, advance } from "@/lib/live-session";
 import { DEFAULT_SETUP } from "@/lib/session-setup";
@@ -40,7 +40,8 @@ const CONTRACT = {
     "The question must be a real question ending in '?'.",
   ],
   counsellorTurnSuggestionsOn: [
-    `never propose more than ${MAX_ROUTINE_ITEMS} habits`,
+    "they decide how many habits it holds",
+    "Do not pad it with habits they did not mention.",
     "do not\n  invent a target",
   ],
   counsellorTurnSuggestionsOff: ["suggestions are off this session — always null"],

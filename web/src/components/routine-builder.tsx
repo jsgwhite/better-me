@@ -20,6 +20,8 @@ import {
   reorderSteps,
   startFromDefault,
 } from "@/app/goals/routine-actions";
+import { NoticeBox } from "@/components/notice-box";
+import { routineMayBeALot, routineSizeNote } from "@/lib/routine-size";
 
 const KIND_LABEL: Record<StepKind, string> = {
   intention: "Set an intention",
@@ -159,6 +161,10 @@ function RoutineCard({
     (a, b) => steps.indexOf(a) - steps.indexOf(b),
   );
 
+  // Habits in this routine = its "Log a habit" steps. Past the threshold the
+  // person sees a gentle note; nothing stops them adding more.
+  const habitCount = ordered.filter((s) => s.kind === "measure").length;
+
   function move(i: number, dir: -1 | 1) {
     const ids = ordered.map((s) => s.id);
     const j = i + dir;
@@ -281,6 +287,12 @@ function RoutineCard({
             </li>
           ))}
         </ul>
+      )}
+
+      {routineMayBeALot(habitCount) && (
+        <NoticeBox tone="warning" className="mb-3">
+          {routineSizeNote(habitCount)}
+        </NoticeBox>
       )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
