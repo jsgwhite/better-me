@@ -64,10 +64,11 @@ Product
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
   title to return before scanning (#66); the app-side gap itself is not changed.
 
-- The routine for now uses the server's local clock, like `today()`. After
-  midnight (00:00 to 03:59) it is still "evening" but coverage is read against
-  the new date, so an evening routine done before midnight shows again. The
-  Supabase move will need the client's time zone for both.
+- The routine for now uses the server's local clock, like `today()`. From 00:00
+  to 03:59 it is still "evening", and the pick reads coverage against the
+  previous date (`coverageDate`), so an evening routine done at 22:00 is not
+  offered again after midnight. The Supabase move will need the client's time
+  zone for both.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),
 fine-tuning.

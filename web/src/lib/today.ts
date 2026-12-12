@@ -15,6 +15,7 @@
  * summary modules, which still take `today` as a parameter and are unchanged.
  */
 import { TODAY } from "./fixtures";
+import { HHMM } from "./routines";
 
 /** True when the store was seeded with the demo fixtures. */
 export function isDemoSeed(): boolean {
@@ -40,7 +41,7 @@ export function today(): string {
  */
 export function now(): Date {
   const clock = process.env.BETTER_ME_CLOCK;
-  if (isDemoSeed() && clock && /^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) {
+  if (isDemoSeed() && clock && HHMM.test(clock)) {
     const [y, mo, d] = TODAY.split("-").map(Number);
     const [h, m] = clock.split(":").map(Number);
     return new Date(y, mo - 1, d, h, m);

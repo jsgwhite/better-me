@@ -79,6 +79,17 @@ export function isTrackable(routine: Routine, steps: RoutineStep[]): boolean {
   return steps.some((s) => s.routineId === routine.id && contributes(s));
 }
 
+/**
+ * Names of routines that have steps, but none whose result is saved (only sit /
+ * talk), so the data can't show whether they ran today. Routines with no steps
+ * at all are left out: "only meditate or talk steps" would be untrue of them.
+ */
+export function untrackableNames(routines: Routine[], steps: RoutineStep[]): string[] {
+  return routines
+    .filter((r) => steps.some((s) => s.routineId === r.id) && !isTrackable(r, steps))
+    .map((r) => r.name);
+}
+
 /** The part of the day a clock time falls in. */
 export type DayPart = "morning" | "afternoon" | "evening";
 
@@ -88,6 +99,24 @@ const EVENING_FROM = 17 * 60; // 17:00, through midnight, up to 03:59
 
 function minutesOf(now: Date): number {
   return now.getHours() * 60 + now.getMinutes();
+}
+
+/** 'YYYY-MM-DD' one calendar day earlier (local, so DST-safe). */
+function dayBefore(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(y, m - 1, d - 1);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+}
+
+/**
+ * The date whose rows say whether a routine is done "this part of the day".
+ * From 00:00 to 03:59 it is still the evening that began yesterday, so an
+ * evening routine done at 22:00 counts until 04:00 instead of being offered
+ * again after midnight.
+ */
+export function coverageDate(today: string, now: Date): string {
+  return minutesOf(now) < MORNING_FROM ? dayBefore(today) : today;
 }
 
 /** morning 04:00–11:59, afternoon 12:00–16:59, evening 17:00–03:59. */
@@ -130,6 +159,8 @@ export type RoutineForNow =
  * routine is used. A morning routine is never returned in the evening.
  * Routines that can't be seen in the data are never picked (see isTrackable).
  *
+ * Before 04:00 coverage is read against the previous date (`coverageDate`).
+ *
  * `now` is passed in, never read here, so the boundaries are testable.
  */
 export function routineForNow(
@@ -139,6 +170,7 @@ export function routineForNow(
   now: Date,
 ): RoutineForNow {
   const part = dayPartAt(now);
+  ctx = { ...ctx, today: coverageDate(ctx.today, now) };
   const trackable = routines.filter((r) => isTrackable(r, steps));
   if (trackable.length === 0) return { kind: "no-routines", part };
   const open = trackable.filter((r) => !coversToday(r, steps, ctx));

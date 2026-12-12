@@ -67,7 +67,11 @@ export async function updateRoutine(
 ): Promise<WriteResult> {
   if ("timeOfDay" in patch) {
     // roughly when: 24-hour HH:MM, or blank to clear it (stored as NULL)
-    const t = (patch.timeOfDay ?? "").trim();
+    const raw: unknown = patch.timeOfDay ?? "";
+    if (typeof raw !== "string") {
+      return { saved: false, reason: "Use a 24-hour time like 21:30, or leave it blank." };
+    }
+    const t = raw.trim();
     if (t && !HHMM.test(t)) {
       return { saved: false, reason: "Use a 24-hour time like 21:30, or leave it blank." };
     }

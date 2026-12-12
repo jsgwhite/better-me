@@ -90,7 +90,9 @@ export function RoutinesStrip({
                     </span>
                   )}
                   <span className="mt-0.5 block text-[11px] text-neutral-400">
-                    {!trackable
+                    {count === 0
+                      ? "no steps yet"
+                      : !trackable
                       ? "no step saves anything, so the app can't tell"
                       : covered
                         ? "done today"

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  coverageDate,
   coversToday,
   dayPartAt,
   isTrackable,
   routineForNow,
+  untrackableNames,
   type CoverageContext,
 } from "./routine-coverage";
 import type { Routine, RoutineStep } from "./routines";
@@ -138,5 +140,39 @@ describe("routineForNow", () => {
     const st2: RoutineStep[] = [...st, { id: "e4s", routineId: "e4", kind: "lookback" }];
     const r = routineForNow([untimed, u2], st2, ctx(), at("19:00"));
     expect(r.kind === "routine" && r.routine.id).toBe("e3");
+  });
+});
+
+describe("after midnight it is still last night's evening", () => {
+  // TODAY is the 10th; at 00:30 on the 10th the evening began on the 9th
+  const doneLastNight = ctx({
+    stepResponses: [{ stepId: "es", observedOn: "2026-09-09", text: "x" }],
+  });
+
+  it("reads coverage against the previous date before 04:00", () => {
+    expect(coverageDate(TODAY, at("00:30"))).toBe("2026-09-09");
+    expect(coverageDate(TODAY, at("03:59"))).toBe("2026-09-09");
+    expect(coverageDate(TODAY, at("04:00"))).toBe(TODAY);
+    expect(coverageDate("2026-03-01", at("01:00"))).toBe("2026-02-28");
+  });
+
+  it("does not offer an evening routine done at 22:00 again at 00:30", () => {
+    const r = routineForNow([evening], rSteps, doneLastNight, at("00:30"));
+    expect(r).toEqual({ kind: "all-covered", part: "evening" });
+  });
+
+  it("a row from last night does not cover this morning", () => {
+    const r = routineForNow([morning], rSteps, ctx({
+      stepResponses: [{ stepId: "ms", observedOn: "2026-09-09", text: "x" }],
+    }), at("07:00"));
+    expect(r.kind === "routine" && r.routine.id).toBe("m");
+  });
+});
+
+describe("untrackableNames", () => {
+  it("names sit/talk-only routines but never a routine with no steps", () => {
+    const blank: Routine = { id: "b", name: "New routine", part: "other", remind: false };
+    expect(untrackableNames([quiet, blank, evening], rSteps)).toEqual(["Just sit"]);
+    expect(untrackableNames([blank], rSteps)).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
 import { PiemHomePanel } from "@/components/piem-home-panel";
 import { AddNote } from "@/components/add-note";
-import { isTrackable, routineForNow } from "@/lib/routine-coverage";
+import { routineForNow, untrackableNames } from "@/lib/routine-coverage";
 import { plannedLine, untrackedLine, type Routine } from "@/lib/routines";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
@@ -92,9 +92,7 @@ export default async function Home() {
     entries, piemRatings, stepResponses, today: today(),
   }, now());
   const nextRoutine = forNow.kind === "routine" ? forNow.routine : null;
-  const untracked = untrackedLine(
-    routines.filter((r) => !isTrackable(r, routineSteps)).map((r) => r.name),
-  );
+  const untracked = untrackedLine(untrackableNames(routines, routineSteps));
 
   return (
     <div className="mx-auto max-w-3xl space-y-10 p-8">
