@@ -65,9 +65,12 @@ Product
   title to return before scanning (#66); the app-side gap itself is not changed.
 
 - The routine for now uses the server's local clock, like `today()`. From 00:00
-  to 03:59 it is still "evening", and the pick reads coverage against the
-  previous date (`coverageDate`), so an evening routine done at 22:00 is not
-  offered again after midnight. The Supabase move will need the client's time
+  to 03:59 it is still "evening", and coverage reads rows from both the
+  previous date and today (`coverageAt`), so an evening routine done at 22:00
+  or at 00:30 is not offered again after midnight. Known limit: rows carry a
+  date, not a time, so a routine run at 00:30 also counts as done for that
+  calendar day's evening. In the demo seed "now" is always a time on the
+  fixture date (21:00 unless `BETTER_ME_CLOCK` is set). The Supabase move will need the client's time
   zone for both.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),

@@ -35,13 +35,17 @@ export function today(): string {
 
 /**
  * The app's idea of "now", for choosing the routine that fits this part of the
- * day. Real local time, except in the demo seed when `BETTER_ME_CLOCK` ('HH:MM')
- * is set: then it is that time on the fixture date, so the e2e gates see the
- * same routine whatever the wall clock says.
+ * day. Real local time, except in the demo seed: there "today" is the fixture
+ * date, so "now" is a time on that date too — `BETTER_ME_CLOCK` ('HH:MM') if set
+ * (the e2e gates use it), otherwise DEMO_CLOCK. Mixing the real clock with the
+ * fixture date would, at 02:00, read coverage from a day with no rows.
  */
+const DEMO_CLOCK = "21:00";
+
 export function now(): Date {
-  const clock = process.env.BETTER_ME_CLOCK;
-  if (isDemoSeed() && clock && HHMM.test(clock)) {
+  if (isDemoSeed()) {
+    const env = process.env.BETTER_ME_CLOCK;
+    const clock = env && HHMM.test(env) ? env : DEMO_CLOCK;
     const [y, mo, d] = TODAY.split("-").map(Number);
     const [h, m] = clock.split(":").map(Number);
     return new Date(y, mo - 1, d, h, m);

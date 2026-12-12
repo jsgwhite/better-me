@@ -19,7 +19,7 @@ import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
 import { PiemHomePanel } from "@/components/piem-home-panel";
 import { AddNote } from "@/components/add-note";
-import { routineForNow, untrackableNames } from "@/lib/routine-coverage";
+import { coverageDate, routineForNow, untrackableNames } from "@/lib/routine-coverage";
 import { plannedLine, untrackedLine, type Routine } from "@/lib/routines";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
@@ -88,9 +88,12 @@ export default async function Home() {
 
   // the routine that fits now: not covered by today's rows and meant for this
   // part of the day (routine-coverage.ts) — a fact, never a deadline.
+  const clock = now();
   const forNow = routineForNow(routines, routineSteps, {
     entries, piemRatings, stepResponses, today: today(),
-  }, now());
+  }, clock);
+  // before 04:00 coverage is last night's evening, so don't call it "today"
+  const coverWhen = coverageDate(today(), clock) === today() ? "today's" : "tonight's";
   const nextRoutine = forNow.kind === "routine" ? forNow.routine : null;
   const untracked = untrackedLine(untrackableNames(routines, routineSteps));
 
@@ -193,9 +196,9 @@ export default async function Home() {
         ) : (
           <p className="text-sm text-neutral-400">
             {forNow.kind === "all-covered"
-              ? "Every routine that today's entries can show is covered. "
+              ? `Every routine that ${coverWhen} entries can show is covered. `
               : forNow.kind === "none-fits"
-                ? `None of the routines not yet covered today is for the ${forNow.part}. `
+                ? `None of the routines not yet covered ${coverWhen === "today's" ? "today" : "tonight"} is for the ${forNow.part}. `
                 : ""}
             Run one any time from{" "}
             <Link

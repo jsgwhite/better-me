@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  coverageAt,
   coverageDate,
   coversToday,
   dayPartAt,
@@ -159,6 +160,26 @@ describe("after midnight it is still last night's evening", () => {
   it("does not offer an evening routine done at 22:00 again at 00:30", () => {
     const r = routineForNow([evening], rSteps, doneLastNight, at("00:30"));
     expect(r).toEqual({ kind: "all-covered", part: "evening" });
+  });
+
+  it("does not offer an evening routine run at 00:30 again (rows saved under today)", () => {
+    const ranAfterMidnight = ctx({
+      stepResponses: [{ stepId: "es", observedOn: TODAY, text: "x" }],
+    });
+    const r = routineForNow([evening], rSteps, ranAfterMidnight, at("00:30"));
+    expect(r).toEqual({ kind: "all-covered", part: "evening" });
+  });
+
+  it("coverageAt counts both dates before 04:00 and only today after", () => {
+    const before = coverageAt(ctx(), at("01:00"));
+    expect(before.today).toBe("2026-09-09");
+    expect(before.alsoOn).toBe(TODAY);
+    const after = coverageAt(ctx(), at("04:00"));
+    expect(after.today).toBe(TODAY);
+    expect(after.alsoOn).toBeUndefined();
+    // a row two days back never counts
+    const old = ctx({ stepResponses: [{ stepId: "es", observedOn: "2026-09-08", text: "x" }] });
+    expect(coversToday(evening, rSteps, coverageAt(old, at("00:30")))).toBe(false);
   });
 
   it("a row from last night does not cover this morning", () => {

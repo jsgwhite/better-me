@@ -21,6 +21,16 @@ export interface CoverageContext {
   piemRatings: PiemRating[];
   stepResponses: StepResponse[];
   today: string;
+  /**
+   * A second date whose rows also count. Set only by `coverageAt` before
+   * 04:00: the evening began yesterday, but the runner saves under the new
+   * calendar date, so rows from either date cover it.
+   */
+  alsoOn?: string;
+}
+
+function onDay(date: string, ctx: CoverageContext): boolean {
+  return date === ctx.today || (ctx.alsoOn != null && date === ctx.alsoOn);
 }
 
 /** The kinds whose being-done-today can be read from stored rows. */
@@ -35,22 +45,22 @@ function contributes(step: RoutineStep): boolean {
 }
 
 function stepCoveredToday(step: RoutineStep, ctx: CoverageContext): boolean {
-  const { entries, piemRatings, stepResponses, today } = ctx;
+  const { entries, piemRatings, stepResponses } = ctx;
   switch (step.kind) {
     case "measure":
       // a specific metric, or (metricId null) "the whole log" — any entry today
       return entries.some(
         (e) =>
-          e.observedOn === today &&
+          onDay(e.observedOn, ctx) &&
           (step.metricId == null || e.metricId === step.metricId),
       );
     case "piem":
-      return piemRatings.some((r) => r.observedOn === today);
+      return piemRatings.some((r) => onDay(r.observedOn, ctx));
     case "intention":
     case "question":
     case "lookback":
       return stepResponses.some(
-        (r) => r.stepId === step.id && r.observedOn === today,
+        (r) => r.stepId === step.id && onDay(r.observedOn, ctx),
       );
     default:
       return false; // sit / talk persist nothing
@@ -119,6 +129,18 @@ export function coverageDate(today: string, now: Date): string {
   return minutesOf(now) < MORNING_FROM ? dayBefore(today) : today;
 }
 
+/**
+ * The coverage context for "this part of the day" at `now`. Before 04:00 rows
+ * from both last night's date and the new calendar date count: a routine run
+ * at 22:00 is saved under yesterday, one run at 00:30 under today, and both
+ * belong to the same evening. Home and the Habits strip both read through this,
+ * so a row's "done" and the routine for now always agree.
+ */
+export function coverageAt(ctx: CoverageContext, now: Date): CoverageContext {
+  const date = coverageDate(ctx.today, now);
+  return date === ctx.today ? ctx : { ...ctx, today: date, alsoOn: ctx.today };
+}
+
 /** morning 04:00–11:59, afternoon 12:00–16:59, evening 17:00–03:59. */
 export function dayPartAt(now: Date): DayPart {
   const m = minutesOf(now);
@@ -159,7 +181,8 @@ export type RoutineForNow =
  * routine is used. A morning routine is never returned in the evening.
  * Routines that can't be seen in the data are never picked (see isTrackable).
  *
- * Before 04:00 coverage is read against the previous date (`coverageDate`).
+ * Before 04:00 coverage is read against the previous date and today together
+ * (`coverageAt`).
  *
  * `now` is passed in, never read here, so the boundaries are testable.
  */
@@ -170,7 +193,7 @@ export function routineForNow(
   now: Date,
 ): RoutineForNow {
   const part = dayPartAt(now);
-  ctx = { ...ctx, today: coverageDate(ctx.today, now) };
+  ctx = coverageAt(ctx, now);
   const trackable = routines.filter((r) => isTrackable(r, steps));
   if (trackable.length === 0) return { kind: "no-routines", part };
   const open = trackable.filter((r) => !coversToday(r, steps, ctx));

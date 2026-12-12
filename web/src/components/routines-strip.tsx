@@ -11,6 +11,7 @@ import {
   type RoutineStep,
 } from "@/lib/routines";
 import {
+  coverageAt,
   coversToday,
   isTrackable,
   routineForNow,
@@ -36,6 +37,10 @@ export function RoutinesStrip({
 }) {
   const forNow = routineForNow(routines, steps, ctx, now);
   const next = forNow.kind === "routine" ? forNow.routine : null;
+  // the same dates the pick reads, so "done" and "for now" never disagree;
+  // before 04:00 that is last night's evening, so say "tonight"
+  const cov = coverageAt(ctx, now);
+  const when = cov.alsoOn != null ? "tonight" : "today";
 
   return (
     <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
@@ -71,10 +76,10 @@ export function RoutinesStrip({
       ) : (
         <ul className="divide-y divide-neutral-900 rounded border border-neutral-800">
           {routines.map((r) => {
-            const covered = coversToday(r, steps, ctx);
+            const covered = coversToday(r, steps, cov);
             const trackable = isTrackable(r, steps);
             const planned = plannedLine(r.timeOfDay);
-            const isNext = next?.id === r.id;
+            const isNext = !covered && next?.id === r.id;
             const count = steps.filter((s) => s.routineId === r.id).length;
             return (
               <li key={r.id} className="flex items-center gap-3 px-3 py-2">
@@ -95,8 +100,8 @@ export function RoutinesStrip({
                       : !trackable
                       ? "no step saves anything, so the app can't tell"
                       : covered
-                        ? "done today"
-                        : "not done today"}
+                        ? `done ${when}`
+                        : `not done ${when}`}
                     {isNext && (
                       <span className="ml-2 rounded border border-neutral-700 px-1.5 text-[10px] text-neutral-300">
                         for now

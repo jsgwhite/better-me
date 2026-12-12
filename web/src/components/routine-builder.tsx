@@ -243,9 +243,20 @@ function RoutineCard({
           type="time"
           value={timeOfDay}
           onChange={(e) => setTimeOfDay(e.target.value)}
-          onBlur={() => {
-            if (timeOfDay !== (routine.timeOfDay ?? ""))
-              run(() => updateRoutine(routine.id, { timeOfDay }));
+          onBlur={(e) => {
+            const saved = routine.timeOfDay ?? "";
+            // a half-typed time reports "" — don't let that clear the saved one
+            if (e.currentTarget.validity.badInput) {
+              setTimeOfDay(saved);
+              return;
+            }
+            if (timeOfDay === saved) return;
+            run(async () => {
+              const r = await updateRoutine(routine.id, { timeOfDay });
+              // rejected: show the time that is actually saved, not the typed one
+              if (!r.saved) setTimeOfDay(saved);
+              return r;
+            });
           }}
           className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-amber-600"
         />
