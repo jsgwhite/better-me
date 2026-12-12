@@ -37,10 +37,12 @@ export function RoutinesStrip({
 }) {
   const forNow = routineForNow(routines, steps, ctx, now);
   const next = forNow.kind === "routine" ? forNow.routine : null;
-  // the same dates the pick reads, so "done" and "for now" never disagree;
-  // before 04:00 that is last night's evening, so say "tonight"
-  const cov = coverageAt(ctx, now);
-  const when = cov.alsoOn != null ? "tonight" : "today";
+  // Before 04:00 an EVENING row reads the same widened dates as the pick
+  // (last night's date and today's) and says "tonight". Morning and anytime
+  // rows keep the plain calendar day and say "today": a morning routine done
+  // yesterday at 07:30 is not "done tonight" at 00:30.
+  const evening = coverageAt(ctx, now);
+  const eveningWhen = evening.alsoOn != null ? "tonight" : "today";
 
   return (
     <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
@@ -76,7 +78,9 @@ export function RoutinesStrip({
       ) : (
         <ul className="divide-y divide-neutral-900 rounded border border-neutral-800">
           {routines.map((r) => {
-            const covered = coversToday(r, steps, cov);
+            const isEvening = r.part === "evening";
+            const covered = coversToday(r, steps, isEvening ? evening : ctx);
+            const when = isEvening ? eveningWhen : "today";
             const trackable = isTrackable(r, steps);
             const planned = plannedLine(r.timeOfDay);
             const isNext = !covered && next?.id === r.id;

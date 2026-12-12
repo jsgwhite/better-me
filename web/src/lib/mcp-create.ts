@@ -104,7 +104,6 @@ export interface RoutinePlan {
   steps: Omit<RoutineStep, "id" | "routineId">[];
 }
 
-
 export function checkRoutine(
   raw: RoutineRaw,
   known: { routines: Pick<Routine, "name">[]; metrics: Metric[] },

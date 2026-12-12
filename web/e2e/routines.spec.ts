@@ -35,17 +35,21 @@ test("R1b 'Roughly when' survives a reload and can be cleared", async ({ page })
     const time = page.getByLabel("Roughly when").last();
     await expect(time).toHaveValue("");
 
+    // wait for the save itself (the blur starts it in a transition, so
+    // networkidle can settle before the POST goes out on a slow runner)
     await time.fill("18:45");
+    let saved = page.waitForResponse((r) => r.request().method() === "POST");
     await time.blur();
+    await saved;
     await expect(time).toHaveValue("18:45");
-    await page.waitForLoadState("networkidle");
     await page.reload();
     await expect(page.getByLabel("Roughly when").last()).toHaveValue("18:45");
 
     // blank clears it
     await page.getByLabel("Roughly when").last().fill("");
+    saved = page.waitForResponse((r) => r.request().method() === "POST");
     await page.getByLabel("Roughly when").last().blur();
-    await page.waitForLoadState("networkidle");
+    await saved;
     await page.reload();
     await expect(page.getByLabel("Roughly when").last()).toHaveValue("");
   } finally {

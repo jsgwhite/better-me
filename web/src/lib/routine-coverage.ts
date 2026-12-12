@@ -133,8 +133,9 @@ export function coverageDate(today: string, now: Date): string {
  * The coverage context for "this part of the day" at `now`. Before 04:00 rows
  * from both last night's date and the new calendar date count: a routine run
  * at 22:00 is saved under yesterday, one run at 00:30 under today, and both
- * belong to the same evening. Home and the Habits strip both read through this,
- * so a row's "done" and the routine for now always agree.
+ * belong to the same evening. Home's pick reads through this, and so do the
+ * Habits strip's evening rows, so an evening row's "done" and the routine for
+ * now always agree (morning and anytime rows keep the plain calendar day).
  */
 export function coverageAt(ctx: CoverageContext, now: Date): CoverageContext {
   const date = coverageDate(ctx.today, now);
