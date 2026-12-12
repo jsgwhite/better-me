@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-10-09. Open this first; everything else in `docs/` is detail.
+**Last updated:** 2026-12-12. Open this first; everything else in `docs/` is detail.
 
 ## Where it stands
 
@@ -17,7 +17,7 @@ planned next stage once the current state is signed off.
 | Area | Routes | Notes |
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
-| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/routines`, `/goals/analysis` | habit logging, month history, routines |
+| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/routines`, `/goals/analysis` | habit logging, month history, routines; Home and the Habits strip show the routine that fits now (`routineForNow`: part of day, then nearest "roughly when" time; sit/talk-only routines are never picked, since nothing they do is saved) |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
 | Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, thread tracking, on-device Whisper journal |
@@ -63,6 +63,11 @@ Product
   can briefly have no `<title>` while the refreshed tree and its streamed metadata
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
   title to return before scanning (#66); the app-side gap itself is not changed.
+
+- The routine for now uses the server's local clock, like `today()`. After
+  midnight (00:00 to 03:59) it is still "evening" but coverage is read against
+  the new date, so an evening routine done before midnight shows again. The
+  Supabase move will need the client's time zone for both.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),
 fine-tuning.

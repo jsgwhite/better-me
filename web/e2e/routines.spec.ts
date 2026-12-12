@@ -28,6 +28,30 @@ test("R1 a routine built in the builder persists across a reload", async ({ page
   await expect(names()).toHaveCount(before);
 });
 
+test("R1b 'Roughly when' survives a reload and can be cleared", async ({ page }) => {
+  await page.goto("/goals/routines");
+  await page.getByRole("button", { name: "Add a blank routine" }).click();
+  const time = page.getByLabel("Roughly when").last();
+  await expect(time).toHaveValue("");
+
+  await time.fill("18:45");
+  await time.blur();
+  await expect(time).toHaveValue("18:45");
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(page.getByLabel("Roughly when").last()).toHaveValue("18:45");
+
+  // blank clears it
+  await page.getByLabel("Roughly when").last().fill("");
+  await page.getByLabel("Roughly when").last().blur();
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(page.getByLabel("Roughly when").last()).toHaveValue("");
+
+  await page.getByRole("button", { name: "Delete routine" }).last().click();
+  await page.getByRole("button", { name: "Yes, delete" }).click();
+});
+
 test("R2 the builder has no critical or serious a11y violations", async ({ page }) => {
   await page.goto("/goals/routines");
   const results = await new AxeBuilder({ page })

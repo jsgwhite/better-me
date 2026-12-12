@@ -31,3 +31,19 @@ export function today(): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/**
+ * The app's idea of "now", for choosing the routine that fits this part of the
+ * day. Real local time, except in the demo seed when `BETTER_ME_CLOCK` ('HH:MM')
+ * is set: then it is that time on the fixture date, so the e2e gates see the
+ * same routine whatever the wall clock says.
+ */
+export function now(): Date {
+  const clock = process.env.BETTER_ME_CLOCK;
+  if (isDemoSeed() && clock && /^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) {
+    const [y, mo, d] = TODAY.split("-").map(Number);
+    const [h, m] = clock.split(":").map(Number);
+    return new Date(y, mo - 1, d, h, m);
+  }
+  return new Date();
+}

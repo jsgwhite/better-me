@@ -45,6 +45,12 @@ test("HP5 the routines card links into /goals/routines", async ({ page }) => {
   await expect(
     card.getByRole("link", { name: /^Run / }),
   ).toHaveAttribute("href", /\/goals\/routines\/[\w-]+\/run$/);
+  // the demo clock is fixed at 21:00 (BETTER_ME_CLOCK): the card offers the
+  // evening routine, never the uncovered morning one, and says "about", not "due"
+  await expect(card).toContainText("This evening: Record how it went");
+  await expect(card).toContainText("planned for about 21:30");
+  await expect(card).not.toContainText("Point the day somewhere");
+  await expect(card).not.toContainText(/\b(due|overdue|late|missed)\b/i);
   await expect(
     card.getByRole("link", { name: "Edit / add" }),
   ).toHaveAttribute("href", "/goals/routines");

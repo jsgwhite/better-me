@@ -1,11 +1,21 @@
 /**
  * The routines strip on the Habits screen: what check-ins you've built, which
- * one is next to run (the first not covered today — a fact, never a nag), and a
- * way to add one. Server component; no client JS.
+ * one fits now (the same `routineForNow` pick as Home — a fact, never a nag),
+ * and a way to add one. Server component; no client JS.
  */
 import Link from "next/link";
-import { anchorLine, type Routine, type RoutineStep } from "@/lib/routines";
-import { coversToday, nextToRun, type CoverageContext } from "@/lib/routine-coverage";
+import {
+  anchorLine,
+  plannedLine,
+  type Routine,
+  type RoutineStep,
+} from "@/lib/routines";
+import {
+  coversToday,
+  isTrackable,
+  routineForNow,
+  type CoverageContext,
+} from "@/lib/routine-coverage";
 
 const PART_LABEL: Record<Routine["part"], string> = {
   morning: "Morning",
@@ -17,12 +27,15 @@ export function RoutinesStrip({
   routines,
   steps,
   ctx,
+  now,
 }: {
   routines: Routine[];
   steps: RoutineStep[];
   ctx: CoverageContext;
+  now: Date;
 }) {
-  const next = nextToRun(routines, steps, ctx);
+  const forNow = routineForNow(routines, steps, ctx, now);
+  const next = forNow.kind === "routine" ? forNow.routine : null;
 
   return (
     <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
@@ -59,6 +72,8 @@ export function RoutinesStrip({
         <ul className="divide-y divide-neutral-900 rounded border border-neutral-800">
           {routines.map((r) => {
             const covered = coversToday(r, steps, ctx);
+            const trackable = isTrackable(r, steps);
+            const planned = plannedLine(r.timeOfDay);
             const isNext = next?.id === r.id;
             const count = steps.filter((s) => s.routineId === r.id).length;
             return (
@@ -67,6 +82,7 @@ export function RoutinesStrip({
                   <span className="text-sm text-neutral-200">{r.name}</span>
                   <span className="ml-2 text-[11px] uppercase tracking-wide text-neutral-400">
                     {PART_LABEL[r.part]} · {count} step{count === 1 ? "" : "s"}
+                    {planned && ` · ${planned.replace("planned for ", "")}`}
                   </span>
                   {anchorLine(r.anchor) && (
                     <span className="mt-0.5 block text-xs text-neutral-300">
@@ -74,10 +90,14 @@ export function RoutinesStrip({
                     </span>
                   )}
                   <span className="mt-0.5 block text-[11px] text-neutral-400">
-                    {covered ? "done today" : "not done today"}
-                    {isNext && !covered && (
+                    {!trackable
+                      ? "no step saves anything, so the app can't tell"
+                      : covered
+                        ? "done today"
+                        : "not done today"}
+                    {isNext && (
                       <span className="ml-2 rounded border border-neutral-700 px-1.5 text-[10px] text-neutral-300">
-                        next
+                        for now
                       </span>
                     )}
                   </span>

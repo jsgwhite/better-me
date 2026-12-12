@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { coversToday, nextToRun, type CoverageContext } from "./routine-coverage";
+import {
+  coversToday,
+  dayPartAt,
+  isTrackable,
+  routineForNow,
+  type CoverageContext,
+} from "./routine-coverage";
 import type { Routine, RoutineStep } from "./routines";
 
 const TODAY = "2026-09-10";
@@ -32,27 +38,105 @@ describe("routine coverage (derived, not recorded)", () => {
     expect(coversToday(routine, steps, full)).toBe(true);
   });
 
-  it("nextToRun is the first uncovered routine, else null", () => {
-    const r2: Routine = { id: "r2", name: "Morning", part: "morning", remind: false };
-    const s3: RoutineStep = { id: "s3", routineId: "r2", kind: "intention" };
-    const all = [routine, r2];
-    const allSteps = [...steps, s3];
+});
 
-    // r1 covered, r2 not → next is r2
-    const c = ctx({
-      entries: [{ metricId: "m_x", observedOn: TODAY, state: "logged" }],
-      stepResponses: [{ stepId: "s2", observedOn: TODAY, text: "x" }],
-    });
-    expect(nextToRun(all, allSteps, c)?.id).toBe("r2");
+// local clock times on the test day; routineForNow reads only hours/minutes
+const at = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(2026, 8, 10, h, m);
+};
 
-    // everything covered → null
-    const done = ctx({
-      entries: [{ metricId: "m_x", observedOn: TODAY, state: "logged" }],
-      stepResponses: [
-        { stepId: "s2", observedOn: TODAY, text: "x" },
-        { stepId: "s3", observedOn: TODAY, text: "y" },
-      ],
-    });
-    expect(nextToRun(all, allSteps, done)).toBeNull();
+const morning: Routine = { id: "m", name: "Point the day", part: "morning", timeOfDay: "07:30", remind: false };
+const evening: Routine = { id: "e", name: "Record how it went", part: "evening", timeOfDay: "21:30", remind: false };
+const anytime: Routine = { id: "o", name: "Check in", part: "other", remind: false };
+const quiet: Routine = { id: "q", name: "Just sit", part: "evening", remind: false };
+const rSteps: RoutineStep[] = [
+  { id: "ms", routineId: "m", kind: "intention" },
+  { id: "es", routineId: "e", kind: "lookback" },
+  { id: "os", routineId: "o", kind: "question" },
+  { id: "qs", routineId: "q", kind: "sit" },
+  { id: "qt", routineId: "q", kind: "talk" },
+];
+const answered = (...ids: string[]) =>
+  ctx({ stepResponses: ids.map((stepId) => ({ stepId, observedOn: TODAY, text: "x" })) });
+
+describe("dayPartAt boundaries", () => {
+  it.each([
+    ["03:59", "evening"],
+    ["04:00", "morning"],
+    ["11:59", "morning"],
+    ["12:00", "afternoon"],
+    ["16:59", "afternoon"],
+    ["17:00", "evening"],
+    ["00:00", "evening"],
+  ])("%s is %s", (t, part) => {
+    expect(dayPartAt(at(t))).toBe(part);
+  });
+});
+
+describe("routineForNow", () => {
+  const all = [morning, evening, anytime, quiet];
+
+  it("picks the routine for this part of the day at each boundary", () => {
+    const pick = (t: string) => {
+      const r = routineForNow(all, rSteps, ctx(), at(t));
+      return r.kind === "routine" ? r.routine.id : r.kind;
+    };
+    expect(pick("03:59")).toBe("e");
+    expect(pick("04:00")).toBe("m");
+    expect(pick("11:59")).toBe("m");
+    expect(pick("12:00")).toBe("o");
+    expect(pick("16:59")).toBe("o");
+    expect(pick("17:00")).toBe("e");
+  });
+
+  it("does not let an uncovered morning routine follow the person into the evening", () => {
+    const r = routineForNow([morning], rSteps, ctx(), at("21:00"));
+    expect(r).toEqual({ kind: "none-fits", part: "evening" });
+  });
+
+  it("falls back to an uncovered anytime routine when none fits the part of day", () => {
+    // evening done, morning not, at 20:00 → the anytime routine, never morning
+    const r = routineForNow(all, rSteps, answered("es"), at("20:00"));
+    expect(r.kind === "routine" && r.routine.id).toBe("o");
+  });
+
+  it("says nothing is left when every trackable routine is covered", () => {
+    const r = routineForNow(all, rSteps, answered("ms", "es", "os"), at("21:00"));
+    expect(r).toEqual({ kind: "all-covered", part: "evening" });
+  });
+
+  it("never picks a routine made only of sit or talk steps", () => {
+    expect(isTrackable(quiet, rSteps)).toBe(false);
+    expect(isTrackable(evening, rSteps)).toBe(true);
+    // the sit-only evening routine is listed first, but is not 'next'
+    const r = routineForNow([quiet, evening], rSteps, ctx(), at("18:00"));
+    expect(r.kind === "routine" && r.routine.id).toBe("e");
+    // only untrackable routines → nothing the data could show
+    expect(routineForNow([quiet], rSteps, ctx(), at("18:00")).kind).toBe("no-routines");
+    expect(routineForNow([], rSteps, ctx(), at("18:00")).kind).toBe("no-routines");
+  });
+
+  it("prefers the nearest planned time, then sort order", () => {
+    const early: Routine = { ...evening, id: "e1", timeOfDay: "18:00" };
+    const late: Routine = { ...evening, id: "e2", timeOfDay: "23:30" };
+    const untimed: Routine = { ...evening, id: "e3", timeOfDay: undefined };
+    const st: RoutineStep[] = ["e1", "e2", "e3"].map((id) => ({ id: `${id}s`, routineId: id, kind: "lookback" }));
+    const pick = (rs: Routine[], t: string) => {
+      const r = routineForNow(rs, st, ctx(), at(t));
+      return r.kind === "routine" ? r.routine.id : r.kind;
+    };
+    expect(pick([untimed, early, late], "18:30")).toBe("e1");
+    expect(pick([untimed, early, late], "22:30")).toBe("e2");
+    // across midnight: 00:30 is nearer 23:30 than 18:00
+    expect(pick([untimed, early, late], "00:30")).toBe("e2");
+    // a tie (20:45 is 165 min from both) goes to the earlier in sort order
+    expect(pick([late, early], "20:45")).toBe("e2");
+    expect(pick([early, late], "20:45")).toBe("e1");
+    // no planned times at all → sort order
+    const u2: Routine = { ...untimed, id: "e4" };
+    const st2: RoutineStep[] = [...st, { id: "e4s", routineId: "e4", kind: "lookback" }];
+    const r = routineForNow([untimed, u2], st2, ctx(), at("19:00"));
+    expect(r.kind === "routine" && r.routine.id).toBe("e3");
   });
 });

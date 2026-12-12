@@ -6,7 +6,7 @@
  * "Two kinds of error"): say what was wrong and what is valid.
  */
 import type { Evaluation, Metric, ValueKind } from "./measurements";
-import type { Routine, RoutinePart, RoutineStep, StepKind } from "./routines";
+import { HHMM, type Routine, type RoutinePart, type RoutineStep, type StepKind } from "./routines";
 import { resolveHabit } from "./log-entry";
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -104,7 +104,6 @@ export interface RoutinePlan {
   steps: Omit<RoutineStep, "id" | "routineId">[];
 }
 
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function checkRoutine(
   raw: RoutineRaw,
