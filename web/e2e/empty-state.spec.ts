@@ -113,8 +113,8 @@ test("ES7 Habits lists what's tracked and can add a new habit", async ({
     page.getByRole("heading", { name: "What you're tracking" }),
   ).toBeVisible();
 
-  // Adding now happens on its own management screen (the same "Edit / add"
-  // pattern routines already use), not inline on the Habits screen. By this
+  // Adding now happens on its own management screen, not inline on the
+  // Habits screen. By this
   // point ES6 has already added one habit, so the link reads "Edit / add"
   // rather than "Add a habit" — either way it goes to /goals/habits.
   await page.getByRole("link", { name: /Add a habit|Edit \/ add/ }).click();
