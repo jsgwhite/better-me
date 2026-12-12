@@ -12,12 +12,13 @@ model calls follow gate in code -> pure prompt -> strict parse -> honest rejecti
 Moving the database to the cloud (Supabase, see `docs/P0-SUPABASE.md`) is the
 planned next stage once the current state is signed off.
 
-## What exists (rail: Home, Habits, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
+## What exists (rail: Home, Habits, Routines, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
 
 | Area | Routes | Notes |
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
-| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/routines`, `/goals/analysis` | habit logging, month history, routines |
+| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; habits only since #90 |
+| Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
 | Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, thread tracking, on-device Whisper journal |

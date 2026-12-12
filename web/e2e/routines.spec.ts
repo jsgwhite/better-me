@@ -9,23 +9,25 @@ import AxeBuilder from "@axe-core/playwright";
 
 test("R1 a routine built in the builder persists across a reload", async ({ page }) => {
   await page.goto("/goals/routines");
-  const names = () => page.locator("input[id^='name-']");
+  const runs = () => page.locator("main").getByRole("link", { name: "Run" });
 
-  const before = await names().count();
+  const before = await runs().count();
   await page.getByRole("button", { name: "Add a blank routine" }).click();
-  await expect(names()).toHaveCount(before + 1);
+  await expect(runs()).toHaveCount(before + 1);
+  // a routine just added opens straight into its editor
+  await expect(page.locator("input[id^='name-']")).toHaveCount(1);
 
-  // it is really in the store, not just local state
+  // it is really in the store, not just local state — and after a reload
+  // every routine shows closed again
   await page.reload();
-  await expect(names()).toHaveCount(before + 1);
+  await expect(runs()).toHaveCount(before + 1);
+  await expect(page.locator("input[id^='name-']")).toHaveCount(0);
 
   // clean up so the demo world doesn't accumulate blanks across runs
-  await page
-    .getByRole("button", { name: "Delete routine" })
-    .last()
-    .click();
+  await page.getByRole("button", { name: "Edit", exact: true }).last().click();
+  await page.getByRole("button", { name: "Delete routine" }).click();
   await page.getByRole("button", { name: "Yes, delete" }).click();
-  await expect(names()).toHaveCount(before);
+  await expect(runs()).toHaveCount(before);
 });
 
 test("R2 the builder has no critical or serious a11y violations", async ({ page }) => {
@@ -64,4 +66,45 @@ test("R3 the runner walks a routine to a recap that scores nothing", async ({ pa
   }
   expect(recap).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
   await expect(page.getByRole("link", { name: "Back to routines" })).toBeVisible();
+});
+
+test("R4 Routines is reached from the rail, opens closed, expands to edit, and runs (#90)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const rail = page.getByRole("navigation").filter({ has: page.getByText("better-me") });
+  await rail.getByRole("link", { name: /Routines$/ }).click();
+  await expect(page).toHaveURL(/\/goals\/routines$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Routines");
+  // the rail lights Routines, not Habits, even though the path is under /goals
+  await expect(rail.getByRole("link", { name: /Routines$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(rail.getByRole("link", { name: /Habits$/ })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // every routine opens closed: no editor fields until Edit is pressed
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { name: "Point the day somewhere" })).toBeVisible();
+  await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+  const edit = main.getByRole("button", { name: "Edit", exact: true }).first();
+  await expect(edit).toHaveAttribute("aria-expanded", "false");
+  await edit.click();
+  const done = main.getByRole("button", { name: "Done editing" });
+  await expect(done).toHaveAttribute("aria-expanded", "true");
+  await expect(main.locator("input[id^='name-']")).toHaveCount(1);
+  await done.click();
+  await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+
+  // and running one still works from here
+  await main.getByRole("link", { name: "Run" }).first().click();
+  await expect(page).toHaveURL(/\/goals\/routines\/[\w-]+\/run(\?.*)?$/);
+  await expect(page.getByRole("navigation", { name: "Routine steps" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: /Routines$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });

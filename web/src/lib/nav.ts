@@ -6,6 +6,11 @@ export type NavItem = {
   note?: string;
   /** indented entries beneath a section head */
   children?: NavItem[];
+  /**
+   * Paths under `href` that belong to another rail entry, so this one must
+   * not light up there (Habits lives at /goals, Routines at /goals/routines).
+   */
+  notUnder?: string[];
 };
 
 /**
@@ -14,10 +19,15 @@ export type NavItem = {
  * THREE practice places, not seven, not two groups of them — plus Goals,
  * the plain list of what you're working toward (ongoing goals) and what is
  * next (short-term goals), added on request. The rail says "Goals" only:
- * todos are being folded into short-term goals (#70, #71).
+ * todos are being folded into short-term goals (#70, #71). Routines got their
+ * own entry too (#90): a routine strings the practices together, so it is
+ * not a part of any one of them.
  *
  *   Home        the picture — everything Overview used to hold, now here
  *   Habits      track numbers, or read what they add up to
+ *   Routines    build a short set of steps, then run it (#90 moved them out
+ *               of Habits; the routes stay at /goals/routines so old links
+ *               keep working, and Habits is told not to light up there)
  *   Goals       ongoing and short-term goals, each linked to habits
  *   Mindfulness sit, or read what sitting has left behind
  *   Self talk   talk it through, or read past sessions
@@ -43,7 +53,8 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {
     items: [
       { href: "/", label: "Home", glyph: "⌂" },
-      { href: "/goals", label: "Habits", glyph: "◈" },
+      { href: "/goals", label: "Habits", glyph: "◈", notUnder: ["/goals/routines"] },
+      { href: "/goals/routines", label: "Routines", glyph: "↻" },
       { href: "/plans", label: "Goals", glyph: "◆" },
       { href: "/meditate/landing", label: "Mindfulness", glyph: "◎" },
       { href: "/sessions/landing", label: "Self talk", glyph: "◇" },
@@ -69,5 +80,10 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
  */
 export function isCurrent(item: NavItem, pathname: string): boolean {
   if (item.href === "/") return pathname === "/";
+  if (
+    item.notUnder?.some((p) => pathname === p || pathname.startsWith(p + "/"))
+  ) {
+    return false;
+  }
   return pathname === item.href || pathname.startsWith(item.href + "/");
 }

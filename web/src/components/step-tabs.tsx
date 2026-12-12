@@ -20,8 +20,6 @@ export function StepTabs({
   startOn = false,
   analyseHref,
   analyseOn = false,
-  routinesHref,
-  routinesOn = false,
 }: {
   viewHref: string;
   viewOn: boolean;
@@ -30,9 +28,6 @@ export function StepTabs({
   startOn?: boolean;
   analyseHref: string;
   analyseOn?: boolean;
-  /** an optional 4th tab — the Habits landing uses it for /goals/routines */
-  routinesHref?: string;
-  routinesOn?: boolean;
 }) {
   return (
     <nav aria-label="Step" className="mb-6 flex flex-wrap gap-2">
@@ -45,11 +40,6 @@ export function StepTabs({
       <StepTab href={analyseHref} on={analyseOn}>
         Analyse
       </StepTab>
-      {routinesHref && (
-        <StepTab href={routinesHref} on={routinesOn}>
-          Routines
-        </StepTab>
-      )}
     </nav>
   );
 }

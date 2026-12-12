@@ -5,8 +5,8 @@
  *
  * Habits and goals are the same thing to the person: things they are keeping
  * an eye on. So this is a single section holding both — a compact habit
- * summary (add/remove/multi-select/history now live at /goals/habits, the
- * same "Edit / add" pattern RoutinesStrip already uses for routines) and the
+ * summary (add/remove/multi-select/history now live at /goals/habits, behind
+ * an "Edit / add" link) and the
  * goals, passed in already rendered as `goalsSlot` (they are server-rendered,
  * coverage maths and all, so none of that ships to the client).
  */
@@ -52,7 +52,7 @@ export function ManageHabits({
         </Link>
       </div>
 
-      {/* Read-only, same as RoutinesStrip lists routines: what's tracked, at
+      {/* Read-only: what's tracked, at
           a glance. Adding, removing, multi-select and history all live at
           /goals/habits now, behind "Edit / add" above — this list is just
           the fact of what exists. */}

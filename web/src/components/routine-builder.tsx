@@ -5,11 +5,15 @@
  * goals/routine-actions.ts and then router.refresh() re-reads (the same pattern
  * ManageHabits uses). Reorder is real up/down buttons, never drag-only, so it
  * is fully keyboard-operable.
+ *
+ * Each routine shows CLOSED (#90): its name, when, how many steps, its cue and
+ * a Run link. "Edit" opens the editor for that one routine; a routine just
+ * added opens straight away, since the only thing to do with it is edit it.
  */
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import type { Routine, RoutineStep, StepKind, RoutinePart } from "@/lib/routines";
+import { anchorLine, type Routine, type RoutineStep, type StepKind, type RoutinePart } from "@/lib/routines";
 import {
   createRoutine,
   updateRoutine,
@@ -57,14 +61,30 @@ export function RoutineBuilder({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
 
-  function run(action: () => Promise<{ saved: boolean; reason?: string }>) {
+  function toggle(id: string) {
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function run(
+    action: () => Promise<{ saved: boolean; reason?: string; id?: string }>,
+  ) {
     setProblem(null);
     start(async () => {
       const r = await action();
       if (!r.saved) {
         setProblem(r.reason ?? "it did not save");
         return;
+      }
+      if (r.id) {
+        const created = r.id;
+        setOpenIds((prev) => new Set(prev).add(created));
       }
       router.refresh();
     });
@@ -119,6 +139,8 @@ export function RoutineBuilder({
           metrics={metrics}
           pending={pending}
           run={run}
+          open={openIds.has(r.id)}
+          onToggle={() => toggle(r.id)}
         />
       ))}
 
@@ -144,12 +166,16 @@ function RoutineCard({
   metrics,
   pending,
   run,
+  open,
+  onToggle,
 }: {
   routine: Routine;
   steps: RoutineStep[];
   metrics: { id: string; name: string }[];
   pending: boolean;
   run: (a: () => Promise<{ saved: boolean; reason?: string }>) => void;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const [name, setName] = useState(routine.name);
   const [anchor, setAnchor] = useState(routine.anchor ?? "");
@@ -167,41 +193,37 @@ function RoutineCard({
     run(() => reorderSteps(routine.id, ids));
   }
 
+  const editorId = `editor-${routine.id}`;
+
   return (
-    <section className="rounded-lg border border-neutral-700 bg-neutral-950 p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor={`name-${routine.id}`}>
-          Routine name
-        </label>
-        <input
-          id={`name-${routine.id}`}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => {
-            if (name.trim() && name !== routine.name)
-              run(() => updateRoutine(routine.id, { name: name.trim() }));
-          }}
-          className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-amber-600"
-        />
-        <label className="sr-only" htmlFor={`part-${routine.id}`}>
-          When
-        </label>
-        <select
-          id={`part-${routine.id}`}
-          value={routine.part}
-          onChange={(e) =>
-            run(() =>
-              updateRoutine(routine.id, { part: e.target.value as RoutinePart }),
-            )
-          }
-          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
+    <section
+      aria-label={routine.name}
+      className="rounded-lg border border-neutral-700 bg-neutral-950 p-5"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-medium text-neutral-100">
+            {routine.name}
+          </h2>
+          <p className="mt-0.5 text-[11px] uppercase tracking-wide text-neutral-400">
+            {PART_LABEL[routine.part]} · {ordered.length} step
+            {ordered.length === 1 ? "" : "s"}
+          </p>
+          {anchorLine(routine.anchor) && (
+            <p className="mt-0.5 text-xs text-neutral-300">
+              {anchorLine(routine.anchor)}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={editorId}
+          className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:border-neutral-500"
         >
-          {(["morning", "evening", "other"] as RoutinePart[]).map((p) => (
-            <option key={p} value={p}>
-              {PART_LABEL[p]}
-            </option>
-          ))}
-        </select>
+          {open ? "Done editing" : "Edit"}
+        </button>
         <Link
           href={`/goals/routines/${routine.id}/run`}
           className="rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600"
@@ -210,167 +232,206 @@ function RoutineCard({
         </Link>
       </div>
 
-      <div className="mb-4 flex items-center gap-2">
-        <label
-          htmlFor={`anchor-${routine.id}`}
-          className="shrink-0 text-sm text-neutral-400"
-        >
-          After…
-        </label>
-        <input
-          id={`anchor-${routine.id}`}
-          value={anchor}
-          placeholder="something that already happens daily, e.g. the pharmacy visit"
-          onChange={(e) => setAnchor(e.target.value)}
-          onBlur={() => {
-            if (anchor.trim() !== (routine.anchor ?? ""))
-              run(() => updateRoutine(routine.id, { anchor: anchor.trim() }));
-          }}
-          className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none placeholder:text-neutral-500 focus:border-amber-600"
-        />
-      </div>
+      {open && (
+        <div id={editorId} className="mt-4 border-t border-neutral-800 pt-4">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor={`name-${routine.id}`}>
+              Routine name
+            </label>
+            <input
+              id={`name-${routine.id}`}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={() => {
+                if (name.trim() && name !== routine.name)
+                  run(() => updateRoutine(routine.id, { name: name.trim() }));
+              }}
+              className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-amber-600"
+            />
+            <label className="sr-only" htmlFor={`part-${routine.id}`}>
+              When
+            </label>
+            <select
+              id={`part-${routine.id}`}
+              value={routine.part}
+              onChange={(e) =>
+                run(() =>
+                  updateRoutine(routine.id, { part: e.target.value as RoutinePart }),
+                )
+              }
+              className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
+            >
+              {(["morning", "evening", "other"] as RoutinePart[]).map((p) => (
+                <option key={p} value={p}>
+                  {PART_LABEL[p]}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      {ordered.length === 0 ? (
-        <p className="mb-3 text-sm text-neutral-400">No steps yet.</p>
-      ) : (
-        <ul className="mb-3 divide-y divide-neutral-900 rounded border border-neutral-800">
-          {ordered.map((s, i) => (
-            <li key={s.id} className="flex items-center gap-2 px-3 py-2">
-              <span className="flex-1 text-sm text-neutral-200">
-                {KIND_LABEL[s.kind]}
-                {s.kind === "measure" && (
-                  <span className="ml-2 text-[11px] text-neutral-400">
-                    {s.metricId
-                      ? (metrics.find((m) => m.id === s.metricId)?.name ??
-                        "a habit")
-                      : "the whole log"}
+          <div className="mb-4 flex items-center gap-2">
+            <label
+              htmlFor={`anchor-${routine.id}`}
+              className="shrink-0 text-sm text-neutral-400"
+            >
+              After…
+            </label>
+            <input
+              id={`anchor-${routine.id}`}
+              value={anchor}
+              placeholder="something that already happens daily, e.g. the pharmacy visit"
+              onChange={(e) => setAnchor(e.target.value)}
+              onBlur={() => {
+                if (anchor.trim() !== (routine.anchor ?? ""))
+                  run(() => updateRoutine(routine.id, { anchor: anchor.trim() }));
+              }}
+              className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none placeholder:text-neutral-500 focus:border-amber-600"
+            />
+          </div>
+
+          {ordered.length === 0 ? (
+            <p className="mb-3 text-sm text-neutral-400">No steps yet.</p>
+          ) : (
+            <ul className="mb-3 divide-y divide-neutral-900 rounded border border-neutral-800">
+              {ordered.map((s, i) => (
+                <li key={s.id} className="flex items-center gap-2 px-3 py-2">
+                  <span className="flex-1 text-sm text-neutral-200">
+                    {KIND_LABEL[s.kind]}
+                    {s.kind === "measure" && (
+                      <span className="ml-2 text-[11px] text-neutral-400">
+                        {s.metricId
+                          ? (metrics.find((m) => m.id === s.metricId)?.name ??
+                            "a habit")
+                          : "the whole log"}
+                      </span>
+                    )}
+                    {s.prompt && (
+                      <span className="ml-2 text-[11px] italic text-neutral-400">
+                        “{s.prompt}”
+                      </span>
+                    )}
                   </span>
-                )}
-                {s.prompt && (
-                  <span className="ml-2 text-[11px] italic text-neutral-400">
-                    “{s.prompt}”
-                  </span>
-                )}
+                  <button
+                    type="button"
+                    disabled={pending || i === 0}
+                    onClick={() => move(i, -1)}
+                    aria-label={`Move ${KIND_LABEL[s.kind]} up`}
+                    className="rounded border border-neutral-700 px-1.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending || i === ordered.length - 1}
+                    onClick={() => move(i, 1)}
+                    aria-label={`Move ${KIND_LABEL[s.kind]} down`}
+                    className="rounded border border-neutral-700 px-1.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => run(() => deleteStep(s.id))}
+                    className="text-xs text-neutral-400 underline hover:text-neutral-200 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor={`kind-${routine.id}`}>
+              Step kind
+            </label>
+            <select
+              id={`kind-${routine.id}`}
+              value={newKind}
+              onChange={(e) => setNewKind(e.target.value as StepKind)}
+              className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
+            >
+              {KIND_ORDER.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            {newKind === "measure" ? (
+              // A "Log a habit" step logs one metric (or, left unset, the whole
+              // log). Rather than a second dropdown, small text buttons — one
+              // per habit already tracked, plus "Whole log" — keep this a single
+              // click without another form control to learn.
+              <span className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(() => addStep(routine.id, { kind: "measure", metricId: null }))}
+                  className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-400 disabled:opacity-50"
+                >
+                  Whole log
+                </button>
+                {metrics.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => run(() => addStep(routine.id, { kind: "measure", metricId: m.id }))}
+                    className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-50"
+                  >
+                    {m.name}
+                  </button>
+                ))}
               </span>
-              <button
-                type="button"
-                disabled={pending || i === 0}
-                onClick={() => move(i, -1)}
-                aria-label={`Move ${KIND_LABEL[s.kind]} up`}
-                className="rounded border border-neutral-700 px-1.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30"
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                disabled={pending || i === ordered.length - 1}
-                onClick={() => move(i, 1)}
-                aria-label={`Move ${KIND_LABEL[s.kind]} down`}
-                className="rounded border border-neutral-700 px-1.5 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-30"
-              >
-                ↓
-              </button>
+            ) : (
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => run(() => deleteStep(s.id))}
-                className="text-xs text-neutral-400 underline hover:text-neutral-200 disabled:opacity-50"
+                onClick={() =>
+                  run(() =>
+                    addStep(routine.id, {
+                      kind: newKind,
+                      metricId: null,
+                    }),
+                  )
+                }
+                className="rounded border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 hover:border-neutral-400 disabled:opacity-50"
               >
-                Remove
+                Add step
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor={`kind-${routine.id}`}>
-          Step kind
-        </label>
-        <select
-          id={`kind-${routine.id}`}
-          value={newKind}
-          onChange={(e) => setNewKind(e.target.value as StepKind)}
-          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200 outline-none focus:border-amber-600"
-        >
-          {KIND_ORDER.map((k) => (
-            <option key={k} value={k}>
-              {KIND_LABEL[k]}
-            </option>
-          ))}
-        </select>
-        {newKind === "measure" ? (
-          // A "Log a habit" step logs one metric (or, left unset, the whole
-          // log). Rather than a second dropdown, small text buttons — one
-          // per habit already tracked, plus "Whole log" — keep this a single
-          // click without another form control to learn.
-          <span className="flex flex-wrap items-center gap-1.5">
+          {confirmDel ? (
+            <span className="flex items-center gap-2 text-xs">
+              <span className="text-neutral-400">Delete this routine?</span>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => run(() => deleteRoutine(routine.id))}
+                className="text-amber-400 underline hover:text-amber-300 disabled:opacity-50"
+              >
+                Yes, delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDel(false)}
+                className="text-neutral-400 underline hover:text-neutral-200"
+              >
+                Cancel
+              </button>
+            </span>
+          ) : (
             <button
               type="button"
-              disabled={pending}
-              onClick={() => run(() => addStep(routine.id, { kind: "measure", metricId: null }))}
-              className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-400 disabled:opacity-50"
+              onClick={() => setConfirmDel(true)}
+              className="text-xs text-neutral-400 underline hover:text-neutral-200"
             >
-              Whole log
+              Delete routine
             </button>
-            {metrics.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                disabled={pending}
-                onClick={() => run(() => addStep(routine.id, { kind: "measure", metricId: m.id }))}
-                className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-50"
-              >
-                {m.name}
-              </button>
-            ))}
-          </span>
-        ) : (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              run(() =>
-                addStep(routine.id, {
-                  kind: newKind,
-                  metricId: null,
-                }),
-              )
-            }
-            className="rounded border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 hover:border-neutral-400 disabled:opacity-50"
-          >
-            Add step
-          </button>
-        )}
-      </div>
-
-      {confirmDel ? (
-        <span className="flex items-center gap-2 text-xs">
-          <span className="text-neutral-400">Delete this routine?</span>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => run(() => deleteRoutine(routine.id))}
-            className="text-amber-400 underline hover:text-amber-300 disabled:opacity-50"
-          >
-            Yes, delete
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmDel(false)}
-            className="text-neutral-400 underline hover:text-neutral-200"
-          >
-            Cancel
-          </button>
-        </span>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setConfirmDel(true)}
-          className="text-xs text-neutral-400 underline hover:text-neutral-200"
-        >
-          Delete routine
-        </button>
+          )}
+        </div>
       )}
     </section>
   );

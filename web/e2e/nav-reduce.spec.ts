@@ -8,13 +8,13 @@ import { test, expect } from "@playwright/test";
  * Mindfulness / Self talk rather than surviving as their own rail entries.
  */
 
-test("the rail is exactly Home, Habits, Mindfulness, Self talk", async ({
+test("the rail has Home, Habits, Routines, Mindfulness, Self talk", async ({
   page,
 }) => {
   await page.goto("/");
   const rail = page.getByRole("navigation");
 
-  for (const label of ["Home", "Habits", "Mindfulness", "Self talk"]) {
+  for (const label of ["Home", "Habits", "Routines", "Mindfulness", "Self talk"]) {
     await expect(
       rail.getByRole("link", { name: new RegExp(`\\b${label}$`) }),
     ).toBeVisible();
