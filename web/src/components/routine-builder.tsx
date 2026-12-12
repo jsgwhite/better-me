@@ -153,6 +153,7 @@ function RoutineCard({
 }) {
   const [name, setName] = useState(routine.name);
   const [anchor, setAnchor] = useState(routine.anchor ?? "");
+  const [timeOfDay, setTimeOfDay] = useState(routine.timeOfDay ?? "");
   const [newKind, setNewKind] = useState<StepKind>("intention");
   const [confirmDel, setConfirmDel] = useState(false);
   const ordered = [...steps].sort(
@@ -228,6 +229,40 @@ function RoutineCard({
           }}
           className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none placeholder:text-neutral-500 focus:border-amber-600"
         />
+      </div>
+
+      <div className="mb-4 flex items-center gap-2">
+        <label
+          htmlFor={`time-${routine.id}`}
+          className="shrink-0 text-sm text-neutral-400"
+        >
+          Roughly when
+        </label>
+        <input
+          id={`time-${routine.id}`}
+          type="time"
+          value={timeOfDay}
+          onChange={(e) => setTimeOfDay(e.target.value)}
+          onBlur={(e) => {
+            const saved = routine.timeOfDay ?? "";
+            // a half-typed time reports "" — don't let that clear the saved one
+            if (e.currentTarget.validity.badInput) {
+              setTimeOfDay(saved);
+              return;
+            }
+            if (timeOfDay === saved) return;
+            run(async () => {
+              const r = await updateRoutine(routine.id, { timeOfDay });
+              // rejected: show the time that is actually saved, not the typed one
+              if (!r.saved) setTimeOfDay(saved);
+              return r;
+            });
+          }}
+          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-amber-600"
+        />
+        <span className="text-xs text-neutral-400">
+          optional; used to pick the routine for now, never a reminder
+        </span>
       </div>
 
       {ordered.length === 0 ? (

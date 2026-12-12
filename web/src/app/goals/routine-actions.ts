@@ -12,7 +12,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getStore } from "@/lib/store";
-import type { Routine, RoutineStep, RoutinePart } from "@/lib/routines";
+import { HHMM, type Routine, type RoutineStep, type RoutinePart } from "@/lib/routines";
 import { DEFAULT_ROUTINES } from "@/lib/routine-defaults";
 
 export interface WriteResult {
@@ -65,6 +65,18 @@ export async function updateRoutine(
   id: string,
   patch: Partial<Omit<Routine, "id">>,
 ): Promise<WriteResult> {
+  if ("timeOfDay" in patch) {
+    // roughly when: 24-hour HH:MM, or blank to clear it (stored as NULL)
+    const raw: unknown = patch.timeOfDay ?? "";
+    if (typeof raw !== "string") {
+      return { saved: false, reason: "Use a 24-hour time like 21:30, or leave it blank." };
+    }
+    const t = raw.trim();
+    if (t && !HHMM.test(t)) {
+      return { saved: false, reason: "Use a 24-hour time like 21:30, or leave it blank." };
+    }
+    patch = { ...patch, timeOfDay: t || undefined };
+  }
   return guard(() => getStore().updateRoutine(id, patch));
 }
 

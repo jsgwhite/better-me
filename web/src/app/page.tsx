@@ -10,7 +10,7 @@
  * another name, no calendar with future cells, no completion percentage.
  */
 import Link from "next/link";
-import { today } from "@/lib/today";
+import { today, now } from "@/lib/today";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { getStore } from "@/lib/store";
 import { redirect } from "next/navigation";
@@ -19,7 +19,8 @@ import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
 import { PiemHomePanel } from "@/components/piem-home-panel";
 import { AddNote } from "@/components/add-note";
-import { nextToRun } from "@/lib/routine-coverage";
+import { coverageDate, routineForNow, untrackableNames } from "@/lib/routine-coverage";
+import { plannedLine, untrackedLine, type Routine } from "@/lib/routines";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
 
@@ -32,6 +33,13 @@ import type { AreaId } from "@/lib/piem";
  * kept showing the build-time snapshot. Caught by the persistence gate.
  */
 export const dynamic = "force-dynamic";
+
+/** How the routine card names the part of day a routine is for. */
+const WHEN: Record<Routine["part"], string> = {
+  morning: "This morning",
+  evening: "This evening",
+  other: "Any time",
+};
 
 export default async function Home() {
   // Topic extractions stay on fixtures for now: they are model output, not
@@ -78,11 +86,16 @@ export default async function Home() {
     goalAreas: goalAreaMap,
   });
 
-  // the routine to run next: the first not covered by today's rows — a fact,
-  // never a deadline. Null when there are none, or all are covered.
-  const nextRoutine = nextToRun(routines, routineSteps, {
+  // the routine that fits now: not covered by today's rows and meant for this
+  // part of the day (routine-coverage.ts) — a fact, never a deadline.
+  const clock = now();
+  const forNow = routineForNow(routines, routineSteps, {
     entries, piemRatings, stepResponses, today: today(),
-  });
+  }, clock);
+  // before 04:00 coverage is last night's evening, so don't call it "today"
+  const coverWhen = coverageDate(today(), clock) === today() ? "today's" : "tonight's";
+  const nextRoutine = forNow.kind === "routine" ? forNow.routine : null;
+  const untracked = untrackedLine(untrackableNames(routines, routineSteps));
 
   return (
     <div className="mx-auto max-w-3xl space-y-10 p-8">
@@ -165,11 +178,13 @@ export default async function Home() {
         ) : nextRoutine ? (
           <>
             <p className="mb-3 text-sm text-neutral-200">
-              Next up:{" "}
+              {WHEN[nextRoutine.part]}:{" "}
               <span className="font-medium">{nextRoutine.name}</span>
-              <span className="ml-2 text-xs text-neutral-400">
-                not done today
-              </span>
+              {plannedLine(nextRoutine.timeOfDay) && (
+                <span className="ml-2 text-xs text-neutral-400">
+                  {plannedLine(nextRoutine.timeOfDay)}
+                </span>
+              )}
             </p>
             <Link
               href={`/goals/routines/${nextRoutine.id}/run`}
@@ -180,8 +195,12 @@ export default async function Home() {
           </>
         ) : (
           <p className="text-sm text-neutral-400">
-            Every routine you&apos;ve built is already covered by today&apos;s
-            entries. Run one again any time from{" "}
+            {forNow.kind === "all-covered"
+              ? `Every routine that ${coverWhen} entries can show is covered. `
+              : forNow.kind === "none-fits"
+                ? `None of the routines not yet covered ${coverWhen === "today's" ? "today" : "tonight"} is for the ${forNow.part}. `
+                : ""}
+            Run one any time from{" "}
             <Link
               href="/goals/routines"
               className="text-neutral-200 underline hover:text-neutral-100"
@@ -190,6 +209,9 @@ export default async function Home() {
             </Link>
             .
           </p>
+        )}
+        {untracked && (
+          <p className="mt-3 text-xs text-neutral-400">{untracked}</p>
         )}
       </section>
 

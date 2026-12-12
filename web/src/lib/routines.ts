@@ -10,6 +10,9 @@
 
 export type RoutinePart = "morning" | "evening" | "other";
 
+/** A routine's planned time: 24-hour 'HH:MM'. Roughly when, never an alarm. */
+export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 /**
  * What a step does when the runner reaches it:
  *  - intention / question / lookback — free text, saved to step_responses.
@@ -74,4 +77,22 @@ export interface StepResponse {
 export function anchorLine(anchor: string | undefined): string | null {
   const a = anchor?.trim().replace(/^after\s+/i, "");
   return a ? `After ${a}` : null;
+}
+
+/** "planned for about 21:30": roughly when, never "due" or "at". */
+export function plannedLine(timeOfDay: string | undefined): string | null {
+  return timeOfDay && HHMM.test(timeOfDay) ? `planned for about ${timeOfDay}` : null;
+}
+
+/**
+ * The plain sentence for routines whose steps save nothing (sit / talk only),
+ * so the app can't tell whether they happened today. Null when there are none.
+ */
+export function untrackedLine(names: string[]): string | null {
+  if (names.length === 0) return null;
+  const list =
+    names.length === 1
+      ? `“${names[0]}” has`
+      : `${names.slice(0, -1).map((n) => `“${n}”`).join(", ")} and “${names[names.length - 1]}” have`;
+  return `${list} only meditate or talk steps, which save nothing, so the app can't tell whether ${names.length === 1 ? "it was" : "they were"} run today.`;
 }

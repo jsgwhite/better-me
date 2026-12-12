@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { getStore } from "@/lib/store";
-import { today } from "@/lib/today";
+import { today, now } from "@/lib/today";
 import { coverage, type Entry, type Goal, type Metric, type Task } from "@/lib/measurements";
 import { type Area, type AreaId } from "@/lib/piem";
 import { readAreas, areaCaption, type AreaReading } from "@/lib/piem-summary";
@@ -130,6 +130,7 @@ export default async function GoalsPage() {
         routines={routines}
         steps={routineSteps}
         ctx={{ entries, piemRatings, stepResponses, today: today() }}
+        now={now()}
       />
 
       {/* one section: habits and goals are the same thing — what you track */}
