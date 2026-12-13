@@ -129,19 +129,30 @@ test("R4 Routines is reached from the rail, opens closed, expands to edit, and r
   const cue = main.locator("input[id^='anchor-']");
   const original = await cue.inputValue();
   const changed = `${original} (e2e)`.trim();
-  await cue.fill(changed);
-  const saved = page.waitForResponse((r) => r.request().method() === "POST");
-  await main.getByRole("button", { name: /^Done editing / }).click();
-  await expect(main.locator("input[id^='name-']")).toHaveCount(0);
-  await saved;
-  await edit.click();
-  await expect(main.locator("input[id^='anchor-']")).toHaveValue(changed);
-  // put the demo world back
-  await main.locator("input[id^='anchor-']").fill(original);
-  const restored = page.waitForResponse((r) => r.request().method() === "POST");
-  await main.getByRole("button", { name: /^Done editing / }).click();
-  await expect(main.locator("input[id^='name-']")).toHaveCount(0);
-  await restored;
+  try {
+    await cue.fill(changed);
+    const saved = page.waitForResponse((r) => r.request().method() === "POST");
+    await main.getByRole("button", { name: /^Done editing / }).click();
+    await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+    await saved;
+    await edit.click();
+    await expect(main.locator("input[id^='anchor-']")).toHaveValue(changed);
+  } finally {
+    // put the demo world back even if a check above failed, so a failed run
+    // never leaves "(e2e)" on the seeded routine
+    await page.goto("/goals/routines");
+    await main.getByRole("button", { name: /^Edit / }).first().click();
+    const cueAgain = main.locator("input[id^='anchor-']");
+    if ((await cueAgain.inputValue()) !== original) {
+      await cueAgain.fill(original);
+      const restored = page.waitForResponse((r) => r.request().method() === "POST");
+      await main.getByRole("button", { name: /^Done editing / }).click();
+      await restored;
+    } else {
+      await main.getByRole("button", { name: /^Done editing / }).click();
+    }
+    await expect(main.locator("input[id^='name-']")).toHaveCount(0);
+  }
 
   // and running one still works from here
   await main.getByRole("link", { name: "Run" }).first().click();

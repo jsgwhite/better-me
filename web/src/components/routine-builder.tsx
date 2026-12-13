@@ -188,16 +188,18 @@ function RoutineCard({
   const [anchor, setAnchor] = useState(routine.anchor ?? "");
   const [newKind, setNewKind] = useState<StepKind>("intention");
   const [confirmDel, setConfirmDel] = useState(false);
-  // Re-seed an input whenever its SAVED value changes (a save's refresh lands
+  // Re-seed an input when its SAVED value changes (a save's refresh lands
   // after the action resolves, so the props can lag the click that reopened
   // the editor). Adjusting state during render is React's documented pattern
-  // for "reset state when a prop changes"; it never clobbers typing, because
-  // the saved value only changes after a blur has sent that same text.
+  // for "reset state when a prop changes". An input is re-seeded only while it
+  // still holds the previous saved value: once the person has typed into it
+  // (say, back into the field right after a blur save), the refresh leaves
+  // their text alone.
   const savedAnchor = routine.anchor ?? "";
   const [seeded, setSeeded] = useState({ name: routine.name, anchor: savedAnchor });
   if (seeded.name !== routine.name || seeded.anchor !== savedAnchor) {
-    if (seeded.name !== routine.name) setName(routine.name);
-    if (seeded.anchor !== savedAnchor) setAnchor(savedAnchor);
+    if (seeded.name !== routine.name && name === seeded.name) setName(routine.name);
+    if (seeded.anchor !== savedAnchor && anchor === seeded.anchor) setAnchor(savedAnchor);
     setSeeded({ name: routine.name, anchor: savedAnchor });
   }
   /**
@@ -261,7 +263,7 @@ function RoutineCard({
           aria-expanded={open}
           // only point at the editor while it is rendered (no dangling IDREF)
           aria-controls={open ? editorId : undefined}
-          className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:border-neutral-500 disabled:opacity-50"
+          className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:border-neutral-500"
         >
           {open ? "Done editing" : "Edit"}
         </button>
