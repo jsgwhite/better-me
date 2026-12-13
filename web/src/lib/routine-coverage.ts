@@ -142,6 +142,20 @@ export function coverageAt(ctx: CoverageContext, now: Date): CoverageContext {
   return date === ctx.today ? ctx : { ...ctx, today: date, alsoOn: ctx.today };
 }
 
+/**
+ * The context one routine's coverage is read against at `now`: evening
+ * routines get the widened dates (`coverageAt`), morning and anytime routines
+ * keep the plain calendar day. Home's pick and the Habits strip both read
+ * through this, so they never disagree about a routine before 04:00.
+ */
+export function coverageFor(
+  routine: Routine,
+  ctx: CoverageContext,
+  now: Date,
+): CoverageContext {
+  return routine.part === "evening" ? coverageAt(ctx, now) : ctx;
+}
+
 /** morning 04:00–11:59, afternoon 12:00–16:59, evening 17:00–03:59. */
 export function dayPartAt(now: Date): DayPart {
   const m = minutesOf(now);
@@ -182,8 +196,9 @@ export type RoutineForNow =
  * routine is used. A morning routine is never returned in the evening.
  * Routines that can't be seen in the data are never picked (see isTrackable).
  *
- * Before 04:00 coverage is read against the previous date and today together
- * (`coverageAt`).
+ * Before 04:00 an evening routine's coverage is read against the previous date
+ * and today together; morning and anytime routines keep the plain day
+ * (`coverageFor`, the same split the Habits strip makes).
  *
  * `now` is passed in, never read here, so the boundaries are testable.
  */
@@ -194,10 +209,11 @@ export function routineForNow(
   now: Date,
 ): RoutineForNow {
   const part = dayPartAt(now);
-  ctx = coverageAt(ctx, now);
   const trackable = routines.filter((r) => isTrackable(r, steps));
   if (trackable.length === 0) return { kind: "no-routines", part };
-  const open = trackable.filter((r) => !coversToday(r, steps, ctx));
+  const open = trackable.filter(
+    (r) => !coversToday(r, steps, coverageFor(r, ctx, now)),
+  );
   if (open.length === 0) return { kind: "all-covered", part };
 
   const nowMin = minutesOf(now);

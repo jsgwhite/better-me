@@ -11,7 +11,7 @@ import {
   type RoutineStep,
 } from "@/lib/routines";
 import {
-  coverageAt,
+  coverageFor,
   coversToday,
   isTrackable,
   routineForNow,
@@ -40,9 +40,8 @@ export function RoutinesStrip({
   // Before 04:00 an EVENING row reads the same widened dates as the pick
   // (last night's date and today's) and says "tonight". Morning and anytime
   // rows keep the plain calendar day and say "today": a morning routine done
-  // yesterday at 07:30 is not "done tonight" at 00:30.
-  const evening = coverageAt(ctx, now);
-  const eveningWhen = evening.alsoOn != null ? "tonight" : "today";
+  // yesterday at 07:30 is not "done tonight" at 00:30. `coverageFor` makes
+  // that split for the pick and for each row here.
 
   return (
     <section className="mb-8 rounded-lg border border-neutral-700 bg-neutral-950 p-5">
@@ -78,9 +77,9 @@ export function RoutinesStrip({
       ) : (
         <ul className="divide-y divide-neutral-900 rounded border border-neutral-800">
           {routines.map((r) => {
-            const isEvening = r.part === "evening";
-            const covered = coversToday(r, steps, isEvening ? evening : ctx);
-            const when = isEvening ? eveningWhen : "today";
+            const rowCtx = coverageFor(r, ctx, now);
+            const covered = coversToday(r, steps, rowCtx);
+            const when = rowCtx.alsoOn != null ? "tonight" : "today";
             const trackable = isTrackable(r, steps);
             const planned = plannedLine(r.timeOfDay);
             const isNext = !covered && next?.id === r.id;

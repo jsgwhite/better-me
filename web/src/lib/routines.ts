@@ -88,11 +88,14 @@ export function plannedLine(timeOfDay: string | undefined): string | null {
  * The plain sentence for routines whose steps save nothing (sit / talk only),
  * so the app can't tell whether they happened today. Null when there are none.
  */
-export function untrackedLine(names: string[]): string | null {
+export function untrackedLine(
+  names: string[],
+  when: "today" | "tonight" = "today",
+): string | null {
   if (names.length === 0) return null;
   const list =
     names.length === 1
       ? `“${names[0]}” has`
       : `${names.slice(0, -1).map((n) => `“${n}”`).join(", ")} and “${names[names.length - 1]}” have`;
-  return `${list} only meditate or talk steps, which save nothing, so the app can't tell whether ${names.length === 1 ? "it was" : "they were"} run today.`;
+  return `${list} only meditate or talk steps, which save nothing, so the app can't tell whether ${names.length === 1 ? "it was" : "they were"} run ${when}.`;
 }

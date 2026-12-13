@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   coverageAt,
   coverageDate,
+  coverageFor,
   coversToday,
   dayPartAt,
   isTrackable,
@@ -180,6 +181,22 @@ describe("after midnight it is still last night's evening", () => {
     // a row two days back never counts
     const old = ctx({ stepResponses: [{ stepId: "es", observedOn: "2026-09-08", text: "x" }] });
     expect(coversToday(evening, rSteps, coverageAt(old, at("00:30")))).toBe(false);
+  });
+
+  it("before 04:00 an anytime routine done yesterday is still open (same split as the strip)", () => {
+    // evening done at 22:00 last night, anytime done yesterday afternoon
+    const c = ctx({
+      stepResponses: [
+        { stepId: "es", observedOn: "2026-09-09", text: "x" },
+        { stepId: "os", observedOn: "2026-09-09", text: "x" },
+      ],
+    });
+    const r = routineForNow([evening, anytime], rSteps, c, at("00:30"));
+    expect(r.kind === "routine" && r.routine.id).toBe("o");
+    // and each routine's context agrees with what the strip reads
+    expect(coverageFor(evening, c, at("00:30")).alsoOn).toBe(TODAY);
+    expect(coverageFor(anytime, c, at("00:30"))).toBe(c);
+    expect(coverageFor(evening, c, at("09:00"))).toBe(c);
   });
 
   it("a row from last night does not cover this morning", () => {

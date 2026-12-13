@@ -95,7 +95,10 @@ export default async function Home() {
   // before 04:00 coverage is last night's evening, so don't call it "today"
   const coverWhen = coverageDate(today(), clock) === today() ? "today's" : "tonight's";
   const nextRoutine = forNow.kind === "routine" ? forNow.routine : null;
-  const untracked = untrackedLine(untrackableNames(routines, routineSteps));
+  const untracked = untrackedLine(
+    untrackableNames(routines, routineSteps),
+    coverWhen === "today's" ? "today" : "tonight",
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-10 p-8">
