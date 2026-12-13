@@ -156,6 +156,23 @@ export function coverageFor(
   return routine.part === "evening" ? coverageAt(ctx, now) : ctx;
 }
 
+/**
+ * The word a sentence about these routines' coverage can honestly use at
+ * `now`. Before 04:00 an evening routine is read against last night
+ * ("tonight") while morning and anytime routines keep the plain day ("today"),
+ * the same split as `coverageFor`. Null when the routines are a mix of both
+ * before 04:00, so no single word is true for all of them.
+ */
+export function coverageWord(
+  routines: Routine[],
+  now: Date,
+): "today" | "tonight" | null {
+  if (minutesOf(now) >= MORNING_FROM || routines.length === 0) return "today";
+  const evening = routines.filter((r) => r.part === "evening").length;
+  if (evening === 0) return "today";
+  return evening === routines.length ? "tonight" : null;
+}
+
 /** morning 04:00–11:59, afternoon 12:00–16:59, evening 17:00–03:59. */
 export function dayPartAt(now: Date): DayPart {
   const m = minutesOf(now);

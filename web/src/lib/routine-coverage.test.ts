@@ -3,6 +3,7 @@ import {
   coverageAt,
   coverageDate,
   coverageFor,
+  coverageWord,
   coversToday,
   dayPartAt,
   isTrackable,
@@ -212,5 +213,20 @@ describe("untrackableNames", () => {
     const blank: Routine = { id: "b", name: "New routine", part: "other", remind: false };
     expect(untrackableNames([quiet, blank, evening], rSteps)).toEqual(["Just sit"]);
     expect(untrackableNames([blank], rSteps)).toEqual([]);
+  });
+});
+
+describe("coverageWord", () => {
+  it("says 'tonight' before 04:00 only when every routine is an evening one", () => {
+    expect(coverageWord([evening], at("00:30"))).toBe("tonight");
+    expect(coverageWord([morning, anytime], at("00:30"))).toBe("today");
+    // a mix: no single word is true for all of them
+    expect(coverageWord([evening, morning], at("00:30"))).toBeNull();
+  });
+
+  it("says 'today' from 04:00 on, whatever the routines", () => {
+    expect(coverageWord([evening], at("04:00"))).toBe("today");
+    expect(coverageWord([evening, morning], at("21:00"))).toBe("today");
+    expect(coverageWord([], at("00:30"))).toBe("today");
   });
 });

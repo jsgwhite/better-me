@@ -19,7 +19,12 @@ import { homeSummary, daysLoggedLine, dateSpan } from "@/lib/home-summary";
 import { RecurrenceMarks } from "@/components/recurrence-marks";
 import { PiemHomePanel } from "@/components/piem-home-panel";
 import { AddNote } from "@/components/add-note";
-import { coverageDate, routineForNow, untrackableNames } from "@/lib/routine-coverage";
+import {
+  coverageWord,
+  isTrackable,
+  routineForNow,
+  untrackableNames,
+} from "@/lib/routine-coverage";
 import { plannedLine, untrackedLine, type Routine } from "@/lib/routines";
 import { readAreas } from "@/lib/piem-summary";
 import type { AreaId } from "@/lib/piem";
@@ -92,13 +97,33 @@ export default async function Home() {
   const forNow = routineForNow(routines, routineSteps, {
     entries, piemRatings, stepResponses, today: today(),
   }, clock);
-  // before 04:00 coverage is last night's evening, so don't call it "today"
-  const coverWhen = coverageDate(today(), clock) === today() ? "today's" : "tonight's";
+  // before 04:00 only evening routines are read against last night, so each
+  // sentence says "tonight" only when every routine it speaks of is an
+  // evening one (coverageWord, the same split the Habits strip makes)
   const nextRoutine = forNow.kind === "routine" ? forNow.routine : null;
   const untracked = untrackedLine(
     untrackableNames(routines, routineSteps),
-    coverWhen === "today's" ? "today" : "tonight",
+    coverageWord(
+      routines.filter(
+        (r) => routineSteps.some((st) => st.routineId === r.id) && !isTrackable(r, routineSteps),
+      ),
+      clock,
+    ) ?? "today",
   );
+  const coveredWord = coverageWord(
+    routines.filter((r) => isTrackable(r, routineSteps)),
+    clock,
+  );
+  // none-fits: the routines still open are all for another part of the day
+  const openWord =
+    forNow.kind === "none-fits"
+      ? coverageWord(
+          routines.filter(
+            (r) => r.part !== forNow.part && r.part !== "other" && isTrackable(r, routineSteps),
+          ),
+          clock,
+        ) ?? "today"
+      : "today";
 
   return (
     <div className="mx-auto max-w-3xl space-y-10 p-8">
@@ -199,9 +224,11 @@ export default async function Home() {
         ) : (
           <p className="text-sm text-neutral-400">
             {forNow.kind === "all-covered"
-              ? `Every routine that ${coverWhen} entries can show is covered. `
+              ? coveredWord
+                ? `Every routine that ${coveredWord}'s entries can show is covered. `
+                : "Every routine the entries can show is covered. "
               : forNow.kind === "none-fits"
-                ? `None of the routines not yet covered ${coverWhen === "today's" ? "today" : "tonight"} is for the ${forNow.part}. `
+                ? `None of the routines not yet covered ${openWord} is for the ${forNow.part}. `
                 : ""}
             Run one any time from{" "}
             <Link
