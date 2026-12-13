@@ -33,7 +33,8 @@ export default async function GoalsPage() {
     entries, goals, metrics, tasks, areas, goalAreas, metricAreas,
   } = snap;
   // Routines are not on this page any more: they have their own rail entry
-  // (#90). Habits keeps only habits.
+  // (#90). This landing page shows only habits; Manage habits (/goals/habits)
+  // still names each habit's routines and can add habits to one.
 
   const metricAreaMap = new Map<string, AreaId[]>();
   for (const { metricId, areaId } of metricAreas) {
