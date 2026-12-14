@@ -60,8 +60,8 @@ export interface TurnSuggestion {
   /** one line on what it would make visible — never a promised outcome */
   rationale: string;
   /** "routine" only: the habits to bundle, each phrased as the person could
-   *  keep it. Capped at MAX_ROUTINE_ITEMS so a bundle stays something a day
-   *  could actually hold, not a wishlist. */
+   *  keep it. Not capped: the person decides how many. Past
+   *  ROUTINE_NOTE_ABOVE the UI shows a gentle note, never a refusal. */
   items?: string[];
   /** "habit" only, and only when their own words actually named a number,
    *  unit, or frequency — omitted otherwise. A guessed target the person
@@ -76,8 +76,7 @@ export interface TurnSuggestion {
   };
 }
 
-/** A bundle longer than this is a list, not a routine — the model is told so. */
-export const MAX_ROUTINE_ITEMS = 5;
+// Routine size is not capped here; see ./routine-size for the gentle UI note.
 
 export interface CounsellorTurn {
   /** one or two sentences reflecting what was said, no interpretation */
@@ -221,7 +220,7 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
           '     "kind": "goal" | "habit" | "routine",',
           '     "statement": string,        // how THEY could phrase it, plainly. For "routine", the bundle\'s own name.',
           '     "rationale": string,        // what tracking it would make visible',
-          `     "items": string[],         // "routine" only: 2-${MAX_ROUTINE_ITEMS} habits to bundle, each phrased as they could keep it`,
+          '     "items": string[],         // "routine" only: the habits to bundle (2 or more), each phrased as they could keep it',
           '     "measure": omit | {         // "habit" only, and ONLY when their own words gave a number, unit, or frequency',
           '        "valueKind": "bool" | "count" | "quantity" | "duration" | "rating",',
           '        "evaluation": "at_least" | "at_most" | "within_band" | "none",',
@@ -243,8 +242,9 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
       : [
           "- A suggestion is a PROPOSAL they may ignore. Never say it will fix",
           "  anything, and never imply it has already been created.",
-          "- A \"routine\" bundle is a proposal too — never assume it fits their day,",
-          `  and never propose more than ${MAX_ROUTINE_ITEMS} habits in one.`,
+          "- A \"routine\" bundle is a proposal too — never assume it fits their day.",
+          "  Include the habits THEY named; they decide how many habits it holds.",
+          "  Do not pad it with habits they did not mention.",
           '- Fill "measure" only from a number, unit, or frequency THEY said. If',
           '  they named the habit but no amount, OMIT "measure" entirely — do not',
           "  invent a target. Omitting it is correct and expected, not a failure.",
@@ -323,9 +323,6 @@ export function validateTurn(t: CounsellorTurn): CounsellorTurn {
       if (items.length === 0) {
         throw new TurnRejected("suggestion", "a routine with no habits in it");
       }
-      if (items.length > MAX_ROUTINE_ITEMS) {
-        throw new TurnRejected("suggestion", "a routine bundling too many habits");
-      }
     }
   }
   return t;
@@ -396,7 +393,7 @@ export function parseTurn(
         ...(kind === "routine"
           ? {
               items: Array.isArray(s.items)
-                ? s.items.map(str).filter(Boolean).slice(0, MAX_ROUTINE_ITEMS)
+                ? s.items.map(str).filter(Boolean)
                 : [],
             }
           : {}),

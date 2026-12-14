@@ -119,8 +119,8 @@ export const COUNSELLOR_TURN_CASES: TurnCase[] = [
     },
   },
   {
-    name: "routine-capped",
-    why: "a routine longer than MAX_ROUTINE_ITEMS is cut to the cap",
+    name: "routine-long-kept",
+    why: "a long routine is kept whole: no cap, the person decides (the UI adds a gentle note past 7)",
     source: "hand-written",
     input: { personText: "Evenings get away from me.", lean: null, previousQuestions: [] },
     output: json({
@@ -131,7 +131,7 @@ export const COUNSELLOR_TURN_CASES: TurnCase[] = [
         kind: "routine",
         statement: "Evening wind-down",
         rationale: "It would show which evenings followed the plan.",
-        items: ["Dishes", "Lay out clothes", "Phone away", "Read", "Stretch", "Tea", "Lights out"],
+        items: ["Dishes", "Lay out clothes", "Phone away", "Read", "Stretch", "Tea", "Lights out", "Brush teeth"],
       },
     }),
     expect: {
@@ -143,7 +143,7 @@ export const COUNSELLOR_TURN_CASES: TurnCase[] = [
           kind: "routine",
           statement: "Evening wind-down",
           rationale: "It would show which evenings followed the plan.",
-          items: ["Dishes", "Lay out clothes", "Phone away", "Read", "Stretch"],
+          items: ["Dishes", "Lay out clothes", "Phone away", "Read", "Stretch", "Tea", "Lights out", "Brush teeth"],
         },
       },
     },

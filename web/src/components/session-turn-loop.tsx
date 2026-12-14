@@ -19,6 +19,8 @@
  * real user never sees it.
  */
 
+import { NoticeBox } from "@/components/notice-box";
+import { routineMayBeALot, routineSizeNote } from "@/lib/routine-size";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   advance,
@@ -867,6 +869,12 @@ export function SessionTurnLoop({
             )}
           </p>
           <p className="mt-1 text-xs text-neutral-400">{suggestion.rationale}</p>
+          {suggestion.kind === "routine" &&
+            routineMayBeALot(suggestion.items?.length ?? 0) && (
+              <NoticeBox tone="warning" className="mt-2 text-xs">
+                {routineSizeNote(suggestion.items?.length ?? 0)}
+              </NoticeBox>
+            )}
           {suggestionState === "added" ? (
             <p className="mt-2 text-xs text-emerald-400">
               Added — you can rename or remove it any time from{" "}

@@ -20,7 +20,7 @@ Return ONLY a JSON object, no prose around it:
      "kind": "goal" | "habit" | "routine",
      "statement": string,        // how THEY could phrase it, plainly. For "routine", the bundle's own name.
      "rationale": string,        // what tracking it would make visible
-     "items": string[],         // "routine" only: 2-5 habits to bundle, each phrased as they could keep it
+     "items": string[],         // "routine" only: the habits to bundle (2 or more), each phrased as they could keep it
      "measure": omit | {         // "habit" only, and ONLY when their own words gave a number, unit, or frequency
         "valueKind": "bool" | "count" | "quantity" | "duration" | "rating",
         "evaluation": "at_least" | "at_most" | "within_band" | "none",
@@ -38,8 +38,9 @@ Hard rules — a reply breaking any of these is discarded:
 - The question must be a real question ending in '?'.
 - A suggestion is a PROPOSAL they may ignore. Never say it will fix
   anything, and never imply it has already been created.
-- A "routine" bundle is a proposal too — never assume it fits their day,
-  and never propose more than 5 habits in one.
+- A "routine" bundle is a proposal too — never assume it fits their day.
+  Include the habits THEY named; they decide how many habits it holds.
+  Do not pad it with habits they did not mention.
 - Fill "measure" only from a number, unit, or frequency THEY said. If
   they named the habit but no amount, OMIT "measure" entirely — do not
   invent a target. Omitting it is correct and expected, not a failure.
