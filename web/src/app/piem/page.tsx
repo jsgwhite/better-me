@@ -9,15 +9,17 @@
  * The name stays PIEM (Physical, Intellectual, Emotional, Meaning) for now:
  * whether to rename it is Jason's call (#92), not this page's.
  *
+ * With fewer than three areas a radar encloses nothing, so PiemRadar shows
+ * only its table and the toggle calls that view "Table".
+ *
  * The routine runner's reading step and the guided flow keep their own copy
  * of the entry form; they are not moved here.
  */
 import Link from "next/link";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
-import { readAreas } from "@/lib/piem-summary";
+import { areaMaps, readAreas } from "@/lib/piem-summary";
 import { previousReadingDay, readingFor } from "@/lib/radar";
-import type { AreaId } from "@/lib/piem";
 import { PiemQuickEntry } from "@/components/piem-quick-entry";
 import { PiemRadar } from "@/components/piem-radar";
 import { PiemAreasSummary } from "@/components/piem-areas-summary";
@@ -54,18 +56,9 @@ export default async function PiemPage() {
   const ids = sorted.map((a) => a.id);
   const prevDay = previousReadingDay(ids, piemRatings, day);
 
-  const metricAreaMap = new Map<string, AreaId[]>();
-  for (const { metricId, areaId } of metricAreas) {
-    metricAreaMap.set(metricId, [...(metricAreaMap.get(metricId) ?? []), areaId]);
-  }
-  const goalAreaMap = new Map<string, AreaId[]>();
-  for (const { goalId, areaId } of goalAreas) {
-    goalAreaMap.set(goalId, [...(goalAreaMap.get(goalId) ?? []), areaId]);
-  }
   const readings = readAreas({
     areas, metrics, entries,
-    metricAreas: metricAreaMap,
-    goalAreas: goalAreaMap,
+    ...areaMaps(metricAreas, goalAreas),
   });
 
   return (
@@ -75,6 +68,7 @@ export default async function PiemPage() {
       <PiemQuickEntry areas={areas} initial={piemRatings} logs={piemLogs} today={day} />
 
       <PiemViewToggle
+        radarLabel={sorted.length >= 3 ? "Radar" : "Table"}
         radar={
           <PiemRadar
             areas={sorted}

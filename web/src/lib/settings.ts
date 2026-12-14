@@ -82,10 +82,27 @@ export function getPiemView(): PiemView {
   }
 }
 
+const PIEM_VIEW_EVENT = "betterme:piemView";
+
 export function setPiemView(view: PiemView): void {
   try {
     localStorage.setItem(PREFIX + "piemView", view);
   } catch {
     /* preference just won't persist — not worth surfacing */
   }
+  try {
+    window.dispatchEvent(new Event(PIEM_VIEW_EVENT));
+  } catch {
+    /* no window (SSR) */
+  }
+}
+
+/** Subscribe to changes of the PIEM view, for useSyncExternalStore. */
+export function onPiemViewChange(fn: () => void): () => void {
+  window.addEventListener(PIEM_VIEW_EVENT, fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    window.removeEventListener(PIEM_VIEW_EVENT, fn);
+    window.removeEventListener("storage", fn);
+  };
 }

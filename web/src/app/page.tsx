@@ -26,8 +26,7 @@ import {
   untrackableNames,
 } from "@/lib/routine-coverage";
 import { plannedLine, untrackedLine, type Routine } from "@/lib/routines";
-import { readAreas } from "@/lib/piem-summary";
-import type { AreaId } from "@/lib/piem";
+import { areaMaps, readAreas } from "@/lib/piem-summary";
 
 /**
  * Reads mutable data, so it must never be statically prerendered.
@@ -77,18 +76,9 @@ export default async function Home() {
 
   const span = dateSpan(s.sessions.firstOn, s.sessions.lastOn);
 
-  const metricAreaMap = new Map<string, AreaId[]>();
-  for (const { metricId, areaId } of metricAreas) {
-    metricAreaMap.set(metricId, [...(metricAreaMap.get(metricId) ?? []), areaId]);
-  }
-  const goalAreaMap = new Map<string, AreaId[]>();
-  for (const { goalId, areaId } of goalAreas) {
-    goalAreaMap.set(goalId, [...(goalAreaMap.get(goalId) ?? []), areaId]);
-  }
   const readings = readAreas({
     areas, metrics, entries,
-    metricAreas: metricAreaMap,
-    goalAreas: goalAreaMap,
+    ...areaMaps(metricAreas, goalAreas),
   });
 
   // the routine that fits now: not covered by today's rows and meant for this

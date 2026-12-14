@@ -4,34 +4,43 @@
  * chooses which one shows, and remembers the choice in localStorage
  * (lib/settings.ts, a cosmetic preference — no reading is stored there).
  *
- * The choice settles in after mount, so the first paint is always the radar;
- * a stored "scores" swaps it in straight after. Same trade-off as the
- * hide-copy/paste preference.
+ * The server render is always the radar; a stored "scores" swaps in as soon
+ * as the page hydrates (useSyncExternalStore over localStorage).
  */
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { getPiemView, setPiemView, type PiemView } from "@/lib/settings";
-
-const OPTIONS: { view: PiemView; label: string }[] = [
-  { view: "radar", label: "Radar" },
-  { view: "scores", label: "Area cards" },
-];
+import { useSyncExternalStore, type ReactNode } from "react";
+import {
+  getPiemView,
+  onPiemViewChange,
+  setPiemView,
+  type PiemView,
+} from "@/lib/settings";
 
 export function PiemViewToggle({
   radar,
   scores,
+  radarLabel = "Radar",
 }: {
   radar: ReactNode;
   scores: ReactNode;
+  /** "Table" when there are too few areas for a radar (PiemRadar then
+   *  shows only the table), so the button names what it shows. */
+  radarLabel?: string;
 }) {
-  const [view, setView] = useState<PiemView>("radar");
-  useEffect(() => {
-    setView(getPiemView());
-  }, []);
+  const OPTIONS: { view: PiemView; label: string }[] = [
+    { view: "radar", label: radarLabel },
+    { view: "scores", label: "Area cards" },
+  ];
+  // The server (and the first client render) always says "radar"; the
+  // stored choice takes over once hydrated.
+  const view = useSyncExternalStore<PiemView>(
+    onPiemViewChange,
+    getPiemView,
+    () => "radar",
+  );
 
   function choose(next: PiemView) {
-    setView(next);
     setPiemView(next);
   }
 

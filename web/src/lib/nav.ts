@@ -21,7 +21,10 @@ export type NavItem = {
  * next (short-term goals), added on request. The rail says "Goals" only:
  * todos are being folded into short-term goals (#70, #71). Routines got their
  * own entry too (#90): a routine strings the practices together, so it is
- * not a part of any one of them.
+ * not a part of any one of them. And PIEM (#92), the daily 1-10 reading's
+ * own page: a read of the four areas, not a practice. So the practice places
+ * are still three (Habits, Mindfulness, Self talk); the other entries are
+ * the picture, the reading, the routines and the goals around them.
  *
  *   Home        the picture — everything Overview used to hold, now here
  *   PIEM        the daily 1-10 reading of the four areas, logged and seen as
@@ -49,7 +52,8 @@ export type NavItem = {
  * Home), `/flow` (started from `/do`), `/sessions` and `/sessions/voice`
  * (reached from Self talk's View step), `/timeline` (redirects into the
  * Calendar). A rail entry per route is how an earlier version reached
- * eleven items, then seven — three is the version this note is pinning.
+ * eleven items, then seven — three practice places is the version this
+ * note is pinning.
  */
 export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {

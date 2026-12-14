@@ -101,19 +101,23 @@ test("P5 no critical or serious accessibility violations", async ({ page }) => {
   expect(bad).toHaveLength(0);
 });
 
-test("P6 the reading control carries no gamification language", async ({
+test("P6 the reading page and the habits log carry no gamification language", async ({
   page,
 }) => {
-  await page.goto(ROUTE);
-  const body = (await page.locator("main").innerText()).toLowerCase();
-  for (const word of [
-    "streak",
-    "score",
-    "well done",
-    "keep it up",
-    "points",
-    "reward",
-  ]) {
-    expect(body, `log page says "${word}"`).not.toContain(word);
+  // /goals/log too: the reading used to live there and this was its only
+  // banned-word scan, so moving the reading (#92) must not drop the log
+  for (const route of [ROUTE, "/goals/log"]) {
+    await page.goto(route);
+    const body = (await page.locator("main").innerText()).toLowerCase();
+    for (const word of [
+      "streak",
+      "score",
+      "well done",
+      "keep it up",
+      "points",
+      "reward",
+    ]) {
+      expect(body, `${route} says "${word}"`).not.toContain(word);
+    }
   }
 });
