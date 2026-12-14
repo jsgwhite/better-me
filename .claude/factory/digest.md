@@ -13,6 +13,6 @@ Keep it under 250 words. Use NZ time (Pacific/Auckland).
    - **Waiting for you**: `agent:needs-human` questions (one line each, linked),
      PRs marked ready for review, decision records with status `proposed`.
    - **Done**: PRs opened or merged, one line each.
-   - **Queue**: counts of proposed, ready, in progress; WIP vs limit of 2.
+   - **Queue**: counts of proposed, ready, in progress; WIP vs the limit in `docs/FACTORY.md`.
    - **Notes**: anything that failed or looks off (a run that stopped early
      repeatedly, CI red on main, a PR open more than 5 days).

@@ -3,19 +3,19 @@
 // OpenCode model and opens a draft PR. Runs on Jason's Mac. See docs/FACTORY.md,
 // "OpenCode worker". Model choice lives in router.mjs.
 //
-// Usage: dev.mjs                      settle finished work, then take one issue
+// Usage: dev.mjs                      settle finished work, then take up to two issues
 //        dev.mjs --dry-run --issue N  do issue N but push, post and record nothing
 //        dev.mjs --report             show results so far, by model and task type
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { CODERS, taskType, pickCoder, reviewers, isBenched, offLimits, isInfra, readResults, resultTag, VALUE } from "./router.mjs";
+import { CODERS, taskType, pickCoder, reviewers, isBenched, offLimits, isInfra, slotsUsed, readResults, resultTag, VALUE } from "./router.mjs";
 
 const REPO = "jsgwhite/better-me";
 const OWNER = "jsgwhite";
 const DIGEST_ISSUE = 63;
-const WIP_LIMIT = 2;
+const WIP_LIMIT = 4;
 const TIMEOUT_MS = 30 * 60_000;
 const GATE_TIMEOUT_MS = 10 * 60_000;
 const MAX_LINES = 600; // the bigger-PR limit Jason set on 2026-12-11
@@ -242,15 +242,16 @@ Type check, honesty gate and unit tests passed on Jason's Mac. End-to-end tests 
   }
 }
 
+const tried = new Set(); // never repeat an issue within one run
 function nextIssue() {
   const tidy = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", owner: i.user.login, labels: i.labels.map((l) => l.name) });
   if (ONLY) return tidy(gh(`issues/${ONLY}`));
-  const wip = ghList("pulls?state=open&per_page=100").filter((p) => /^claude\/\d+-/.test(p.head.ref)).length;
-  if (wip >= WIP_LIMIT) { log(`${wip} factory PRs already open, so nothing new`); return null; }
+  const used = slotsUsed(ghList("pulls?state=open&per_page=100"));
+  if (used + 0.5 > WIP_LIMIT) { log(`${used} of ${WIP_LIMIT} slots used, so nothing new`); return null; }
   const rank = (i) => [1, 2, 3].find((n) => i.labels.includes(`priority:${n}`)) ?? 3;
   return ghList("issues?state=open&labels=agent:ready,agent:opencode&per_page=100").filter((i) => !i.pull_request).map(tidy)
     // The repo is public: never run instructions written by anyone else.
-    .filter((i) => i.owner === OWNER && !i.labels.includes("agent:in-progress"))
+    .filter((i) => i.owner === OWNER && !i.labels.includes("agent:in-progress") && !tried.has(i.number))
     .sort((a, b) => rank(a) - rank(b) || a.number - b.number)[0] ?? null;
 }
 
@@ -274,8 +275,12 @@ async function main() {
   }
   try {
     if (!DRY) settle();
-    const issue = nextIssue();
-    if (issue) await work(issue); else log("nothing to do");
+    for (let n = 0; n < (DRY ? 1 : 2); n++) {
+      const issue = nextIssue();
+      if (!issue) { log("nothing to do"); break; }
+      tried.add(issue.number);
+      await work(issue);
+    }
   } finally { if (!DRY) rmSync(LOCK, { force: true }); }
 }
 await main();
