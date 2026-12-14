@@ -115,3 +115,50 @@ test("P6 the reading control carries no gamification language", async ({
     expect(body, `log page says "${word}"`).not.toContain(word);
   }
 });
+
+test("P7 saving the same values again within minutes is not a second reading (#84)", async ({
+  page,
+}, testInfo) => {
+  await page.goto(ROUTE);
+  const reading = page.getByRole("region", { name: "Daily reading" });
+  const save = reading.getByRole("button", { name: "Save", exact: true });
+  const box = (name: string) =>
+    reading.getByRole("spinbutton", { name: new RegExp(`${name}, 1 to 10`, "i") });
+  // A value no other test saves, shifted per retry, so a retried run never
+  // starts out matching its own earlier save.
+  const first = String(2 + testInfo.retry);
+  const values: Record<string, string> = {
+    Physical: first,
+    Intellectual: "5",
+    Emotional: "5",
+    Meaning: "5",
+  };
+  const fillAll = async () => {
+    for (const [name, v] of Object.entries(values)) await box(name).fill(v);
+  };
+
+  // Saved-round chips are the toggle buttons. In the demo world "today" is the
+  // fixture date, so a chip saved now reads "+Nd" rather than a clock time.
+  const chips = reading.locator("button[aria-pressed]");
+  const before = await chips.count();
+
+  await fillAll();
+  await save.click();
+  await expect(box("Physical")).toHaveValue("");
+  await expect(chips).toHaveCount(before + 1);
+
+  // The same four values again: Save stays disabled and says why.
+  await fillAll();
+  await expect(save).toBeDisabled();
+  await expect(reading.getByText(/^Same as your .+ reading, nothing to save\.$/)).toBeVisible();
+
+  // Change one value: it is a new reading, and Save adds a second chip.
+  await box("Emotional").fill("6");
+  await expect(save).toBeEnabled();
+  await expect(reading.getByText(/nothing to save/)).toHaveCount(0);
+  await save.click();
+  await expect(box("Physical")).toHaveValue("");
+  await expect(chips).toHaveCount(before + 2);
+  // The chip's tooltip carries seconds, so same-minute rounds can be told apart.
+  await expect(chips.last()).toHaveAttribute("title", /saved \d{1,2}:\d{2}:\d{2}/i);
+});

@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-12. Open this first; everything else in `docs/` is detail.
+**Last updated:** 2026-12-14. Open this first; everything else in `docs/` is detail.
 
 ## Where it stands
 
@@ -17,7 +17,7 @@ planned next stage once the current state is signed off.
 | Area | Routes | Notes |
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
-| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
+| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the daily PIEM reading on `/goals/log` will not save the exact values of the day's latest round again within 10 minutes of it (Save disabled with a plain line, server refuses too, #84), and each saved-round chip's tooltip shows seconds; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
 | Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
@@ -33,7 +33,7 @@ cd web
 npm run gates      # tsc + honesty lint + vitest + playwright (prod build)
 ```
 
-Last unit run: 520 tests, all passing. Last full e2e run: 240, all passing.
+Last unit run: 623 tests, all passing. Last full e2e run: 245, all passing.
 e2e servers blank the model API keys so a local `.env.local` key cannot change
 results. The demo e2e server (port 3100) turns on the test-only "Sample input
 (test)" toggle (`BETTER_ME_SAMPLE_INPUT=on`); it is off everywhere else,

@@ -28,6 +28,10 @@
  *    latest-per-day view) AND clears the boxes for a fresh reading: a
  *    reading can be given many times a day, and there is no reason to make
  *    "keep this" and "start the next one" two separate presses.
+ *  - Saving the exact values of the day's latest round again, within ten
+ *    minutes of it, is not a new reading but a second press (#84): Save
+ *    stays disabled and says so, until a value changes or the window passes.
+ *    The same values hours apart are real, separate readings and save as usual.
  *  - A saved round is never a dead end: reopening one shows the actual
  *    controls, just disabled, rather than a different read-only layout — and
  *    it can be deleted (with a confirm) if it was a mistake.
@@ -40,7 +44,8 @@ import { savePiemReading, deletePiemLogRound } from "@/app/piem-actions";
 import type { Area } from "@/lib/piem";
 import type { PiemLog, PiemRating } from "@/lib/store/types";
 import { shiftDate } from "@/lib/measurements";
-import { DayLogHeader, SavedRounds } from "@/components/day-log-header";
+import { DayLogHeader, SavedRounds, clockLabel } from "@/components/day-log-header";
+import { PIEM_DUPLICATE_WINDOW_MS, recentDuplicateRound } from "@/lib/piem-rounds";
 import { getHideCopyPaste, setHideCopyPaste, onHideCopyPasteChange } from "@/lib/settings";
 
 /** What a stepper press assumes it's starting from on a blank box. */
@@ -88,6 +93,16 @@ export function PiemQuickEntry({
    *  Read-only: selecting a round never edits it. */
   const [viewingRoundAt, setViewingRoundAt] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  /** Wall-clock now, for the repeat-Save check. null until mount, so the
+   *  server render and the first client render agree; the server action
+   *  guards the same rule in the meantime. Ticks so Save re-enables once the
+   *  ten minute window has passed without a reload. */
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  useEffect(() => {
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
   // A cosmetic preference (not app state), so it only settles in after
   // mount; defaulting to "shown" until then costs nothing (worst case: the
   // buttons flash briefly before hiding).
@@ -160,6 +175,12 @@ export function PiemQuickEntry({
     .filter(({ raw, n }) => raw !== "" && Number.isInteger(n) && n >= 1 && n <= 10)
     .map(({ areaId, n }) => ({ areaId, value: n }));
 
+  /** The latest round, when the filled values repeat it within the window. */
+  const repeatOf =
+    nowMs === null || saving
+      ? null
+      : recentDuplicateRound(logs, date, filled, nowMs, PIEM_DUPLICATE_WINDOW_MS);
+
   /**
    * Save: writes (savePiemReading appends to piem_logs and upserts
    * piem_ratings) and clears the boxes. The just-written rows are appended
@@ -168,7 +189,7 @@ export function PiemQuickEntry({
    * component's `logs` prop is only as fresh as the last server render.
    */
   function save() {
-    if (filled.length === 0) return;
+    if (filled.length === 0 || repeatOf) return;
     setSaveProblem(null);
     setSaving(true);
     void savePiemReading(date, filled).then((res) => {
@@ -178,6 +199,7 @@ export function PiemQuickEntry({
         return;
       }
       const loggedAt = res.loggedAt ?? new Date().toISOString();
+      setNowMs(Date.now());
       setLogs((prev) => [
         ...prev,
         ...filled.map((f) => ({
@@ -249,7 +271,7 @@ export function PiemQuickEntry({
         <button
           type="button"
           onClick={save}
-          disabled={saving || filled.length === 0}
+          disabled={saving || filled.length === 0 || !!repeatOf}
           className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
         >
           Save
@@ -394,6 +416,11 @@ export function PiemQuickEntry({
               </span>
             ))}
         </div>
+        {repeatOf && !viewing && (
+          <p className="mt-3 text-xs text-neutral-400" role="status">
+            Same as your {clockLabel(repeatOf.at)} reading, nothing to save.
+          </p>
+        )}
         {saveProblem && (
           <p className="mt-3 text-xs text-amber-400" role="status">
             Not saved — {saveProblem}. What you typed is still here.
