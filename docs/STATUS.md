@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-10-09. Open this first; everything else in `docs/` is detail.
+**Last updated:** 2026-12-12. Open this first; everything else in `docs/` is detail.
 
 ## Where it stands
 
@@ -18,7 +18,7 @@ planned next stage once the current state is signed off.
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
 | Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
-| Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now, or a line saying none is left or none fits |
+| Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
 | Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, thread tracking, on-device Whisper journal |
@@ -64,6 +64,15 @@ Product
   can briefly have no `<title>` while the refreshed tree and its streamed metadata
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
   title to return before scanning (#66); the app-side gap itself is not changed.
+
+- The routine for now uses the server's local clock, like `today()`. From 00:00
+  to 03:59 it is still "evening", and coverage reads rows from both the
+  previous date and today (`coverageAt`), so an evening routine done at 22:00
+  or at 00:30 is not offered again after midnight. Known limit: rows carry a
+  date, not a time, so a routine run at 00:30 also counts as done for that
+  calendar day's evening. In the demo seed "now" is always a time on the
+  fixture date (21:00 unless `BETTER_ME_CLOCK` is set). The Supabase move will need the client's time
+  zone for both.
 
 Out of scope until decided: Supabase/auth/encryption, Tier B deploy (no Dockerfile),
 fine-tuning.

@@ -188,6 +188,7 @@ function RoutineCard({
 }) {
   const [name, setName] = useState(routine.name);
   const [anchor, setAnchor] = useState(routine.anchor ?? "");
+  const [timeOfDay, setTimeOfDay] = useState(routine.timeOfDay ?? "");
   const [newKind, setNewKind] = useState<StepKind>("intention");
   const [confirmDel, setConfirmDel] = useState(false);
   // Re-seed an input when its SAVED value changes (a save's refresh lands
@@ -198,11 +199,13 @@ function RoutineCard({
   // (say, back into the field right after a blur save), the refresh leaves
   // their text alone.
   const savedAnchor = routine.anchor ?? "";
-  const [seeded, setSeeded] = useState({ name: routine.name, anchor: savedAnchor });
-  if (seeded.name !== routine.name || seeded.anchor !== savedAnchor) {
+  const savedTime = routine.timeOfDay ?? "";
+  const [seeded, setSeeded] = useState({ name: routine.name, anchor: savedAnchor, time: savedTime });
+  if (seeded.name !== routine.name || seeded.anchor !== savedAnchor || seeded.time !== savedTime) {
     if (seeded.name !== routine.name && name === seeded.name) setName(routine.name);
     if (seeded.anchor !== savedAnchor && anchor === seeded.anchor) setAnchor(savedAnchor);
-    setSeeded({ name: routine.name, anchor: savedAnchor });
+    if (seeded.time !== savedTime && timeOfDay === seeded.time) setTimeOfDay(savedTime);
+    setSeeded({ name: routine.name, anchor: savedAnchor, time: savedTime });
   }
   /**
    * Open or close the editor, starting it from the SAVED values each time, so
@@ -212,6 +215,7 @@ function RoutineCard({
   function toggle() {
     setName(routine.name);
     setAnchor(routine.anchor ?? "");
+    setTimeOfDay(routine.timeOfDay ?? "");
     setConfirmDel(false);
     onToggle();
   }
@@ -337,6 +341,40 @@ function RoutineCard({
               }}
               className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none placeholder:text-neutral-500 focus:border-amber-600"
             />
+          </div>
+
+          <div className="mb-4 flex items-center gap-2">
+            <label
+              htmlFor={`time-${routine.id}`}
+              className="shrink-0 text-sm text-neutral-400"
+            >
+              Roughly when
+            </label>
+            <input
+              id={`time-${routine.id}`}
+              type="time"
+              value={timeOfDay}
+              onChange={(e) => setTimeOfDay(e.target.value)}
+              onBlur={(e) => {
+                const saved = routine.timeOfDay ?? "";
+                // a half-typed time reports "" — don't let that clear the saved one
+                if (e.currentTarget.validity.badInput) {
+                  setTimeOfDay(saved);
+                  return;
+                }
+                if (timeOfDay === saved) return;
+                run(async () => {
+                  const r = await updateRoutine(routine.id, { timeOfDay });
+                  // rejected: show the time that is actually saved, not the typed one
+                  if (!r.saved) setTimeOfDay(saved);
+                  return r;
+                });
+              }}
+              className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-amber-600"
+            />
+            <span className="text-xs text-neutral-400">
+              optional; used to pick the routine for now, never a reminder
+            </span>
           </div>
 
           {ordered.length === 0 ? (

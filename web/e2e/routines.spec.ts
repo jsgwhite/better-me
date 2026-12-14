@@ -31,6 +31,48 @@ test("R1 a routine built in the builder persists across a reload", async ({ page
   await expect(runs()).toHaveCount(before);
 });
 
+test("R1b 'Roughly when' survives a reload and can be cleared", async ({ page }) => {
+  await page.goto("/goals/routines");
+  // after a reload every routine shows closed: reopen the blank one by name
+  const reopen = () =>
+    page.getByRole("button", { name: "Edit New routine", exact: true }).click();
+  await page.getByRole("button", { name: "Add a blank routine" }).click();
+  try {
+    // a routine just added opens straight into its editor
+    const time = page.getByLabel("Roughly when");
+    await expect(time).toHaveValue("");
+
+    // wait for the save itself (the blur starts it in a transition, so
+    // networkidle can settle before the POST goes out on a slow runner)
+    await time.fill("18:45");
+    let saved = page.waitForResponse((r) => r.request().method() === "POST");
+    await time.blur();
+    await saved;
+    await expect(time).toHaveValue("18:45");
+    await page.reload();
+    await reopen();
+    await expect(page.getByLabel("Roughly when")).toHaveValue("18:45");
+
+    // blank clears it
+    await page.getByLabel("Roughly when").fill("");
+    saved = page.waitForResponse((r) => r.request().method() === "POST");
+    await page.getByLabel("Roughly when").blur();
+    await saved;
+    await page.reload();
+    await reopen();
+    await expect(page.getByLabel("Roughly when")).toHaveValue("");
+  } finally {
+    // clean up even on failure, so "New routine" never leaks into later specs
+    await page.goto("/goals/routines");
+    const edit = page.getByRole("button", { name: "Edit New routine", exact: true });
+    if (await edit.count()) {
+      await edit.first().click();
+      await page.getByRole("button", { name: "Delete routine" }).click();
+      await page.getByRole("button", { name: "Yes, delete" }).click();
+    }
+  }
+});
+
 test("R2 the builder has no critical or serious a11y violations, closed and open", async ({ page }) => {
   await page.goto("/goals/routines");
   const scan = async (state: string) => {
