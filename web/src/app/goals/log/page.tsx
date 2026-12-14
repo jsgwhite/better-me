@@ -33,7 +33,7 @@ export default async function LogPage() {
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">
           Track numbers
         </h1>
-        {areas.length > 0 && <PiemMovedNote />}
+        <PiemMovedNote hasAreas={areas.length > 0} />
         <p className="max-w-prose text-sm text-neutral-400">
           No habits to log yet. Once you are tracking something, a day&apos;s log
           appears here.
@@ -51,7 +51,7 @@ export default async function LogPage() {
         fact from never answering — neither is counted against you.
       </p>
 
-      {areas.length > 0 && <PiemMovedNote />}
+      <PiemMovedNote hasAreas={areas.length > 0} />
 
       <QuickLog
         metrics={metrics}
@@ -71,13 +71,16 @@ export default async function LogPage() {
   );
 }
 
-/** The daily reading moved to /piem (#92); say where it went. */
-function PiemMovedNote() {
+/**
+ * The daily reading moved to /piem (#92); say where it went. With no areas
+ * yet, /piem is also where they get set up, so the link says that instead.
+ */
+function PiemMovedNote({ hasAreas }: { hasAreas: boolean }) {
   return (
     <p className="mb-6 text-sm text-neutral-400">
       The daily 1 to 10 reading has its own page now:{" "}
       <Link href="/piem" className="underline text-amber-500 hover:text-amber-400">
-        log today&apos;s reading
+        {hasAreas ? "log today's reading" : "set up your areas"}
       </Link>
       .
     </p>

@@ -74,7 +74,14 @@ export function onHideCopyPasteChange(fn: (on: boolean) => void): () => void {
  *  the area score cards. A cosmetic preference, like hideCopyPaste. */
 export type PiemView = "radar" | "scores";
 
+/**
+ * The choice made this session when storage refused it (blocked storage,
+ * private mode), so the toggle still works until the page is left.
+ */
+let unsavedPiemView: PiemView | null = null;
+
 export function getPiemView(): PiemView {
+  if (unsavedPiemView) return unsavedPiemView;
   try {
     return localStorage.getItem(PREFIX + "piemView") === "scores" ? "scores" : "radar";
   } catch {
@@ -87,8 +94,10 @@ const PIEM_VIEW_EVENT = "betterme:piemView";
 export function setPiemView(view: PiemView): void {
   try {
     localStorage.setItem(PREFIX + "piemView", view);
+    unsavedPiemView = null;
   } catch {
-    /* preference just won't persist — not worth surfacing */
+    // Won't persist, which is not worth surfacing; keep it for this session.
+    unsavedPiemView = view;
   }
   try {
     window.dispatchEvent(new Event(PIEM_VIEW_EVENT));

@@ -70,16 +70,24 @@ export default async function PiemPage() {
       <PiemViewToggle
         radarLabel={sorted.length >= 3 ? "Radar" : "Table"}
         radar={
-          <PiemRadar
-            areas={sorted}
-            values={readingFor(ids, piemRatings, day)}
-            dayLabel="today"
-            previous={
-              prevDay
-                ? { label: prevDay, values: readingFor(ids, piemRatings, prevDay) }
-                : null
-            }
-          />
+          // Always today, whatever day the form above is on: say so, so an
+          // earlier day saved above is not read as a lost save.
+          <div className="space-y-2">
+            <p className="text-xs text-neutral-400" data-testid="piem-radar-day">
+              This chart always shows today&apos;s reading ({day}), whatever
+              day the form above is on.
+            </p>
+            <PiemRadar
+              areas={sorted}
+              values={readingFor(ids, piemRatings, day)}
+              dayLabel="today"
+              previous={
+                prevDay
+                  ? { label: prevDay, values: readingFor(ids, piemRatings, prevDay) }
+                  : null
+              }
+            />
+          </div>
         }
         scores={
           <div className="space-y-2">

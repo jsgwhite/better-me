@@ -37,6 +37,8 @@ test("PG2 the radar shows by default, with a table of the same numbers", async (
     "true",
   );
   await expect(page.getByTestId("piem-radar")).toBeVisible();
+  // the radar is always today's, whatever day the form is on, and says so
+  await expect(page.getByTestId("piem-radar-day")).toContainText("always shows today's reading");
   const table = page.getByRole("table", { name: /same reading as a table/i });
   await expect(table).toBeVisible();
   // one row per area, each named

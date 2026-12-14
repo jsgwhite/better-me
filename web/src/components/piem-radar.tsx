@@ -181,29 +181,29 @@ export function PiemRadar({
             const anchor =
               Math.abs(dx) < 1 ? "middle" : dx > 0 ? "start" : "end";
             const missing = values[i] === null;
+            const lx = anchor === "start" ? x - 12 : anchor === "end" ? x + 12 : x;
+            // On a spoke pointing up, "no reading" goes above the name: below
+            // it, it would sit on the outer ring by the "10" scale label.
+            const up = dy < -1;
             return (
               <text
                 key={a.id}
-                x={anchor === "start" ? x - 12 : anchor === "end" ? x + 12 : x}
+                x={lx}
                 y={y + 4}
                 textAnchor={anchor}
                 fontSize={12}
                 fill={a.colour}
               >
-                {a.name}
-                {missing && (
-                  <tspan
-                    x={
-                      anchor === "start"
-                        ? x - 12
-                        : anchor === "end"
-                          ? x + 12
-                          : x
-                    }
-                    dy={14}
-                    fontSize={10}
-                    fill="#a3a3a3"
-                  >
+                {missing && up && (
+                  <tspan x={lx} dy={-14} fontSize={10} fill="#a3a3a3">
+                    no reading
+                  </tspan>
+                )}
+                <tspan x={lx} dy={missing && up ? 14 : 0}>
+                  {a.name}
+                </tspan>
+                {missing && !up && (
+                  <tspan x={lx} dy={14} fontSize={10} fill="#a3a3a3">
                     no reading
                   </tspan>
                 )}
