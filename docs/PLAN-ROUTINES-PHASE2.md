@@ -55,6 +55,11 @@ CREATE INDEX IF NOT EXISTS piem_logs_by_day ON piem_logs(observed_on);
 - Every Save inserts one `piem_logs` row **per area the person filled** (a timestamped
   observation, never overwritten). This mirrors `entry_logs` exactly — the additive,
   never-averaged log table that already exists.
+  - Update (2026-12-12): the "never overwritten" part no longer holds for PIEM rounds.
+    `docs/decisions/0003-piem-edit-round-in-place.md` (accepted by Jason) makes Edit
+    correct a saved round in place, keeping its `logged_at`, with no audit trail. Saving
+    a new round still appends, and `entry_logs` keeps this rule unchanged. The code still
+    behaves as described above until that decision is implemented.
 - On the same Save, `piem_ratings` is upserted to the **latest** reading for that
   `(day, area)`. Rationale: correlation needs one representative value per area per day;
   "latest" is the most defensible single value (it's the person's most recent read that
@@ -151,7 +156,9 @@ Gates:
 - `web/src/lib/store/store.test.ts`: round-trip — `addPiemLog` then `read()` returns the row; two logs same day/area both survive.
 - `npm run check:honesty` + `tsc --noEmit` clean.
 
-Honesty risks: none new — table is append-only and never averaged. Guard the CHECK
+Honesty risks: none new — table is append-only and never averaged (Edit-in-place is now
+allowed for PIEM rounds by `docs/decisions/0003-piem-edit-round-in-place.md`, accepted;
+it overwrites a mistyped value rather than inventing a second reading). Guard the CHECK
 constraint (1–10) so an out-of-range save is rejected, not clamped.
 
 ---
