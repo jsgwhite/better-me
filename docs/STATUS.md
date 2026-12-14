@@ -61,8 +61,8 @@ Product
   Editing in place is proposed in `docs/decisions/0003-piem-edit-round-in-place.md`
   and waits for Jason to accept it before any code changes.
 - Duplicate entry points are still live: `/do` and `/flow` both start the fixed
-  flow, goals are listed on both `/goals` and `/plans`, and the daily reading can
-  be given in four places. Retiring them is proposed in
+  flow, and goals are listed on both `/goals` and `/plans`. The daily reading can
+  be given in four places until #118 moves it to `/piem`. Retiring them is proposed in
   `docs/decisions/0004-one-entry-point-per-job.md`; nothing is removed until
   Jason accepts it.
 - After a revalidating server action (e.g. the first live-session turn), the page
