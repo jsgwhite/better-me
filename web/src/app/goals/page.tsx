@@ -13,13 +13,12 @@
 import Link from "next/link";
 import { AreaIcon, Face, Gauge } from "@/components/piem";
 import { getStore } from "@/lib/store";
-import { today, now } from "@/lib/today";
+import { today } from "@/lib/today";
 import { coverage, type Entry, type Goal, type Metric, type Task } from "@/lib/measurements";
 import { type Area, type AreaId } from "@/lib/piem";
 import { readAreas, areaCaption, type AreaReading } from "@/lib/piem-summary";
 import { StepTabs } from "@/components/step-tabs";
 import { ManageHabits } from "@/components/manage-habits";
-import { RoutinesStrip } from "@/components/routines-strip";
 
 /**
  * Reads mutable data, so it must never be statically prerendered
@@ -33,13 +32,9 @@ export default async function GoalsPage() {
   const {
     entries, goals, metrics, tasks, areas, goalAreas, metricAreas,
   } = snap;
-  // Defensive: an older cached store instance (e.g. a dev server that has not
-  // restarted since these arrays were added to the Snapshot) may omit them.
-  // An empty strip is the honest fallback — never a crashed page.
-  const routines = snap.routines ?? [];
-  const routineSteps = snap.routineSteps ?? [];
-  const stepResponses = snap.stepResponses ?? [];
-  const piemRatings = snap.piemRatings ?? [];
+  // Routines are not on this page any more: they have their own rail entry
+  // (#90). This landing page shows only habits; Manage habits (/goals/habits)
+  // still names each habit's routines and can add habits to one.
 
   const metricAreaMap = new Map<string, AreaId[]>();
   for (const { metricId, areaId } of metricAreas) {
@@ -106,7 +101,6 @@ export default async function GoalsPage() {
         startHref="/goals/log"
         startLabel="Track"
         analyseHref="/goals/analysis"
-        routinesHref="/goals/routines"
       />
 
       {/* the areas */}
@@ -124,14 +118,6 @@ export default async function GoalsPage() {
         are going the way you said you wanted, against how many are not. An
         area with nothing to read shows no face at all.
       </p>
-
-      {/* routines: what you've built, which is next to run, add one */}
-      <RoutinesStrip
-        routines={routines}
-        steps={routineSteps}
-        ctx={{ entries, piemRatings, stepResponses, today: today() }}
-        now={now()}
-      />
 
       {/* one section: habits and goals are the same thing — what you track */}
       <ManageHabits
