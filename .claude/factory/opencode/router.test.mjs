@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CODERS, taskType, isBenched, pickCoder, reviewers, resultTag, readResults, slotsUsed, offLimits, isInfra } from "./router.mjs";
+import { CODERS, taskType, isBenched, pickCoder, reviewers, resultTag, readResults, slotsUsed, waitsFor, offLimits, isInfra } from "./router.mjs";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -65,6 +65,13 @@ test("an OpenCode PR takes half a slot; PRs outside the factory take none", () =
   const oc = pr("claude/84-x", "## Decisions\n\nOpenCode coder: `a/b`\n");
   assert.equal(slotsUsed([oc, oc]), 1);
   assert.equal(slotsUsed([oc, pr("claude/85-y"), pr("claude/pin-ci")]), 1.5);
+});
+
+test("reads which issues an issue waits for", () => {
+  assert.deepEqual(waitsFor("Part of X. **Depends on #89 and #92 merging first.**\n\n## Outcome"), [89, 92]);
+  assert.deepEqual(waitsFor("Blocked until the decision record is accepted."), null);
+  assert.deepEqual(waitsFor("Depends on the horizon work in #72 only for a filter; do not block on it."), []);
+  assert.deepEqual(waitsFor("## Outcome\nNo dependencies here."), []);
 });
 
 test("off-limits files", () => {

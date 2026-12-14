@@ -78,6 +78,22 @@ export const slotsUsed = (pulls) => pulls
   .filter((p) => /^claude\/\d+-/.test(p.head.ref))
   .reduce((n, p) => n + (/^OpenCode coder: /m.test(p.body ?? "") ? 0.5 : 1), 0);
 
+/**
+ * Issues this one waits for, from lines like "Depends on #89" or "Blocked until
+ * #110 merges". null means it says it waits but names no issue, so it can't be
+ * checked. A line that also says "do not block" is ignored.
+ */
+export function waitsFor(body) {
+  let unnamed = false;
+  const nums = new Set();
+  for (const line of body.split(/\n|(?<=\.)\s/)) {
+    if (!/depends on|blocked until|start only after|only after .*merg/i.test(line) || /do not block/i.test(line)) continue;
+    const found = [...line.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+    if (found.length) found.forEach((n) => nums.add(n)); else unnamed = true;
+  }
+  return unnamed && !nums.size ? null : [...nums];
+}
+
 /** Files an OpenCode run may never change: hand the task to Claude instead. */
 const OFF_LIMITS = [
   /^\.(github|claude)\//,
