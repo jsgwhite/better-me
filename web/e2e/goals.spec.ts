@@ -45,36 +45,30 @@ test("G1b habits and goals share one 'tracking' section", async ({ page }) => {
 });
 
 // ── G1c ─────────────────────────────────────────────────────────────────────
-test("G1c a Routines tab and a routines strip, honest and gamification-free", async ({
+test("G1c Habits keeps only habits: no Routines tab, no routines strip (#90)", async ({
   page,
 }) => {
   await page.goto("/goals");
 
-  // the 4th tab
-  const tab = page.getByRole("navigation", { name: "Step" }).getByRole("link", {
-    name: "Routines",
-  });
-  await expect(tab).toHaveAttribute("href", "/goals/routines");
+  // the step row is back to View · Track · Analyse
+  const steps = page.getByRole("navigation", { name: "Step" });
+  await expect(steps.getByRole("link")).toHaveText(["View", "Track", "Analyse"]);
 
-  // the strip: demo seeds two routines, each with a Start link, plus edit/add
-  const strip = page.locator("section", {
-    has: page.getByRole("heading", { name: "Routines" }),
-  });
-  await expect(strip.getByRole("link", { name: "Start" }).first()).toHaveAttribute(
-    "href",
-    /\/goals\/routines\/[\w-]+\/run$/,
-  );
-  await expect(strip.getByRole("link", { name: /Edit \/ add|Add a routine/ })).toHaveAttribute(
+  // nothing on the page itself is about routines: no strip, no run link
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { name: "Routines" })).toHaveCount(0);
+  await expect(main.locator('a[href^="/goals/routines"]')).toHaveCount(0);
+
+  // routines are one click away in the rail instead, and Habits is current
+  const rail = page.getByRole("navigation").filter({ has: page.getByText("better-me") });
+  await expect(rail.getByRole("link", { name: /Routines$/ })).toHaveAttribute(
     "href",
     "/goals/routines",
   );
-
-  // no fabricated shortfall, no gamification word
-  const text = (await strip.innerText()).toLowerCase();
-  expect(text).not.toMatch(/\b0 of \d+\b/);
-  for (const w of ["streak", "overdue", "well done", "keep it up"]) {
-    expect(text).not.toContain(w);
-  }
+  await expect(rail.getByRole("link", { name: /Habits$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 // ── G1d ─────────────────────────────────────────────────────────────────────
