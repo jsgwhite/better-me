@@ -245,6 +245,8 @@ export function SessionTurnLoop({
     "idle",
   );
   const [summary, setSummary] = useState<SessionSummary | null>(null);
+  // Whether the server kept that summary with the session (#65), and why not.
+  const [summaryKept, setSummaryKept] = useState<{ kept: boolean; reason?: string } | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [markerDismissed, setMarkerDismissed] = useState(false);
   const summaryRunId = useRef(0);
@@ -741,6 +743,7 @@ export function SessionTurnLoop({
     const runId = ++summaryRunId.current;
     setSummaryStatus("running");
     setSummary(null);
+    setSummaryKept(null);
     if (forceSummaryError) {
       window.setTimeout(() => {
         if (summaryRunId.current === runId) setSummaryStatus("errored");
@@ -751,17 +754,28 @@ export function SessionTurnLoop({
       const res = await fetch("/api/session-summary", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session, recurringTopics }),
+        // The row to keep a model's summary against. Only a persisted session
+        // has one; the ephemeral flow sends none, so nothing is kept.
+        body: JSON.stringify({
+          session,
+          recurringTopics,
+          storeId: persist ? storeId : null,
+        }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { summary: SessionSummary };
+      const body = (await res.json()) as {
+        summary: SessionSummary;
+        kept?: boolean;
+        keptReason?: string;
+      };
       if (summaryRunId.current !== runId) return;
       setSummary(body.summary);
+      setSummaryKept({ kept: body.kept === true, reason: body.keptReason });
       setSummaryStatus("ready");
     } catch {
       if (summaryRunId.current === runId) setSummaryStatus("errored");
     }
-  }, [session, recurringTopics, forceSummaryError]);
+  }, [session, recurringTopics, forceSummaryError, persist, storeId]);
 
   // start the job once, when the session enters "wrapping"
   useEffect(() => {
@@ -1391,7 +1405,13 @@ export function SessionTurnLoop({
             onRetry={() => void runSummaryJob()}
           />
         )}
-      {summaryOpen && summary && <SessionSummaryCard summary={summary} />}
+      {summaryOpen && summary && (
+        <SessionSummaryCard
+          summary={summary}
+          kept={summaryKept?.kept ?? false}
+          notKeptReason={summaryKept?.reason}
+        />
+      )}
 
       {notice && (
         <p

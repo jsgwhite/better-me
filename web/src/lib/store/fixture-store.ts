@@ -9,7 +9,7 @@
  * that silently does nothing is worse than one that is honestly disabled.
  */
 
-import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall, SessionDraft, Reading, ReadingSummary } from "./types";
+import type { SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, PiemLog, ModelCall, SessionDraft, StoredSessionSummary, Reading, ReadingSummary } from "./types";
 import type { ModalityAnalysis, ModalityObservation } from "../session-analysis";
 import type { SessionLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
@@ -217,6 +217,11 @@ export class FixtureStore implements Store {
   async discardSessionDraft(): Promise<void> {}
   async listSessionDraftIds(): Promise<string[]> {
     return [];
+  }
+  // Read-only too: nothing is kept, so there is never a kept summary to show.
+  async saveSessionSummary(): Promise<void> {}
+  async readSessionSummary(): Promise<StoredSessionSummary | null> {
+    return null;
   }
 
   async createArtefact(): Promise<{ id: string }> {

@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * The per-session summary view (docs/UI-SESSION-FLOW.md §4, screen G).
  *
@@ -11,7 +9,17 @@
 
 import type { SessionSummary } from "@/lib/session-summary";
 
-export function SessionSummaryCard({ summary }: { summary: SessionSummary }) {
+export function SessionSummaryCard({
+  summary,
+  kept,
+  notKeptReason,
+}: {
+  summary: SessionSummary;
+  /** whether this summary is kept with its session (#65) */
+  kept: boolean;
+  /** why it was not kept, when the server said */
+  notKeptReason?: string;
+}) {
   const { forToday, topics, openThreads, recurrence } = summary;
 
   return (
@@ -107,7 +115,10 @@ export function SessionSummaryCard({ summary }: { summary: SessionSummary }) {
           ? "Generated locally without a model — labels are the first words of each turn, nothing inferred."
           : `Written by ${summary.model}.`}{" "}
         {new Date(summary.createdAt).toLocaleString()} · a description of one
-        session, not an assessment of you. Not saved yet.
+        session, not an assessment of you.{" "}
+        {kept
+          ? "Kept with this session."
+          : `Not kept${notKeptReason ? `: ${notKeptReason}` : ""}.`}
       </p>
     </section>
   );

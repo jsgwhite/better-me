@@ -11,6 +11,8 @@ import { getStore } from "@/lib/store";
 import { RaisedDuringSession } from "@/components/raised-during-session";
 import { UnfinishedSession } from "@/components/unfinished-session";
 import { SaveSessionAsReading } from "@/components/save-session-as-reading";
+import { SessionSummaryCard } from "@/components/session-summary-card";
+import { storedSessionSummary } from "@/lib/session-summary";
 
 /**
  * /sessions/[id] — one session, read from the store.
@@ -40,6 +42,10 @@ export default async function SessionPage({
   // Is there a conversation saved for this one? Only an unfinished session can
   // have a draft, and only then is "pick it up" an honest thing to offer.
   const draft = await getStore().readSessionDraft(id);
+  // The summary a model wrote at wrap-up, when one was kept (#65). Checked on
+  // the way out: anything that is not a model's reading shows as nothing.
+  const kept = await getStore().readSessionSummary(id);
+  const modelSummary = kept ? storedSessionSummary(kept.summary) : null;
   // Everything captured while this session was open. The link exists because
   // the session row is created when the session OPENS, not when it closes.
   const raised = (snap.insights ?? []).filter((i) => i.sessionId === id);
@@ -192,6 +198,24 @@ export default async function SessionPage({
               summary={session.summary}
             />
           )}
+        </section>
+      )}
+
+      {/* Only present when a model actually wrote one and it was kept. The
+          person's own words above stay separate: this is a reading of them. */}
+      {modelSummary && (
+        <section className="mb-8" aria-labelledby="model-reading">
+          <h2
+            id="model-reading"
+            className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-neutral-400"
+          >
+            The model&rsquo;s reading
+          </h2>
+          <p className="mb-3 max-w-prose text-xs text-neutral-400">
+            Written by {modelSummary.model} when the session wrapped up. It
+            describes what you said; it is not your words and not an assessment.
+          </p>
+          <SessionSummaryCard summary={modelSummary} kept />
         </section>
       )}
 

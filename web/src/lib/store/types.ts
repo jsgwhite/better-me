@@ -179,6 +179,20 @@ export interface SessionDraft {
   state: unknown;
 }
 
+/**
+ * A model-written session summary as kept with its session (#65).
+ *
+ * `summary` is an opaque blob to the store, like a draft's state: it is a
+ * serialised SessionSummary and the caller validates it on the way back out
+ * (`storedSessionSummary` in lib/session-summary.ts).
+ */
+export interface StoredSessionSummary {
+  sessionId: string;
+  model: string;
+  createdAt: string;
+  summary: unknown;
+}
+
 /** What the Settings screen may know about a stored value. */
 export interface SettingSummary {
   key: string;
@@ -315,6 +329,19 @@ export interface Store {
   /** Which sessions have something to resume. Ids only - a list screen does
    *  not need the transcripts, and loading them all would be wasteful. */
   listSessionDraftIds(): Promise<string[]>;
+
+  /**
+   * Keep the summary a model wrote for a session. Upsert: one per session, and
+   * wrapping the same session up again replaces it. Throws on a summary whose
+   * model is "stub" - the deterministic stand-in is never kept as a reading.
+   */
+  saveSessionSummary(
+    sessionId: string,
+    summary: { model: string; createdAt: string },
+  ): Promise<void>;
+
+  /** The kept model summary for a session, or null when there is none. */
+  readSessionSummary(sessionId: string): Promise<StoredSessionSummary | null>;
 
   /**
    * Persist an artefact (a thought record and friends) against a session.

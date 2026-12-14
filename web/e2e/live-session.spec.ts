@@ -296,6 +296,8 @@ test("L17 the summary names the goal verbatim and its own provenance", async ({
   await expect(card).toContainText("stop rehearsing Thursday");
   await expect(card).toContainText(/not an assessment of you/i);
   await expect(card).toContainText(/generated locally without a model/i);
+  // the stub is never kept as though a model had read the session (#65)
+  await expect(card).toContainText("Not kept: not a model's reading.");
 });
 
 test("L18 a summary that does not come back offers one retry, never a fake", async ({
@@ -437,6 +439,31 @@ test("L21 wrapping up a live session keeps it in the sessions list", async ({
 
   await page.goto("/sessions");
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(before + 1);
+});
+
+test("L27 the summary job is told which session row to keep against, and a stub is not kept on it", async ({
+  page,
+}) => {
+  // The live path needs a real model, so CI cannot drive it. What it can pin:
+  // the wrap-up sends the session's row id to the summary job (the wiring the
+  // live path keeps against), and with no model nothing is kept, so the
+  // session page shows the person's words and no "model's reading".
+  await page.goto(ROUTE);
+  await page.getByRole("button", { name: "No target" }).click();
+  await justStart(page);
+  await page.getByRole("button", { name: "Add a sample turn" }).click();
+  const summaryCall = page.waitForRequest("**/api/session-summary");
+  await page.getByRole("button", { name: "Wrap up" }).first().click();
+  const sent = (await summaryCall).postDataJSON() as { storeId?: unknown };
+  expect(typeof sent.storeId, "the summary job needs the row id").toBe("string");
+  const storeId = sent.storeId as string;
+
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByText(/It is kept in your sessions list\./)).toBeVisible();
+
+  await page.goto(`/sessions/${storeId}`);
+  await expect(page.getByRole("heading", { name: "What you said" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /model.s reading/i })).toHaveCount(0);
 });
 
 test("L22 an issue raised during a session is attached to that session", async ({

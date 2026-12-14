@@ -245,6 +245,25 @@ CREATE TABLE IF NOT EXISTS session_drafts (
   state_json TEXT NOT NULL
 );
 
+-- The summary a MODEL wrote when a live session wrapped up (#65, decision
+-- record 0005). One row per session; wrapping up again replaces it.
+--
+-- A separate table, not a column on sessions, for the same reasons as
+-- session_drafts: sessions.summary holds the person's OWN words and must
+-- never be confused with a model's reading of them, and a session that never
+-- had a model summary simply has no row here (no NULL column to misread).
+--
+-- Only a model's reading is kept. The deterministic stub (no key, a dropped
+-- call, or CI) is never written here: stored, it would later be shown as if a
+-- model had read the session. That gate is in code (lib/session-summary-keep.ts)
+-- and again in the store's saveSessionSummary.
+CREATE TABLE IF NOT EXISTS session_summaries (
+  session_id   TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  model        TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  summary_json TEXT NOT NULL
+);
+
 -- Every model call this app has made, with what it cost.
 --
 -- PLAN.md P1 is done when "you can predict a call's cost before making it";
@@ -379,4 +398,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "13";
+export const SCHEMA_VERSION = "14";
