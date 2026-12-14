@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkGoal, checkTodo, splitTodos, dueText, isRealDay } from "./plans";
+import { checkGoal, checkHorizon, checkTodo, dateLabel, splitTodos, dueText, isRealDay } from "./plans";
 
 const known = { metrics: [{ id: "m1" }, { id: "m2" }], goals: [{ id: "g1" }] };
 
@@ -43,5 +43,53 @@ describe("splitTodos / dueText", () => {
     expect(dueText("2026-10-03", "2026-10-09")).toBe("Due 3 Oct, open");
     expect(dueText("2026-10-12", "2026-10-09")).toBe("Due 12 Oct");
     expect(isRealDay("2026-13-01")).toBe(false);
+  });
+});
+
+describe("checkHorizon", () => {
+  it("long term with no date saves no date", () => {
+    expect(checkHorizon({ horizon: "long", when: "none" })).toEqual({
+      ok: true,
+      value: { horizon: "long", date: null },
+    });
+  });
+
+  it("No date drops a date typed before switching back", () => {
+    expect(checkHorizon({ horizon: "short", when: "none", date: "2026-12-20" })).toEqual({
+      ok: true,
+      value: { horizon: "short", date: null },
+    });
+  });
+
+  it("By a date keeps a real date", () => {
+    expect(checkHorizon({ horizon: "short", when: "date", date: " 2026-12-20 " })).toEqual({
+      ok: true,
+      value: { horizon: "short", date: "2026-12-20" },
+    });
+  });
+
+  it("By a date with no date is refused with a reason", () => {
+    expect(checkHorizon({ horizon: "long", when: "date", date: "" })).toEqual({
+      ok: false,
+      reason: "pick the date, or choose No date",
+    });
+    expect(checkHorizon({ horizon: "long", when: "date" }).ok).toBe(false);
+  });
+
+  it("By a date with an impossible date is refused", () => {
+    expect(checkHorizon({ horizon: "long", when: "date", date: "2026-02-30" })).toEqual({
+      ok: false,
+      reason: "that is not a real date",
+    });
+  });
+
+  it("an unknown horizon or date choice is refused", () => {
+    expect(checkHorizon({ horizon: "someday", when: "none" }).ok).toBe(false);
+    expect(checkHorizon({ horizon: "short", when: "soon" }).ok).toBe(false);
+  });
+
+  it("names the date for each horizon", () => {
+    expect(dateLabel("short")).toBe("Due date");
+    expect(dateLabel("long")).toBe("Target date");
   });
 });
