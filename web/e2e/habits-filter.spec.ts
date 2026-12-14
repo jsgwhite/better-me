@@ -84,3 +84,37 @@ test("HF4 Save with a filter on leaves hidden rows' values alone", async ({ page
   await habits.getByLabel("Show habits for").selectOption("all");
   await expect(sleep).toHaveValue("8");
 });
+
+test("HF5 a saved round is only opened or deleted with every habit showing", async ({ page }) => {
+  await page.goto("/goals/log");
+  const habits = page.getByRole("region", { name: "Habits log" });
+  // Another past day nothing else in the suite writes to.
+  for (let i = 0; i < 11; i++) {
+    await habits.getByRole("button", { name: "Previous day" }).click();
+  }
+  const sleep = habits.getByRole("spinbutton", { name: "Sleep value" });
+  const gym = habits.getByRole("spinbutton", { name: "Gym value" });
+  await sleep.fill("8");
+  await gym.fill("30");
+  await expect(gym).toHaveValue("30");
+  const footer = habits.getByTestId("day-log-footer");
+  await footer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sleep).toHaveValue("");
+
+  // With a filter on, opening the round resets it to every habit, so Delete
+  // can never remove a value the person cannot see.
+  const select = habits.getByLabel("Show habits for");
+  await select.selectOption("goal:g_move");
+  await expect(sleep).toHaveCount(0);
+  const round = habits.locator("button[aria-pressed]").filter({ hasNotText: /^(Yes|No|\d+)$/ }).first();
+  await round.click();
+  await expect(round).toHaveAttribute("aria-pressed", "true");
+  await expect(select).toHaveValue("all");
+  await expect(sleep).toHaveValue("8");
+  await expect(gym).toHaveValue("30");
+
+  // Choosing a filter closes the round again.
+  await select.selectOption("goal:g_move");
+  await expect(round).toHaveAttribute("aria-pressed", "false");
+  await expect(habits.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+});

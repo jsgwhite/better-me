@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_HABITS, filterOptions, habitLinks, visibleHabits, type HabitLinkInput } from "./habit-links";
+import { ALL_HABITS, filterOptions, habitLinks, isOfferedFilter, visibleHabits, type HabitLinkInput } from "./habit-links";
 
 const metrics = [{ id: "m_sleep" }, { id: "m_gym" }, { id: "m_mood" }, { id: "m_coffee" }];
 
@@ -66,11 +66,49 @@ describe("filterOptions", () => {
     expect(o.routines.map((l) => l.key)).toEqual(["routine:r_am"]);
   });
 
+  it("follows the store's goal order, not the order of the habits", () => {
+    // g1 and g3 share the first habit; g2 is on the second. Menu: g1, g2, g3.
+    const o = filterOptions(
+      ["m_a", "m_b"],
+      habitLinks(
+        input({
+          goals: [
+            { id: "g1", statement: "One", metricId: "m_a" },
+            { id: "g2", statement: "Two", metricId: "m_b" },
+            { id: "g3", statement: "Three", metricId: "m_a" },
+          ],
+          tasks: [],
+          goalMetrics: [],
+          taskMetrics: [],
+          routineSteps: [],
+        }),
+      ),
+    );
+    expect(o.goals.map((l) => l.key)).toEqual(["goal:g1", "goal:g2", "goal:g3"]);
+  });
+
   it("offers nothing when nothing is linked", () => {
     expect(filterOptions(["m_sleep"], habitLinks(input({ goals: [], routineSteps: [] })))).toEqual({
       goals: [],
       routines: [],
     });
+  });
+});
+
+describe("isOfferedFilter", () => {
+  const links = habitLinks(input());
+  const options = filterOptions(metrics.map((m) => m.id), links);
+
+  it("accepts 'all' and any offered goal or routine", () => {
+    expect(isOfferedFilter(ALL_HABITS, options)).toBe(true);
+    expect(isOfferedFilter("goal:g_move", options)).toBe(true);
+    expect(isOfferedFilter("routine:r_am", options)).toBe(true);
+  });
+
+  it("rejects a value the menu no longer offers", () => {
+    expect(isOfferedFilter("goal:g_peace", options)).toBe(false);
+    expect(isOfferedFilter("goal:gone", options)).toBe(false);
+    expect(isOfferedFilter("goal:g_move", null)).toBe(false);
   });
 });
 

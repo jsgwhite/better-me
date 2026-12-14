@@ -18,6 +18,11 @@ export interface HabitLink {
   /** stable filter value, e.g. "goal:g_sleep", "task:t_1", "routine:r_am" */
   key: string;
   name: string;
+  /**
+   * Position of this goal or routine in the store's own lists (goals, then
+   * short-term goals, then routines), so the filter menu can follow it.
+   */
+  order?: number;
 }
 
 export interface HabitLinkInput {
@@ -53,8 +58,9 @@ export function habitLinks(input: HabitLinkInput): Map<string, HabitLink[]> {
     out.set(metricId, list);
   };
 
+  let order = 0;
   for (const g of input.goals) {
-    const link: HabitLink = { kind: "goal", key: `goal:${g.id}`, name: g.statement };
+    const link: HabitLink = { kind: "goal", key: `goal:${g.id}`, name: g.statement, order: order++ };
     if (g.metricId) add(g.metricId, link);
     for (const gm of input.goalMetrics) {
       if (gm.goalId === g.id) add(gm.metricId, link);
@@ -62,13 +68,13 @@ export function habitLinks(input: HabitLinkInput): Map<string, HabitLink[]> {
   }
   for (const t of input.tasks) {
     if (t.doneOn) continue;
-    const link: HabitLink = { kind: "goal", key: `task:${t.id}`, name: t.title };
+    const link: HabitLink = { kind: "goal", key: `task:${t.id}`, name: t.title, order: order++ };
     for (const tm of input.taskMetrics) {
       if (tm.taskId === t.id) add(tm.metricId, link);
     }
   }
   for (const r of input.routines) {
-    const link: HabitLink = { kind: "routine", key: `routine:${r.id}`, name: r.name };
+    const link: HabitLink = { kind: "routine", key: `routine:${r.id}`, name: r.name, order: order++ };
     for (const s of input.routineSteps) {
       if (s.routineId === r.id && s.kind === "measure" && s.metricId) add(s.metricId, link);
     }
@@ -90,19 +96,29 @@ export function filterOptions(
   for (const [metricId, list] of links) {
     if (shown.has(metricId)) for (const l of list) carried.add(l.key);
   }
-  // First-seen order over the map, which habitLinks filled goal by goal and
-  // then routine by routine, so the menu roughly follows the store's order.
-  const seen = new Set<string>();
-  const goals: HabitLink[] = [];
-  const routines: HabitLink[] = [];
+  // In the store's order (goals, short-term goals, routines), not the map's
+  // order, which follows the habits: g1 and g3 on one habit would otherwise
+  // come before g2.
+  const byKey = new Map<string, HabitLink>();
   for (const list of links.values()) {
-    for (const l of list) {
-      if (seen.has(l.key) || !carried.has(l.key)) continue;
-      seen.add(l.key);
-      (l.kind === "goal" ? goals : routines).push(l);
-    }
+    for (const l of list) if (carried.has(l.key) && !byKey.has(l.key)) byKey.set(l.key, l);
   }
+  const sorted = [...byKey.values()].sort(
+    (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity),
+  );
+  const goals = sorted.filter((l) => l.kind === "goal");
+  const routines = sorted.filter((l) => l.kind === "routine");
   return { goals, routines };
+}
+
+/** True when `filter` is "all" or one of the options the menu offers. */
+export function isOfferedFilter(
+  filter: string,
+  options: { goals: HabitLink[]; routines: HabitLink[] } | null,
+): boolean {
+  if (filter === ALL_HABITS) return true;
+  if (!options) return false;
+  return [...options.goals, ...options.routines].some((o) => o.key === filter);
 }
 
 /**

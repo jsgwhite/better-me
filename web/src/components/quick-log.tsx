@@ -37,6 +37,7 @@ import { HabitLinkTags } from "@/components/habit-link-tags";
 import {
   ALL_HABITS,
   filterOptions,
+  isOfferedFilter,
   visibleHabits,
   type HabitLink,
 } from "@/lib/habit-links";
@@ -77,14 +78,17 @@ export function QuickLog({
     [linksByHabit],
   );
   const [date, setDate] = useState(today);
-  const [filter, setFilter] = useState(ALL_HABITS);
+  const [chosenFilter, setFilter] = useState(ALL_HABITS);
+  const options = links ? filterOptions(metrics.map((m) => m.id), links) : null;
+  const hasOptions = !!options && options.goals.length + options.routines.length > 0;
+  // A chosen value the menu no longer offers (its goal deleted or unlinked
+  // since) counts as "All habits", so the select, the rows and Save agree.
+  const filter = isOfferedFilter(chosenFilter, options) ? chosenFilter : ALL_HABITS;
   // Everything that acts on "the table" (answered count, Save, Paste) acts on
   // what is shown, never on rows a filter has hidden: Save clears the boxes it
   // promotes, and clearing rows the person cannot see would lose their values.
   const shown = links ? visibleHabits(metrics, links, filter) : metrics;
   const shownIds = new Set(shown.map((m) => m.id));
-  const options = links ? filterOptions(metrics.map((m) => m.id), links) : null;
-  const hasOptions = !!options && options.goals.length + options.routines.length > 0;
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [entryLogs, setEntryLogs] = useState<EntryLog[]>(initialEntryLogs);
   /** The day Copy was last pressed on, or null if nothing's been copied yet. */
@@ -192,6 +196,8 @@ export function QuickLog({
   }
 
   function deleteRound(at: string) {
+    // selectRound already resets the filter; never delete under one.
+    if (filter !== ALL_HABITS) return;
     setEntryLogs((prev) =>
       prev.filter((l) => !(l.observedOn === date && l.loggedAt === at)),
     );
@@ -255,6 +261,17 @@ export function QuickLog({
       )
     : null;
 
+  /**
+   * Opening a saved round shows every habit. Delete removes the whole round,
+   * so it must never run while a filter hides some of the values it would
+   * remove (the same rule as Save: never act on rows the person cannot see).
+   * Choosing a filter closes the round again.
+   */
+  function selectRound(at: string) {
+    setFilter(ALL_HABITS);
+    setViewingRoundAt((cur) => (cur === at ? null : at));
+  }
+
   function goToDay(next: string) {
     setDate(next);
     setViewingRoundAt(null);
@@ -285,7 +302,12 @@ export function QuickLog({
             Show habits for
             <select
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                // A saved round is only ever looked at (and deleted) whole,
+                // with every row showing: see `selectRound`.
+                setViewingRoundAt(null);
+              }}
               className="max-w-56 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200 outline-none focus:border-amber-600"
             >
               <option value={ALL_HABITS}>All habits</option>
@@ -315,7 +337,7 @@ export function QuickLog({
       <SavedRounds
         rounds={rounds}
         activeAt={viewingRoundAt}
-        onSelect={(at) => setViewingRoundAt((cur) => (cur === at ? null : at))}
+        onSelect={selectRound}
         onBackToToday={() => setViewingRoundAt(null)}
         onDelete={deleteRound}
         viewedDate={date}
