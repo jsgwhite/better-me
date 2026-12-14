@@ -14,6 +14,10 @@ root `CLAUDE.md` first. Repo: `jsgwhite/better-me`. Use `gh api` for GitHub.
 4. List open issues labelled `agent:ready`, not `agent:in-progress` and not
    `agent:opencode` (the OpenCode worker on Jason's Mac takes those), sorted by
    `priority:1`, `priority:2`, then the rest, oldest first.
+   Skip any issue that says it depends on, or is blocked until, another issue,
+   PR or decision that is still open or unaccepted ("Depends on #89", "Blocked
+   until the decision record is accepted"), unless it says not to block on it.
+   Two PRs built side by side from the same main clash when the first merges.
 5. If FIX_WORK is empty and (WIP > 3 or no ready issue): post nothing, change
    nothing, and stop. Say in one line why you stopped.
 

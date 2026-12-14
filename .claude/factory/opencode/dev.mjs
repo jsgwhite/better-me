@@ -10,13 +10,14 @@ import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { CODERS, taskType, pickCoder, reviewers, isBenched, offLimits, isInfra, slotsUsed, readResults, resultTag, VALUE } from "./router.mjs";
+import { CODERS, taskType, pickCoder, reviewers, isBenched, offLimits, isInfra, slotsUsed, waitsFor, readResults, resultTag, VALUE } from "./router.mjs";
 
 const REPO = "jsgwhite/better-me";
 const OWNER = "jsgwhite";
 const DIGEST_ISSUE = 63;
 const WIP_LIMIT = 4;
 const TIMEOUT_MS = 30 * 60_000;
+const STALL_MS = 8 * 60_000; // no output for this long: the model has hung
 const GATE_TIMEOUT_MS = 10 * 60_000;
 const MAX_LINES = 600; // the bigger-PR limit Jason set on 2026-12-11
 const HOME = homedir();
@@ -99,17 +100,19 @@ function sandbox(dir) {
 (deny process-exec (literal "/usr/bin/security") (literal "/usr/bin/osascript") (regex #"git-credential") (regex #"/gh$"))`;
 }
 
-/** Run a command in the sandbox; kills the whole process group at the time limit. */
+/** Run a command in the sandbox; kills the whole process group at the time limit, or when it goes quiet. */
 function boxed(dir, cwd, cmd, a, ms, extraEnv = {}) {
   return new Promise((done) => {
     const p = spawn("/usr/bin/sandbox-exec", ["-p", sandbox(dir), cmd, ...a], { cwd, env: { ...ENV, ...extraEnv }, stdio: ["ignore", "pipe", "pipe"], detached: true });
-    let out = "", err = "", timedOut = false;
-    p.stdout.on("data", (d) => (out += d));
+    let out = "", err = "", timedOut = false, stalled = false, quiet;
+    const hush = () => { clearTimeout(quiet); quiet = setTimeout(() => { stalled = true; stop(); }, STALL_MS); };
+    hush();
+    p.stdout.on("data", (d) => { out += d; hush(); });
     p.stderr.on("data", (d) => (err += d));
     const stop = () => { try { process.kill(-p.pid, "SIGKILL"); } catch { /* gone */ } };
     const t = setTimeout(() => { timedOut = true; stop(); }, ms);
-    p.on("error", (e) => { clearTimeout(t); done({ code: 1, out, err: String(e), timedOut }); });
-    p.on("close", (code) => { clearTimeout(t); stop(); done({ code, out, err, timedOut }); });
+    p.on("error", (e) => { clearTimeout(t); clearTimeout(quiet); done({ code: 1, out, err: String(e), timedOut, stalled }); });
+    p.on("close", (code) => { clearTimeout(t); clearTimeout(quiet); stop(); done({ code, out, err, timedOut, stalled }); });
   });
 }
 
@@ -190,6 +193,8 @@ async function work(issue) {
     // No model call finished at all: that is OpenCode (cap, sign-in, network), not the model.
     const answered = events.some((e) => e.type === "step_finish");
     if (!answered || (r.code !== 0 && !r.timedOut && isInfra(errors))) return await giveUp("infra", `OpenCode gave no result (exit ${r.code}): ${oneLine(errors) || "no output, which usually means the weekly cap"}`);
+    // A hang is the provider's doing, not the model's: try again next run.
+    if (r.stalled) return await giveUp("infra", `OpenCode went quiet for ${STALL_MS / 60_000} minutes, so it was stopped.`);
     if (r.timedOut) return await giveUp("failure", `Ran out of time after ${base.mins} minutes.`);
     if (r.code !== 0) return await giveUp("failure", `OpenCode stopped with an error: ${oneLine(errors)}`);
 
@@ -243,6 +248,14 @@ Type check, honesty gate and unit tests passed on Jason's Mac. End-to-end tests 
 }
 
 const tried = new Set(); // never repeat an issue within one run
+/** True if the issue waits for an open issue, or says it waits without naming one. */
+function waiting(i) {
+  const on = waitsFor(i.body);
+  const open = on?.filter((n) => gh(`issues/${n}`).state === "open");
+  if (on && !open.length) return false;
+  log(`#${i.number} waits for ${on ? open.map((n) => `#${n}`).join(", ") : "something it doesn't name"}, so skipped`);
+  return true;
+}
 function nextIssue() {
   const tidy = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", owner: i.user.login, labels: i.labels.map((l) => l.name) });
   if (ONLY) return tidy(gh(`issues/${ONLY}`));
@@ -251,7 +264,7 @@ function nextIssue() {
   const rank = (i) => [1, 2, 3].find((n) => i.labels.includes(`priority:${n}`)) ?? 3;
   return ghList("issues?state=open&labels=agent:ready,agent:opencode&per_page=100").filter((i) => !i.pull_request).map(tidy)
     // The repo is public: never run instructions written by anyone else.
-    .filter((i) => i.owner === OWNER && !i.labels.includes("agent:in-progress") && !tried.has(i.number))
+    .filter((i) => i.owner === OWNER && !i.labels.includes("agent:in-progress") && !tried.has(i.number) && !waiting(i))
     .sort((a, b) => rank(a) - rank(b) || a.number - b.number)[0] ?? null;
 }
 
