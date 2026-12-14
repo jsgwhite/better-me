@@ -24,6 +24,8 @@ export type NavItem = {
  * not a part of any one of them.
  *
  *   Home        the picture — everything Overview used to hold, now here
+ *   PIEM        the daily 1-10 reading of the four areas, logged and seen as
+ *               a radar or as the area cards (#92; the name is not settled)
  *   Habits      track numbers, or read what they add up to
  *   Routines    build a short set of steps, then run it (#90 moved them out
  *               of Habits; the routes stay at /goals/routines so old links
@@ -53,6 +55,7 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   {
     items: [
       { href: "/", label: "Home", glyph: "⌂" },
+      { href: "/piem", label: "PIEM", glyph: "✦" },
       { href: "/goals", label: "Habits", glyph: "◈", notUnder: ["/goals/routines"] },
       { href: "/goals/routines", label: "Routines", glyph: "↻" },
       { href: "/plans", label: "Goals", glyph: "◆" },

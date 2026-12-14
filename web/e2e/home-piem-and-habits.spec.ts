@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 /**
  * Gates for three small fixes to the reduced-nav landings:
  *
- *  1. today's PIEM read is on Home too, not just Habits/Track
+ *  1. Home shows the PIEM summary and links to the reading's own page (#92)
  *  2. logging a metric a second time in a day is never blocked
  *
  * "Habits lists what's tracked and can add a new one" lives in
@@ -12,27 +12,20 @@ import { test, expect } from "@playwright/test";
  * `/of 7 answered/` assumption. The empty world is disposable per run.
  */
 
-test("Home shows the PIEM summary view, with a toggle to log today's read", async ({
+test("Home shows the PIEM summary view, with a link to log today's reading", async ({
   page,
 }) => {
   await page.goto("/");
   // default: read-only summary, not the entry form
-  await expect(
-    page.getByText("How the areas are reading"),
-  ).toBeVisible();
-  await expect(page.getByText("Today's quick read")).not.toBeVisible();
+  await expect(page.getByText("How the areas are reading")).toBeVisible();
+  await expect(page.getByText("Today's quick read")).toHaveCount(0);
 
-  // toggle in: the entry form appears
-  await page.getByRole("button", { name: "Log today's read" }).click();
-  await expect(page.getByText("Today's quick read")).toBeVisible();
+  // logging moved to its own page (#92): the pencil is a link there now
+  await page.getByRole("link", { name: "Log today's reading" }).click();
+  await expect(page).toHaveURL(/\/piem$/);
+  await expect(page.getByRole("group", { name: /quick read/i })).toBeVisible();
   await expect(
     page.getByRole("spinbutton", { name: "Physical, 1 to 10" }),
-  ).toBeVisible();
-
-  // toggle back out: the summary returns
-  await page.getByRole("button", { name: "Back to the summary view" }).click();
-  await expect(
-    page.getByText("How the areas are reading"),
   ).toBeVisible();
 });
 

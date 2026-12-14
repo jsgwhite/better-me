@@ -69,3 +69,23 @@ export function onHideCopyPasteChange(fn: (on: boolean) => void): () => void {
   window.addEventListener(HIDE_COPY_PASTE_EVENT, handler);
   return () => window.removeEventListener(HIDE_COPY_PASTE_EVENT, handler);
 }
+
+/** Which view the PIEM page shows above the entry form (#92): the radar or
+ *  the area score cards. A cosmetic preference, like hideCopyPaste. */
+export type PiemView = "radar" | "scores";
+
+export function getPiemView(): PiemView {
+  try {
+    return localStorage.getItem(PREFIX + "piemView") === "scores" ? "scores" : "radar";
+  } catch {
+    return "radar";
+  }
+}
+
+export function setPiemView(view: PiemView): void {
+  try {
+    localStorage.setItem(PREFIX + "piemView", view);
+  } catch {
+    /* preference just won't persist — not worth surfacing */
+  }
+}

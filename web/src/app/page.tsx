@@ -51,7 +51,7 @@ export default async function Home() {
   // data the person entered, and there is nothing yet that produces them.
   const store = getStore();
   const snap = await store.read();
-  const { entries, goals, sessions, areas, piemRatings, piemLogs, metrics, goalAreas, metricAreas } = snap;
+  const { entries, goals, sessions, areas, piemRatings, metrics, goalAreas, metricAreas } = snap;
   const routines = snap.routines ?? [];
   const routineSteps = snap.routineSteps ?? [];
   const stepResponses = snap.stepResponses ?? [];
@@ -136,13 +136,7 @@ export default async function Home() {
 
       {/* the thing we're trying to move — first, before anything else */}
       {areas.length > 0 && (
-        <PiemHomePanel
-          readings={readings}
-          areas={areas}
-          initial={piemRatings}
-          logs={piemLogs}
-          today={today()}
-        />
+        <PiemHomePanel readings={readings} />
       )}
 
       {/* three tiles */}
