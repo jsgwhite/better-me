@@ -111,11 +111,14 @@ Proposed, for Jason to accept or reject; nothing is removed in this PR:
 ## What would be removed or redirected
 
 Follow-up issues, filed only after acceptance. One PR each, in this order.
+B waits for #118 to merge (or, if #118 is closed, for D's own PR): B removes
+`/flow` step 1, and until #118 lands the reading is still entered on Home and
+`/goals/log` as well, so B first would leave the extra doors in place.
 
 | Part | Files / routes |
 |---|---|
 | A | delete `web/src/app/do/page.tsx`; route `/do` gone. Drop the now-stale `revalidatePath("/do")` in `web/src/app/goals/actions.ts:34` and `web/src/app/piem-actions.ts:26`. Update the "not in the rail" comment in `web/src/lib/nav.ts:46-50` and the "Coverage on /do" comment in `web/src/lib/store/schema.ts:288` (no schema change, comment only). No redirect unless Jason wants `/do` → `/`. |
-| B | delete `web/src/app/flow/page.tsx` and `web/src/components/flow-runner.tsx`; routes `/flow`, `/flow?fast=1` gone. Shared pieces stay: `QuickLog`, `MeditationPlayer`, `SessionTurnLoop`, `PiemQuickEntry`. |
+| B | delete `web/src/app/flow/page.tsx` and `web/src/components/flow-runner.tsx`; routes `/flow`, `/flow?fast=1` gone. Shared pieces stay: `QuickLog`, `MeditationPlayer`, `SessionTurnLoop`, `PiemQuickEntry`. Also fix the `/flow` text B leaves behind: the user-facing blurb at `web/src/lib/settings-schema.ts:68` ("… and step 3 of the full flow", which becomes the routine `talk` step) and the comments at `web/src/lib/routines.ts:22-23`, `web/src/app/goals/routines/[id]/run/page.tsx:6,60` and `web/src/app/page.tsx:5`. |
 | C | delete `GoalCard` (`web/src/app/goals/page.tsx:202-287`) and the `ManageHabits` goal props passed at `:123-141`; in `web/src/components/manage-habits.tsx` drop the `goalCount` / `goalsSlot` / `newGoalHref` props **and the block they feed**: the "Goals" heading, "+ Start something new", "No goals yet.", the two-area note and the `· N goals` part of the count line (`:25-38`, `:92-113`). `/plans` is unchanged; its board already adds goals and short-term goals itself. `/goals/new` stays for now, but after C nothing in the rail links to it: its only ways in are the insight-capture links inside a session (`insight-capture.tsx:73,336`, `insight-capture-for.tsx:47`). Folding it into the `/plans` board is a separate question, to be filed as its own `agent:proposed` issue. |
 | D | nothing beyond #118 and B: #118 removes the `/goals/log` mounts and Home's write toggle; `flow-runner.tsx:144` goes with B. `PiemQuickEntry` stays, mounted by `/piem` and `routine-runner.tsx:272`. If #118 is closed instead, D becomes its own PR that does those two removals. |
 | Docs | in the same PRs, mark as superseded by this record: `docs/UI-HOME.md` §3 (specifies `/flow`), `docs/PLAN-ROUTINES-UI.md:53-61` ("Leave `/do` and `/flow` exactly as they are"), `docs/PLAN-CHECKINS.md:258-293` (plans `/do/routines` routes and reuse against `/flow`; routines were built under `/goals` instead). Update the Home row of the route table at `docs/STATUS.md:19`. |
@@ -153,12 +156,19 @@ Coverage moves; no test is deleted without an equivalent on the surviving surfac
   contains no praise" (FL5), nothing written to `localStorage` or
   `sessionStorage` on the run page (FL7, a privacy gate), and no critical or
   serious axe violations on the run page (FL8; today `routines.spec.ts` R2 scans
-  only the builder). Do this in the same PR that deletes `/flow`, never before.
+  only the builder). Also port FL6 (the talk step's goal field, `#session-goal`
+  from `session-opening.tsx`, keeps spaces while typing; a regression check)
+  and FL9 (the `piem` step opens with one 1-10 input per area; four in the
+  demo). FL1 (a three-step header) and FL2 (Next goes to the meditation step)
+  check the fixed three-step shape itself, which B removes on purpose, so they
+  are dropped rather than ported. Do this in the same PR that deletes `/flow`,
+  never before.
 - `e2e/safety-privacy.spec.ts` — drop `/flow` and `/do` from `ROUTES` (G-S1,
   G-S2, G-P2, G-P3 then stop covering routes that do not exist), and add the
-  routine run page `/goals/routines/[id]/run` to the sweep. The demo seed has no
-  routine, so that entry needs a routine created first (a small setup step, not
-  a static `ROUTES` string).
+  routine run page `/goals/routines/[id]/run` to the sweep. The demo seed has
+  two routines (`fixtureSnapshot()` in `lib/store/fixture-store.ts:26-31`
+  materialises the defaults), so the sweep can use one of their ids rather than
+  create a routine first.
 - `e2e/empty-state.spec.ts` — drop `/do` from `SCREENS` and from ES5's loop; ES1
   still sweeps every remaining route.
 - `e2e/goals.spec.ts` — G1b ("habits and goals share one 'tracking' section"),
@@ -169,6 +179,11 @@ Coverage moves; no test is deleted without an equivalent on the surviving surfac
   `AreaIcon` per area); G1d opens the detail page by URL; G1b asserts habits
   only. G9 is unaffected: it measures `/goals/log`, and the goal cards are
   server-rendered, so they add nothing to the client bundle.
+- `e2e/insights.spec.ts:62-63` — raises an issue to a goal, then expects a link
+  to it on `/goals`. That link comes from the goal cards C removes, and `/plans`
+  does not link to goal detail pages, so re-point the check to the goal's
+  detail page (open it by URL, or by the "Raised" confirmation's link if it has
+  one) and assert the title there.
 - `e2e/piem.spec.ts` and `e2e/home-piem-and-habits.spec.ts` — #118 already
   re-points them (`piem.spec.ts`'s `ROUTE` becomes `/piem`; the Home spec
   checks the link instead of the toggle). Nothing more for D.
