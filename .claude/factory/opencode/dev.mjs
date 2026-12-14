@@ -15,7 +15,7 @@ import { CODERS, taskType, pickCoder, reviewers, isBenched, offLimits, isInfra, 
 const REPO = "jsgwhite/better-me";
 const OWNER = "jsgwhite";
 const DIGEST_ISSUE = 63;
-const WIP_LIMIT = 4;
+const WIP_LIMIT = 10; // TEMPORARY (2026-12-14): standing limit is 4, see docs/FACTORY.md
 const TIMEOUT_MS = 30 * 60_000;
 const STALL_MS = 8 * 60_000; // no output for this long: the model has hung
 const GATE_TIMEOUT_MS = 10 * 60_000;
