@@ -2,8 +2,8 @@
  * /goals/habits — manage what you're tracking.
  *
  * The Habits screen's own "What you're tracking" card now just shows a count
- * and an "Edit / add" link here — the same pattern /goals/routines already
- * uses for routines, so the two management surfaces read as one family.
+ * and an "Edit / add" link here, so the summary stays short and the
+ * management lives on its own screen.
  * Server shell; the editing is one client island.
  */
 import { getStore } from "@/lib/store";
