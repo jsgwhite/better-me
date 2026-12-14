@@ -21,7 +21,7 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { saveEntry, addEntryLog, deleteEntryLogRound } from "@/app/log-actions";
 import {
   KIND_LABEL,
@@ -32,7 +32,14 @@ import {
   type Metric,
 } from "@/lib/measurements";
 import type { EntryLog } from "@/lib/store/types";
-import { DayLogHeader, SavedRounds } from "@/components/day-log-header";
+import { DayLogFooter, DayLogHeader, SavedRounds } from "@/components/day-log-header";
+import { HabitLinkTags } from "@/components/habit-link-tags";
+import {
+  ALL_HABITS,
+  filterOptions,
+  visibleHabits,
+  type HabitLink,
+} from "@/lib/habit-links";
 import { getHideCopyPaste, setHideCopyPaste, onHideCopyPasteChange } from "@/lib/settings";
 
 const VERDICT_STYLE: Record<string, string> = {
@@ -49,14 +56,35 @@ export function QuickLog({
   initialEntries,
   initialEntryLogs,
   today,
+  linksByHabit,
 }: {
   metrics: Metric[];
   initialEntries: Entry[];
   /** extra same-day logs beyond the day's one `entries` row — see log-actions.ts */
   initialEntryLogs: EntryLog[];
   today: string;
+  /**
+   * metricId -> the goals and routines it belongs to (lib/habit-links.ts).
+   * Given only where the full table is shown (/goals/log): turns on the
+   * "Show habits for" filter and the tags on each row. A routine step or
+   * /flow, which already shows a chosen set, leaves it out.
+   */
+  linksByHabit?: Record<string, HabitLink[]>;
 }) {
+  // A plain object over the server/client boundary, a Map inside.
+  const links = useMemo(
+    () => (linksByHabit ? new Map(Object.entries(linksByHabit)) : null),
+    [linksByHabit],
+  );
   const [date, setDate] = useState(today);
+  const [filter, setFilter] = useState(ALL_HABITS);
+  // Everything that acts on "the table" (answered count, Save, Paste) acts on
+  // what is shown, never on rows a filter has hidden: Save clears the boxes it
+  // promotes, and clearing rows the person cannot see would lose their values.
+  const shown = links ? visibleHabits(metrics, links, filter) : metrics;
+  const shownIds = new Set(shown.map((m) => m.id));
+  const options = links ? filterOptions(metrics.map((m) => m.id), links) : null;
+  const hasOptions = !!options && options.goals.length + options.routines.length > 0;
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [entryLogs, setEntryLogs] = useState<EntryLog[]>(initialEntryLogs);
   /** The day Copy was last pressed on, or null if nothing's been copied yet. */
@@ -149,7 +177,7 @@ export function QuickLog({
    * silently overwritten by whatever gets typed into the next one.
    */
   function save() {
-    const loggedNow = metrics.filter(
+    const loggedNow = shown.filter(
       (m) => entryFor(m.id, date)?.state === "logged",
     );
     if (loggedNow.length === 0) return;
@@ -158,7 +186,9 @@ export function QuickLog({
       const e = entryFor(m.id, date);
       if (e) logAgain(m.id, e.value, roundAt);
     }
-    setEntries((prev) => prev.filter((e) => e.observedOn !== date));
+    setEntries((prev) =>
+      prev.filter((e) => !(e.observedOn === date && shownIds.has(e.metricId))),
+    );
   }
 
   function deleteRound(at: string) {
@@ -200,7 +230,7 @@ export function QuickLog({
 
   function pasteDay() {
     if (!copySource) return;
-    const eligible = metrics.filter(
+    const eligible = shown.filter(
       (m) =>
         isPrefillable(m) &&
         entryFor(m.id, copySource)?.state === "logged" &&
@@ -212,7 +242,7 @@ export function QuickLog({
     }
   }
 
-  const answered = metrics.filter((m) => entryFor(m.id, date)).length;
+  const answered = shown.filter((m) => entryFor(m.id, date)).length;
   const rounds = roundsForDate();
   // The round being looked at, resolved to {metricId: value} — undefined
   // (not present) means the metric had no value in that round, which the
@@ -250,47 +280,36 @@ export function QuickLog({
         prevLabel="Previous day"
         nextLabel="Next day"
       >
-        <span className="text-xs text-neutral-400">
-          {answered} of {metrics.length} answered
-        </span>
-        <button
-          onClick={save}
-          disabled={answered === 0}
-          className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
-        >
-          Save
-        </button>
-        {!hideCopyPaste && (
-          <>
-            <button
-              onClick={copyDay}
-              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+        {hasOptions && options && (
+          <label className="flex items-center gap-2 text-xs text-neutral-400">
+            Show habits for
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="max-w-56 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200 outline-none focus:border-amber-600"
             >
-              Copy
-            </button>
-            <button
-              onClick={pasteDay}
-              disabled={!copySource || copySource === date}
-              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
-            >
-              Paste
-            </button>
-            {/* The source day as plain adjacent text, not packed into the
-                button label — "Paste (from 2026-09-14)" made the button
-                itself one of the widest things in the row. */}
-            {copySource && (
-              <span className="text-xs text-neutral-400">
-                from {copySource === today ? "today" : copySource}
-              </span>
-            )}
-          </>
+              <option value={ALL_HABITS}>All habits</option>
+              {options.goals.length > 0 && (
+                <optgroup label="Goals">
+                  {options.goals.map((o) => (
+                    <option key={o.key} value={o.key}>
+                      {o.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {options.routines.length > 0 && (
+                <optgroup label="Routines">
+                  {options.routines.map((o) => (
+                    <option key={o.key} value={o.key}>
+                      {o.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
         )}
-        <button
-          onClick={() => setHideCopyPaste(!hideCopyPaste)}
-          className="text-xs text-neutral-400 underline hover:text-neutral-200"
-        >
-          {hideCopyPaste ? "Show copy/paste" : "Hide copy/paste"}
-        </button>
       </DayLogHeader>
 
       <SavedRounds
@@ -303,7 +322,7 @@ export function QuickLog({
       />
 
       <ul className="divide-y divide-neutral-800">
-        {metrics.map((m) => {
+        {shown.map((m) => {
           const liveEntry = entryFor(m.id, date);
           const roundEntry: Entry | undefined = viewing?.has(m.id)
             ? { metricId: m.id, observedOn: date, state: "logged", value: viewing.get(m.id) }
@@ -364,10 +383,60 @@ export function QuickLog({
               >
                 {label(m, entry, verdict)}
               </div>
+
+              {links && (
+                <div className="w-36 shrink-0">
+                  <HabitLinkTags links={links.get(m.id)} />
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
+
+      <DayLogFooter>
+        <span className="text-xs text-neutral-400">
+          {answered} of {shown.length} answered
+        </span>
+        <button
+          onClick={save}
+          disabled={answered === 0}
+          className="rounded bg-amber-700 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50"
+        >
+          Save
+        </button>
+        {!hideCopyPaste && (
+          <>
+            <button
+              onClick={copyDay}
+              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500"
+            >
+              Copy
+            </button>
+            <button
+              onClick={pasteDay}
+              disabled={!copySource || copySource === date}
+              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+            >
+              Paste
+            </button>
+            {/* The source day as plain adjacent text, not packed into the
+                button label — "Paste (from 2026-09-14)" made the button
+                itself one of the widest things in the row. */}
+            {copySource && (
+              <span className="text-xs text-neutral-400">
+                from {copySource === today ? "today" : copySource}
+              </span>
+            )}
+          </>
+        )}
+        <button
+          onClick={() => setHideCopyPaste(!hideCopyPaste)}
+          className="text-xs text-neutral-400 underline hover:text-neutral-200"
+        >
+          {hideCopyPaste ? "Show copy/paste" : "Hide copy/paste"}
+        </button>
+      </DayLogFooter>
     </section>
   );
 }
