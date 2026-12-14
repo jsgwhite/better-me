@@ -73,13 +73,13 @@ export default async function LogPage() {
 
 /**
  * The daily reading moved to /piem (#92); say where it went. With no areas
- * yet, /piem is also where they get set up, so the link says that instead.
+ * yet the link goes straight to /first-run, where areas are set up.
  */
 function PiemMovedNote({ hasAreas }: { hasAreas: boolean }) {
   return (
     <p className="mb-6 text-sm text-neutral-400">
       The daily 1 to 10 reading has its own page now:{" "}
-      <Link href="/piem" className="underline text-amber-500 hover:text-amber-400">
+      <Link href={hasAreas ? "/piem" : "/first-run"} className="underline text-amber-500 hover:text-amber-400">
         {hasAreas ? "log today's reading" : "set up your areas"}
       </Link>
       .

@@ -45,7 +45,9 @@ test("PG2 the radar shows by default, with a table of the same numbers", async (
   for (const area of ["Physical", "Intellectual", "Emotional", "Meaning"]) {
     await expect(table.getByRole("rowheader", { name: area })).toBeVisible();
   }
-  // the previous reading is offered as a second column when there is one
+  // the previous reading is offered as a second column when there is one.
+  // The dashed outline below depends on the demo seed: its previous day has
+  // two neighbouring areas filled. A seed change there breaks this line.
   await expect(page.getByTestId("piem-radar-previous")).toHaveCount(1);
 });
 

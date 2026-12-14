@@ -108,10 +108,15 @@ export function setPiemView(view: PiemView): void {
 
 /** Subscribe to changes of the PIEM view, for useSyncExternalStore. */
 export function onPiemViewChange(fn: () => void): () => void {
+  // A choice stored from another tab wins over one this tab could not save.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === PREFIX + "piemView") unsavedPiemView = null;
+    fn();
+  };
   window.addEventListener(PIEM_VIEW_EVENT, fn);
-  window.addEventListener("storage", fn);
+  window.addEventListener("storage", onStorage);
   return () => {
     window.removeEventListener(PIEM_VIEW_EVENT, fn);
-    window.removeEventListener("storage", fn);
+    window.removeEventListener("storage", onStorage);
   };
 }

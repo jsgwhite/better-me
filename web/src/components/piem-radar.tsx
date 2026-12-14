@@ -48,6 +48,7 @@ export function PiemRadar({
         values={values}
         dayLabel={dayLabel}
         previous={previous}
+        standalone
       />
     );
   }
@@ -59,8 +60,12 @@ export function PiemRadar({
   // The caption only names what is actually drawn. A shape needs two
   // neighbouring areas with values; otherwise there are dots only (or, for
   // the previous reading, nothing), and the caption says so.
+  // With no reading for the day the dashed outline of the previous reading
+  // may still be drawn, so "nothing to draw" is said only when it is not.
   const nowLine = !anyNow
-    ? `No reading for ${dayLabel} yet, so there is nothing to draw.`
+    ? before?.outline
+      ? `No reading for ${dayLabel} yet.`
+      : `No reading for ${dayLabel} yet, so there is nothing to draw.`
     : now.fill
       ? `Filled: the reading for ${dayLabel}.`
       : `Dots: the reading for ${dayLabel}. Too few neighbouring areas have a value to draw a shape.`;
@@ -233,17 +238,22 @@ function ReadingTable({
   values,
   dayLabel,
   previous,
+  standalone = false,
 }: {
   areas: Area[];
   values: (number | null)[];
   dayLabel: string;
   previous: { label: string; values: (number | null)[] } | null;
+  /** shown instead of a radar (fewer than three areas), so not "the same" */
+  standalone?: boolean;
 }) {
   return (
     <div className="text-xs text-neutral-400">
       <table className="mx-auto w-full max-w-sm border-collapse text-left">
         <caption className="mb-1 text-left text-neutral-400">
-          The same reading as a table, 1 to 10
+          {standalone
+            ? "The reading as a table, 1 to 10"
+            : "The same reading as a table, 1 to 10"}
         </caption>
         <thead>
           <tr className="border-b border-neutral-800">

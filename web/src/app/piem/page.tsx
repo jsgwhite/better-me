@@ -74,8 +74,8 @@ export default async function PiemPage() {
           // earlier day saved above is not read as a lost save.
           <div className="space-y-2">
             <p className="text-xs text-neutral-400" data-testid="piem-radar-day">
-              This chart always shows today&apos;s reading ({day}), whatever
-              day the form above is on.
+              This {sorted.length >= 3 ? "chart" : "table"} always shows
+              today&apos;s reading ({day}), whatever day the form above is on.
             </p>
             <PiemRadar
               areas={sorted}

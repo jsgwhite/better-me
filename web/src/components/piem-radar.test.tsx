@@ -69,6 +69,21 @@ describe("PiemRadar caption names only what is drawn", () => {
     expect(caption(html)).toContain("No reading for today yet, so there is nothing to draw.");
   });
 
+  it("no reading today but a full previous one: does not claim there is nothing to draw", () => {
+    const html = renderToString(
+      <PiemRadar
+        areas={areas}
+        values={[null, null, null, null]}
+        dayLabel="today"
+        previous={{ label: "2026-12-13", values: [5, 6, 7, 8] }}
+      />,
+    );
+    expect(caption(html)).toContain("No reading for today yet.");
+    expect(caption(html)).not.toContain("nothing to draw");
+    expect(caption(html)).toContain("Dashed: the reading for 2026-12-13.");
+    expect(html).toContain('data-testid="piem-radar-previous"');
+  });
+
   it("on the top spoke, 'no reading' comes before (above) the area name", () => {
     const html = renderToString(
       <PiemRadar areas={areas} values={[null, 7, 5, null]} dayLabel="today" previous={null} />,
