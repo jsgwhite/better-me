@@ -22,7 +22,7 @@ planned next stage once the current state is signed off.
 | Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`); one "Add a goal" form picks the horizon with option buttons (short term saves a Task, long term a Goal; nothing new is stored) and shows a date field only for "By a date" (#72); ongoing goals carry `createdAt`/`updatedAt` (schema v14, NULL for goals from before v14) and show an activity state (active / going quiet / resting, `goalActivity` in `lib/plans.ts`) with filters for going quiet, resting and no habit (#74) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
-| Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, thread tracking, on-device Whisper journal |
+| Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, the model's wrap-up summary kept on the session page, thread tracking, on-device Whisper journal |
 | Calendar | `/artefacts` | chalk calendar, list, analysis |
 | Readings | `/readings`, `/readings/[id]`, `/readings/new` | `research/*.md` imported (`npm run import:research`), rendered as Markdown; pasted text / links; model summarise + ask; save a session; "things you could look for" on open threads (named from model memory, never searched) |
 | Helper | Cmd/Ctrl-K, rail button, `/api/entity-proposal` | natural language -> proposed goals/todos/habits; nothing written until Create on a card |
@@ -52,8 +52,9 @@ Honesty / safety
   topic-extraction pipeline over real sessions yet.
 
 Product
-- A live session stores the person's own words as `summary`; the model-written
-  summary from `/api/session-summary` is shown at wrap-up but not persisted.
+- A model-written session summary is kept only when it is produced at wrap-up
+  (`session_summaries`, decision record 0005); sessions wrapped up before that
+  have none, and there is no button to run it again on a past session.
 - Thread leads need a substantive raising insight (many are just a goal name).
 - The helper creates entities only; recording log entries by natural language is
   deliberately a later change (a wrong value or date would become analysed data).

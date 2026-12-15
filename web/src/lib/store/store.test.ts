@@ -986,6 +986,102 @@ describe("session drafts", () => {
     return store.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
   }
 
+  describe("kept model summaries (#65)", () => {
+    const summary = (model: string, createdAt = "2026-09-17T00:05:00.000Z") => ({
+      sessionId: "live-1",
+      createdAt,
+      model,
+      version: 1,
+      incomplete: false,
+      forToday: { type: "Talk it through", goal: null, closingNote: null },
+      topics: [{ label: "the clock", quote: "I keep checking the clock" }],
+      openThreads: [],
+      recurrence: [],
+    });
+
+    it("keeps one per session, apart from the person's own words", async () => {
+      const s = await openSession();
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      const back = (await store.readSessionSummary(s.id))!;
+      expect(back.model).toBe("claude-test-model");
+      expect(back.createdAt).toBe("2026-09-17T00:05:00.000Z");
+      expect((back.summary as { topics: unknown[] }).topics).toHaveLength(1);
+      // the session row's own summary (the person's words) is untouched
+      const row = (await store.read()).sessions.find((x) => x.id === s.id)!;
+      expect(row.summary).toBe("");
+    });
+
+    it("wrapping up again replaces the kept summary rather than piling up", async () => {
+      const s = await openSession();
+      await store.saveSessionSummary(s.id, summary("model-a"));
+      await store.saveSessionSummary(s.id, summary("model-b", "2026-09-17T00:09:00.000Z"));
+      const back = (await store.readSessionSummary(s.id))!;
+      expect(back.model).toBe("model-b");
+      expect(back.createdAt).toBe("2026-09-17T00:09:00.000Z");
+    });
+
+    it("refuses to keep the stub", async () => {
+      const s = await openSession();
+      await expect(store.saveSessionSummary(s.id, summary("stub"))).rejects.toThrow(
+        /model-written/,
+      );
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("cannot be kept against a session that does not exist", async () => {
+      await expect(
+        store.saveSessionSummary("no-such-session", summary("claude-test-model")),
+      ).rejects.toThrow(/no saved session/);
+    });
+
+    it("is kept against a session closed while the model was writing", async () => {
+      // End session is offered at once on the wrap-up screen, so the row is
+      // often closed before a live summary returns.
+      const s = await openSession();
+      await store.updateSession(s.id, { status: "complete", endedAt: "2026-09-17T00:06:00.000Z" });
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await store.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+    });
+
+    it("is refused against an abandoned session, with a reason", async () => {
+      const s = await store.createSession({ date: "2026-09-17", summary: "", status: "abandoned" });
+      await expect(
+        store.saveSessionSummary(s.id, summary("claude-test-model")),
+      ).rejects.toThrow(/abandoned/);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("an existing database from before v15 gains the table on open", async () => {
+      const file = path.join(dir, "old.db");
+      const old = new SqliteStore(file);
+      old.close();
+      const raw = new DatabaseSync(file);
+      raw.exec("DROP TABLE session_summaries");
+      raw.close();
+
+      const reopened = new SqliteStore(file);
+      const s = await reopened.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
+      await reopened.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await reopened.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+      reopened.close();
+    });
+
+    it("goes with its session when the session is deleted", async () => {
+      const s = await openSession();
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      await store.deleteSession(s.id);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("the read-only fixture store keeps nothing and has nothing to show", async () => {
+      const f = new FixtureStore();
+      await f.saveSessionSummary();
+      expect(await f.readSessionSummary()).toBeNull();
+    });
+  });
+
   it("restores the WHOLE session, not just the turns", async () => {
     const s = await openSession();
     await store.saveSessionDraft(s.id, live);

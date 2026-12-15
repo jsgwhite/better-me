@@ -20,8 +20,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
+import { SummaryRefused } from "../session-summary-keep";
 import { now as clockNow } from "../today";
-import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, Reading, ReadingSummary } from "./types";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, StoredSessionSummary, Reading, ReadingSummary } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
@@ -721,6 +722,7 @@ export class SqliteStore implements Store {
     // intent legible at the call site, and it keeps working if this ever moves
     // to an adapter whose driver does not enable foreign keys.
     this.db.prepare("DELETE FROM session_drafts WHERE session_id = ?").run(id);
+    this.db.prepare("DELETE FROM session_summaries WHERE session_id = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   }
 
@@ -938,6 +940,60 @@ export class SqliteStore implements Store {
       .prepare("SELECT session_id FROM session_drafts")
       .all() as Row[];
     return rows.map((r) => str(r.session_id));
+  }
+
+  async saveSessionSummary(
+    sessionId: string,
+    summary: { model: string; createdAt: string },
+  ): Promise<void> {
+    // The same gate as lib/session-summary-keep.ts, kept here too so no other
+    // caller can store the stub as though a model had written it.
+    if (!summary.model || summary.model === "stub") {
+      throw new Error("only a model-written summary is kept");
+    }
+    // Only against a session that exists and was not abandoned. The id comes
+    // from the client. A closed ("complete") row is allowed: the wrap-up
+    // screen offers End session at once ("you don't have to wait"), so the
+    // session is often closed before a live model call returns, and the
+    // summary still belongs to it. An unknown or abandoned row is refused.
+    const row = this.db
+      .prepare("SELECT status FROM sessions WHERE id = ?")
+      .get(sessionId) as Row | undefined;
+    if (!row) {
+      throw new SummaryRefused("there is no saved session with that id");
+    }
+    if (str(row.status) === "abandoned") {
+      throw new SummaryRefused("that session was abandoned");
+    }
+    this.db
+      .prepare(
+        `INSERT INTO session_summaries (session_id, model, created_at, summary_json)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           model = excluded.model,
+           created_at = excluded.created_at,
+           summary_json = excluded.summary_json`,
+      )
+      .run(sessionId, summary.model, summary.createdAt, JSON.stringify(summary));
+  }
+
+  async readSessionSummary(sessionId: string): Promise<StoredSessionSummary | null> {
+    const r = this.db
+      .prepare("SELECT * FROM session_summaries WHERE session_id = ?")
+      .get(sessionId) as Row | undefined;
+    if (!r) return null;
+    try {
+      return {
+        sessionId: str(r.session_id),
+        model: str(r.model),
+        createdAt: str(r.created_at),
+        summary: JSON.parse(str(r.summary_json)),
+      };
+    } catch {
+      // Unparseable is the same as absent: the page shows no model reading
+      // rather than throwing on load.
+      return null;
+    }
   }
 
   async logModelCall(call: Omit<ModelCall, "id">): Promise<ModelCall> {
