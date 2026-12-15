@@ -557,35 +557,138 @@ export class SqliteStore implements Store {
   }
 
   /**
+   * The latest-per-day view for one area, rebuilt from the `piem_logs` rows
+   * that are left: the newest by logged_at, or no row at all when the area has
+   * no reading that day. Absent stays absent — never a zero, because the
+   * correlation maths reads that gap as "not recorded".
+   *
+   * Deliberately not its own transaction: it is the step both
+   * `deletePiemLogRound` and `updatePiemLogRound` finish with, so they open the
+   * transaction and pass the writes through here.
+   */
+  private recomputePiemRating(observedOn: string, areaId: string): void {
+    const latest = this.db
+      .prepare(
+        `SELECT value FROM piem_logs WHERE observed_on = ? AND area_id = ? ORDER BY logged_at DESC LIMIT 1`,
+      )
+      .get(observedOn, areaId) as { value: number } | undefined;
+    if (latest) {
+      this.db
+        .prepare(`INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`)
+        .run(observedOn, areaId, latest.value);
+    } else {
+      this.db
+        .prepare(`DELETE FROM piem_ratings WHERE observed_on = ? AND area_id = ?`)
+        .run(observedOn, areaId);
+    }
+  }
+
+  /**
+   * One Save, one transaction: every area appended to the timestamped history
+   * under the shared `loggedAt`, and piem_ratings (the latest-per-day view)
+   * upserted to it. Looping these two writes from the action left a half-saved
+   * round on disk when a write in the middle went wrong — a round with three of
+   * its four areas is a reading nobody gave.
+   */
+  async savePiemRound(
+    observedOn: string,
+    loggedAt: string,
+    readings: { areaId: string; value: number }[],
+  ): Promise<void> {
+    this.db.exec("BEGIN");
+    try {
+      for (const r of readings) {
+        await this.addPiemLog({ areaId: r.areaId, observedOn, value: r.value, loggedAt });
+        await this.putPiem({ observedOn, areaId: r.areaId, value: r.value });
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /**
    * Delete every piem_logs row from one round, by the same shared-timestamp
-   * key savePiemReading already stamps them with — then, for each area that
+   * key savePiemRound already stamps them with — then, for each area that
    * round touched, recompute piem_ratings (the latest-per-day view) from
    * whatever's left. Skipping this step would leave piem_ratings quietly
    * pointing at a reading that no longer exists in the history it's
    * supposed to summarize.
    */
   async deletePiemLogRound(observedOn: string, loggedAt: string): Promise<void> {
-    const areas = this.db
-      .prepare(`SELECT DISTINCT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
-      .all(observedOn, loggedAt) as { area_id: string }[];
-    this.db
-      .prepare(`DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
-      .run(observedOn, loggedAt);
-    for (const { area_id } of areas) {
-      const latest = this.db
-        .prepare(
-          `SELECT value FROM piem_logs WHERE observed_on = ? AND area_id = ? ORDER BY logged_at DESC LIMIT 1`,
-        )
-        .get(observedOn, area_id) as { value: number } | undefined;
-      if (latest) {
-        this.db
-          .prepare(`INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`)
-          .run(observedOn, area_id, latest.value);
-      } else {
-        this.db
-          .prepare(`DELETE FROM piem_ratings WHERE observed_on = ? AND area_id = ?`)
-          .run(observedOn, area_id);
+    this.db.exec("BEGIN");
+    try {
+      const areas = this.db
+        .prepare(`SELECT DISTINCT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+        .all(observedOn, loggedAt) as { area_id: string }[];
+      this.db
+        .prepare(`DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+        .run(observedOn, loggedAt);
+      for (const { area_id } of areas) this.recomputePiemRating(observedOn, area_id);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /**
+   * Correct a saved round in place (docs/decisions/0003-piem-edit-round-in-place.md):
+   * same timestamp, same rows, only the values the person fixed. An area the
+   * round already had is updated, one newly filled is inserted under that
+   * round's own `logged_at`, one emptied is deleted — so a round with nothing
+   * left is deleted, as `deletePiemLogRound` does. Every area the edit touched
+   * then has piem_ratings rebuilt from the logs left, which is why editing an
+   * earlier round of a day cannot overwrite a later round in the day-view.
+   *
+   * A (observed_on, logged_at) pair with no rows is not a round the person
+   * gave, so nothing is written and false comes back; the action says so rather
+   * than claiming a save.
+   */
+  async updatePiemLogRound(
+    observedOn: string,
+    loggedAt: string,
+    readings: { areaId: string; value: number }[],
+  ): Promise<boolean> {
+    this.db.exec("BEGIN");
+    try {
+      const round = this.db
+        .prepare(`SELECT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+        .all(observedOn, loggedAt) as { area_id: string }[];
+      if (round.length === 0) {
+        this.db.exec("ROLLBACK");
+        return false;
       }
+      const had = new Set(round.map((r) => r.area_id));
+      const wanted = new Map(readings.map((r) => [r.areaId, r.value]));
+
+      const keep = this.db.prepare(
+        `UPDATE piem_logs SET value = ? WHERE observed_on = ? AND logged_at = ? AND area_id = ?`,
+      );
+      const insert = this.db.prepare(
+        `INSERT INTO piem_logs (id,area_id,observed_on,value,logged_at) VALUES (?,?,?,?,?)`,
+      );
+      const drop = this.db.prepare(
+        `DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ? AND area_id = ?`,
+      );
+      for (const areaId of had) {
+        const value = wanted.get(areaId);
+        if (value === undefined) drop.run(observedOn, loggedAt, areaId);
+        else keep.run(value, observedOn, loggedAt, areaId);
+      }
+      for (const [areaId, value] of wanted) {
+        if (had.has(areaId)) continue;
+        insert.run(newId("pl"), areaId, observedOn, value, loggedAt);
+      }
+      for (const areaId of new Set([...had, ...wanted.keys()])) {
+        this.recomputePiemRating(observedOn, areaId);
+      }
+      this.db.exec("COMMIT");
+      return true;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
     }
   }
 
