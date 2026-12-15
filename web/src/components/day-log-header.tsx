@@ -10,8 +10,9 @@ import { useEffect, useState } from "react";
  * classes.
  *
  * Pure presentation: it owns none of the date state, just the ‹ date › shell
- * and a slot for whatever action buttons that surface needs (Save, Copy,
- * Paste, …) — those differ per surface and stay in the caller.
+ * and a slot for whatever that surface wants beside it (the habits log puts
+ * its filter there and its Save / Copy / Paste in a DayLogFooter below the
+ * rows; the daily reading keeps its actions here). Those stay in the caller.
  */
 export function DayLogHeader({
   headingId,
@@ -85,6 +86,24 @@ export function DayLogHeader({
         </div>
         <div className="flex flex-wrap items-center gap-2">{children}</div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The bar under a day-log table's rows, for the actions that apply to the
+ * whole table (answered count, Save, Copy, Paste). They sit after the rows
+ * so the table reads top-down: pick what to show, fill in rows, then act on
+ * them (#94). Same border and padding as the header, so the two frame the
+ * rows as one card.
+ */
+export function DayLogFooter({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      data-testid="day-log-footer"
+      className="flex flex-wrap items-center gap-2 border-t border-neutral-800 px-4 py-3"
+    >
+      {children}
     </div>
   );
 }

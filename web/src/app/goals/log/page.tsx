@@ -15,6 +15,7 @@ import { QuickLog } from "@/components/quick-log";
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
 import { StepBackLink } from "@/components/step-tabs";
+import { habitLinks } from "@/lib/habit-links";
 
 /**
  * Reads mutable data, so it must never be statically prerendered — a
@@ -23,8 +24,8 @@ import { StepBackLink } from "@/components/step-tabs";
 export const dynamic = "force-dynamic";
 
 export default async function LogPage() {
-  const { metrics, entries, areas, entryLogs } =
-    await getStore().read();
+  const snap = await getStore().read();
+  const { metrics, entries, areas, entryLogs } = snap;
 
   if (metrics.length === 0) {
     return (
@@ -58,6 +59,16 @@ export default async function LogPage() {
         initialEntries={entries}
         initialEntryLogs={entryLogs}
         today={today()}
+        linksByHabit={Object.fromEntries(
+          habitLinks({
+            goals: snap.goals,
+            tasks: snap.tasks,
+            goalMetrics: snap.goalMetrics ?? [],
+            taskMetrics: snap.taskMetrics ?? [],
+            routines: snap.routines ?? [],
+            routineSteps: snap.routineSteps ?? [],
+          }),
+        )}
       />
 
       <p className="mt-6 text-sm text-neutral-400">
