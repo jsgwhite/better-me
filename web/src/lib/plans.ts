@@ -107,6 +107,51 @@ export function dueText(dueOn: string, todayIso: string): string {
   return dueOn < todayIso ? `Due ${dayShort(dueOn)}, open` : `Due ${dayShort(dueOn)}`;
 }
 
+/**
+ * The add-a-goal form's horizon choice (#72). Two option groups instead of a
+ * bare date field: how far out (short or long term), then whether it has a
+ * date. The date input is only offered for "By a date".
+ *
+ * Storage is unchanged: a short-term goal is a Task (due date), a long-term
+ * one a Goal (target date). Nothing here is stored as a "horizon" value.
+ */
+export type Horizon = "short" | "long";
+export type DateChoice = "none" | "date";
+
+export const HORIZONS: { value: Horizon; label: string }[] = [
+  { value: "short", label: "Short term" },
+  { value: "long", label: "Long term" },
+];
+export const DATE_CHOICES: { value: DateChoice; label: string }[] = [
+  { value: "none", label: "No date" },
+  { value: "date", label: "By a date" },
+];
+
+/** What the date is called for each horizon, as the list shows it. */
+export function dateLabel(horizon: Horizon): string {
+  return horizon === "short" ? "Due date" : "Target date";
+}
+
+/**
+ * Check the horizon and date choices. "By a date" needs a real date; "No
+ * date" saves none, even if a date was typed before switching back.
+ */
+export function checkHorizon(raw: {
+  horizon: string;
+  when: string;
+  date?: string | null;
+}): Checked<{ horizon: Horizon; date: string | null }> {
+  if (raw.horizon !== "short" && raw.horizon !== "long") {
+    return { ok: false, reason: "choose short term or long term" };
+  }
+  if (raw.when === "none") return { ok: true, value: { horizon: raw.horizon, date: null } };
+  if (raw.when !== "date") return { ok: false, reason: "choose No date or By a date" };
+  const date = clean(raw.date);
+  if (!date) return { ok: false, reason: "pick the date, or choose No date" };
+  if (!isRealDay(date)) return { ok: false, reason: "that is not a real date" };
+  return { ok: true, value: { horizon: raw.horizon, date } };
+}
+
 /* ------------------------------------------------------------------------ */
 /* Goal activity (#74): which goals are going quiet or resting.             */
 /* ------------------------------------------------------------------------ */

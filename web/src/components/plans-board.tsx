@@ -7,6 +7,10 @@
  * (zero is fine). A link is association only: nothing here completes, scores
  * or rolls up anything from a linked habit.
  *
+ * Adding: one form. Option buttons pick the horizon (short-term saves a Task,
+ * long-term a Goal) and whether there is a date; the date input appears only
+ * for "By a date" (#72).
+ *
  * Nothing is written until a deliberate button press, and every result —
  * including "read-only" — is shown as the server reported it.
  */
@@ -29,8 +33,14 @@ import {
   localDay,
   matchesGoalFilter,
   splitTodos,
+  checkHorizon,
+  dateLabel,
+  DATE_CHOICES,
+  HORIZONS,
   type GoalActivity,
   type GoalFilter,
+  type DateChoice,
+  type Horizon,
 } from "@/lib/plans";
 import type { Goal, Metric, Task } from "@/lib/measurements";
 
@@ -92,6 +102,52 @@ function HabitPicker({
   );
 }
 
+/**
+ * One choice shown as a row of option buttons: real radio inputs (keyboard
+ * and screen readers get a radio group), styled as buttons.
+ */
+function OptionButtons<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1 text-xs text-neutral-400">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={`cursor-pointer rounded border px-3 py-1.5 text-xs font-medium focus-within:ring-2 focus-within:ring-amber-500 ${
+              value === o.value
+                ? "border-amber-600 bg-amber-900/40 text-amber-50"
+                : "border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
+            }`}
+          >
+            <input
+              type="radio"
+              className="sr-only"
+              name={name}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 const field =
   "w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-neutral-600 focus:outline-none";
 const btn =
@@ -103,7 +159,9 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState<null | "goal" | "todo">(null);
+  const [adding, setAdding] = useState(false);
+  const [horizon, setHorizon] = useState<Horizon>("long");
+  const [when, setWhen] = useState<DateChoice>("none");
   const [editing, setEditing] = useState<string | null>(null);
   const [goalFilter, setGoalFilter] = useState<GoalFilter>("all");
   // One predicate for the counts, the empty state and the list: a goal with no
@@ -135,7 +193,12 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
   }
 
   function resetForm() {
-    setAdding(null);
+    // A refusal belongs to the form it was about: closing or reopening the
+    // form must not leave it on screen.
+    setError(null);
+    setAdding(false);
+    setHorizon("long");
+    setWhen("none");
     setText("");
     setDate("");
     setGoalId("");
@@ -179,8 +242,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
   return (
     <div className="space-y-10">
       <div className="flex flex-wrap gap-2">
-        <button className={primary} onClick={() => { resetForm(); setAdding("goal"); }}>Add a goal</button>
-        <button className={primary} onClick={() => { resetForm(); setAdding("todo"); }}>Add a short-term goal</button>
+        <button className={primary} onClick={() => { resetForm(); setAdding(true); }}>Add a goal</button>
       </div>
 
       {adding && (
@@ -188,24 +250,45 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
           className="space-y-3 rounded-lg border border-neutral-800 bg-neutral-950 p-4"
           onSubmit={(e) => {
             e.preventDefault();
+            // The goal itself first, so one missing field gets one message
+            // (same wording and rule as checkGoal/checkTodo, which still gate
+            // on the server).
+            if (!text.trim()) {
+              setError("say what the goal is");
+              return;
+            }
+            const h = checkHorizon({ horizon, when, date });
+            if (!h.ok) {
+              setError(h.reason);
+              return;
+            }
+            const day = h.value.date;
             act(
               () =>
-                adding === "goal"
-                  ? addGoal({ statement: text, targetDate: date || null, metricIds: picked })
-                  : addTodo({ title: text, dueOn: date || null, goalId: goalId || null, metricIds: picked }),
+                h.value.horizon === "long"
+                  ? addGoal({ statement: text, targetDate: day, metricIds: picked })
+                  : addTodo({ title: text, dueOn: day, goalId: goalId || null, metricIds: picked }),
               resetForm,
             );
           }}
         >
           <label className="block text-xs text-neutral-400">
-            {adding === "goal" ? "Goal" : "Short-term goal"}
+            Goal
             <input className={`${field} mt-1`} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
-          <label className="block text-xs text-neutral-400">
-            {adding === "goal" ? "Target date (optional)" : "Due (optional)"}
-            <input type="date" className={`${field} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          {adding === "todo" && goals.length > 0 && (
+          <OptionButtons legend="How far out" name="horizon" options={HORIZONS} value={horizon} onChange={(v) => { setError(null); setHorizon(v); }} />
+          <OptionButtons legend="Date" name="when" options={DATE_CHOICES} value={when} onChange={(v) => { setError(null); setWhen(v); }} />
+          {/* Announced when it appears, so choosing By a date is not silent
+              for someone using a screen reader. */}
+          <div aria-live="polite">
+            {when === "date" && (
+              <label className="block text-xs text-neutral-400">
+                {dateLabel(horizon)}
+                <input type="date" className={`${field} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} />
+              </label>
+            )}
+          </div>
+          {horizon === "short" && goals.length > 0 && (
             <label className="block text-xs text-neutral-400">
               Under an ongoing goal (optional)
               <select className={`${field} mt-1`} value={goalId} onChange={(e) => setGoalId(e.target.value)}>
