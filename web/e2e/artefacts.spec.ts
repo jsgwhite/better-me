@@ -10,13 +10,16 @@ import AxeBuilder from "@axe-core/playwright";
  * to stop it, and the calendar has not become a heatmap.
  */
 
-const CAL = "/artefacts?view=calendar";
-const LIST = "/artefacts?view=list";
+const CAL = "/analysis?view=calendar";
+const LIST = "/analysis?view=list";
 
 test("AR1 the route renders and opens on the busiest month", async ({ page }) => {
-  const res = await page.goto("/artefacts");
+  const res = await page.goto("/analysis");
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Analysis");
+  await expect(
+    page.getByRole("navigation", { name: "Analysis" }).getByRole("link", { name: "Calendar" }),
+  ).toHaveAttribute("aria-current", "page");
   // August holds 4 sessions, 4 artefacts and 29 logged days; September holds
   // only the stray transcript, and "today" (1 Sep) is empty.
   await expect(
@@ -24,10 +27,39 @@ test("AR1 the route renders and opens on the busiest month", async ({ page }) =>
   ).toBeVisible();
 });
 
-test("AR2 /timeline redirects into the calendar", async ({ page }) => {
+test("AR2 the old Calendar addresses redirect into the Analysis place (#95)", async ({ page }) => {
   await page.goto("/timeline");
-  await expect(page).toHaveURL(/\/artefacts\?view=calendar$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
+  await expect(page).toHaveURL(/\/analysis\?view=calendar$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Analysis");
+  // the query is kept, so a shared month or list link still lands where it pointed
+  await page.goto("/artefacts?view=calendar&month=2026-08");
+  await expect(page).toHaveURL(/\/analysis\?view=calendar&month=2026-08$/);
+  await page.goto("/artefacts?view=list");
+  await expect(page).toHaveURL(/\/analysis\?view=list$/);
+  await page.goto("/goals/analysis?area=emotional");
+  await expect(page).toHaveURL(/\/analysis\/areas\?area=emotional$/);
+  await page.goto("/goals/analysis/patterns");
+  await expect(page).toHaveURL(/\/analysis\/patterns$/);
+});
+
+test("AR2b the rail says Analysis, not Calendar, and its tabs reach every analysis page (#95)", async ({ page }) => {
+  await page.goto("/");
+  const rail = page.getByRole("navigation").filter({ has: page.getByRole("link", { name: "Home" }) }).first();
+  await expect(rail.getByRole("link", { name: "Calendar" })).toHaveCount(0);
+  await rail.getByRole("link", { name: "Analysis" }).click();
+  await expect(page).toHaveURL(/\/analysis$/);
+  const tabs = page.getByRole("navigation", { name: "Analysis" });
+  for (const [name, url, h1] of [
+    ["Your areas", /\/analysis\/areas$/, "Your areas"],
+    ["Patterns", /\/analysis\/patterns$/, "What moves with your read of the day"],
+    ["Findings", /\/analysis\?view=analysis$/, "Analysis"],
+    ["List", /\/analysis\?view=list$/, "Analysis"],
+  ] as const) {
+    await page.getByRole("navigation", { name: "Analysis" }).getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(h1);
+    await expect(tabs.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+  }
 });
 
 test("AR3 a session mark reveals its detail and a link into the session", async ({
@@ -109,7 +141,7 @@ test("AR5 the transcript's read-aloud control swaps to Stop and back", async ({
   page,
 }) => {
   await stubSpeech(page);
-  await page.goto("/artefacts?view=calendar&month=2026-09");
+  await page.goto("/analysis?view=calendar&month=2026-09");
   await page.getByRole("gridcell", { name: /3 Sept? — a transcript/i }).click();
 
   const play = page.getByRole("button", { name: "Read aloud" });
@@ -148,7 +180,7 @@ test("AR5b when speech cannot start, the control stays offering to start", async
       get: () => synth,
     });
   });
-  await page.goto("/artefacts?view=calendar&month=2026-09");
+  await page.goto("/analysis?view=calendar&month=2026-09");
   await page.getByRole("gridcell", { name: /3 Sept? — a transcript/i }).click();
   await page.getByRole("button", { name: "Read aloud" }).click();
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({
@@ -245,7 +277,7 @@ test("AR9 no critical or serious accessibility violations, both views", async ({
 
 // ── Analysis view (docs/PROPOSAL-ANALYSIS.md) ───────────────────────────────
 
-const ANALYSIS = "/artefacts?view=analysis";
+const ANALYSIS = "/analysis?view=analysis";
 
 test("AN1 every finding states its sample size", async ({ page }) => {
   await page.goto(ANALYSIS);
@@ -306,11 +338,10 @@ test("AN6 the view is reachable from the toggle and axe-clean", async ({
   page,
 }) => {
   await page.goto(CAL);
-  // scoped to the view toggle: the rail also has an "Analysis" link, to the
-  // separate topic-analysis screen
+  // scoped to the tab row: the rail also has an "Analysis" link
   await page
-    .getByRole("navigation", { name: "View" })
-    .getByRole("link", { name: "Analysis" })
+    .getByRole("navigation", { name: "Analysis" })
+    .getByRole("link", { name: "Findings" })
     .click();
   await expect(page).toHaveURL(/view=analysis/);
 

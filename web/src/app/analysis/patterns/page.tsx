@@ -1,19 +1,21 @@
 /**
- * /goals/analysis/patterns — what moves with your daily reading.
+ * /analysis/patterns — what moves with your daily reading. The "Patterns" tab
+ * of the Analysis place (#95); it was /goals/analysis/patterns, which now
+ * redirects here.
  *
- * Split out of /goals/analysis: that page is a dense per-area report on its
- * own already, and this section only earns its place once there are enough
+ * Split out of the areas page (now /analysis/areas): that is a dense per-area
+ * report on its own already, and this section only earns its place once there are enough
  * recorded days to say anything — before that it was dead weight buried at
  * the bottom of a long page, and after that it was competing with the
  * per-area gauges for the same scroll. Its own page gives the correlation
- * stack room, and /goals/analysis links to it only when there's something to
- * see.
+ * stack room. The tab row always links here; with too few days the page says
+ * so plainly.
  *
  * Every number still comes from `correlation.ts`; this component picks no
  * thresholds and computes no averages of its own.
  */
 import Link from "next/link";
-import { StepBackLink } from "@/components/step-tabs";
+import { AnalysisTabs } from "@/components/analysis-tabs";
 import { AreaIcon } from "@/components/piem";
 import { areaById } from "@/lib/piem";
 import { getStore } from "@/lib/store";
@@ -32,7 +34,7 @@ export default async function PatternsPage() {
 
   return (
     <div className="mx-auto max-w-3xl p-8">
-      <StepBackLink href="/goals/analysis" label="Your areas" />
+      <AnalysisTabs current="patterns" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         What moves with your read of the day
       </h1>

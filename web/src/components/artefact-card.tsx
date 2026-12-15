@@ -2,7 +2,7 @@
  * The typed artefact views.
  *
  * Lifted out of `app/sessions/[id]/page.tsx` unchanged so the artefact library
- * at `/artefacts` and the session page render the identical card
+ * at `/analysis?view=list` and the session page render the identical card
  * (docs/UI-ARTEFACTS.md §5). Server components — read-only rendering of stored
  * data, so none of it needs to reach the browser as JavaScript.
  *

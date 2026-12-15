@@ -194,7 +194,7 @@ export default async function MeditationAnalysisPage() {
           keeping anything. The one thing already visible is whether sleep and
           mood differ on the days you sat — that is on the{" "}
           <Link
-            href="/artefacts?view=analysis"
+            href="/analysis?view=analysis"
             className="underline text-amber-500 hover:text-amber-400"
           >
             analysis

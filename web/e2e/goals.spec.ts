@@ -403,7 +403,7 @@ test("P2 an area card opens that area's detail in the analysis stack", async ({
   // The area detail no longer expands inline — a card links into the analysis
   // stack with that area's drill opened.
   await page.getByRole("link", { name: /Physical/ }).first().click();
-  await expect(page).toHaveURL(/\/goals\/analysis\?area=physical/);
+  await expect(page).toHaveURL(/\/analysis\/areas\?area=physical/);
 
   // the opened drill lists Physical's measures with a reading beside each
   await expect(page.getByText(/of \d+ logged days met it/).first()).toBeVisible();
@@ -415,7 +415,7 @@ test("P3 a measure with no target is read by direction and says so", async ({
 }) => {
   // Mood has evaluation "none" — there is no target to meet, so the screen
   // must not imply one was. The area drill lives in the analysis stack now.
-  await page.goto("/goals/analysis?area=emotional");
+  await page.goto("/analysis/areas?area=emotional");
   const detail = page.locator("details", { hasText: "Emotional" }).first();
   await expect(detail.getByText("no target").first()).toBeVisible();
   await expect(detail.getByText(/there is no target/).first()).toBeVisible();

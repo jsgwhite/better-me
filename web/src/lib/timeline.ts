@@ -1,5 +1,5 @@
 /**
- * The timeline — one flat event stream behind `/artefacts` (docs/UI-ARTEFACTS.md §2).
+ * The timeline — one flat event stream behind `/analysis` (docs/UI-ARTEFACTS.md §2).
  *
  * Sessions, artefacts, transcripts and logged days all become `TimelineEvent`s
  * keyed on a calendar day, so the calendar view and the list view read from one

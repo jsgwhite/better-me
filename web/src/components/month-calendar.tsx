@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * The chalk month calendar (docs/UI-ARTEFACTS.md §3).
+ * The month calendar of the Analysis place (docs/UI-ARTEFACTS.md §3).
  *
- * Same split as `chalk-topic-map.tsx`: rough.js draws the FRAME so it looks
- * hand-ruled, and the content on top stays crisp, selectable, focusable text.
+ * Styled like the rest of the app (#95): each day is a small card with the
+ * same border, background and type as the cards on Home and Habits. It used to
+ * sit on a hand-ruled rough.js frame; the content and the interaction are
+ * unchanged.
  *
  * INTERACTION MODEL — the day is the unit, not the mark.
  *
@@ -28,7 +30,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import rough from "roughjs";
 import { SpeakButton } from "@/components/speak-button";
 import { AreaIcon } from "@/components/piem";
 import type { Area } from "@/lib/piem";
@@ -42,9 +43,6 @@ import {
 import type { Entry, Metric } from "@/lib/measurements";
 import { formatTimestamp } from "@/lib/transcription";
 
-const CELL_W = 122;
-const CELL_H = 92;
-const HEAD_H = 28;
 const COLS = 7;
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MAX_MARKS = 4;
@@ -81,7 +79,7 @@ function describeDay(
   return `${dayLabel(on)} — ${bits.join(", ")}`;
 }
 
-export function ChalkCalendar({
+export function MonthCalendar({
   month,
   weeks,
   days,
@@ -100,7 +98,6 @@ export function ChalkCalendar({
   piemRatings: PiemRating[];
   areas: Area[];
 }) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const byDay = useMemo(
     () => new Map(days.map((d) => [d.on, d.events])),
@@ -112,8 +109,6 @@ export function ChalkCalendar({
     () => new Set(piemRatings.map((r) => r.observedOn)),
     [piemRatings],
   );
-  const width = COLS * CELL_W;
-  const height = HEAD_H + weeks.length * CELL_H;
 
   // Open on the last day of this month that actually has something on it, so
   // the panel is never empty on arrival. Falls back to no selection.
@@ -126,74 +121,6 @@ export function ChalkCalendar({
 
   const [selected, setSelected] = useState<string | null>(initial);
   useEffect(() => setSelected(initial), [initial]);
-
-  // Chalk frame. Redrawn whenever the month changes; every generated node is
-  // tagged so a StrictMode double-invoke cannot leave two frames stacked.
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    svg.querySelectorAll("[data-rough]").forEach((n) => n.remove());
-
-    const rc = rough.svg(svg);
-    const faint = {
-      stroke: "#a8a29e",
-      strokeWidth: 1,
-      roughness: 1.4,
-      bowing: 1.2,
-    };
-    const drawn: SVGGElement[] = [];
-
-    const rule = rc.line(0, HEAD_H - 2, width, HEAD_H - 2, {
-      ...faint,
-      strokeWidth: 1.2,
-    }) as SVGGElement;
-    rule.setAttribute("data-rough", "rule");
-    svg.appendChild(rule);
-    drawn.push(rule);
-
-    for (let r = 0; r < weeks.length; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const g = rc.rectangle(
-          c * CELL_W + 1,
-          HEAD_H + r * CELL_H + 1,
-          CELL_W - 2,
-          CELL_H - 2,
-          faint,
-        ) as SVGGElement;
-        g.setAttribute("data-rough", "cell");
-        svg.appendChild(g);
-        drawn.push(g);
-      }
-    }
-
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    if (!reduced) {
-      drawn.forEach((g, i) => {
-        g.querySelectorAll("path").forEach((p) => {
-          const len = (p as SVGPathElement).getTotalLength?.() ?? 0;
-          if (!len) return;
-          p.style.strokeDasharray = String(len);
-          p.style.strokeDashoffset = String(len);
-          p.style.transition = "stroke-dashoffset 500ms ease-out";
-          p.style.transitionDelay = `${Math.min(i * 12, 600)}ms`;
-        });
-      });
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() =>
-          drawn.forEach((g) =>
-            g.querySelectorAll("path").forEach((p) => {
-              p.style.strokeDashoffset = "0";
-            }),
-          ),
-        ),
-      );
-    }
-
-    return () => drawn.forEach((g) => g.remove());
-  }, [month, weeks, width]);
 
   /** Arrow keys walk the grid, the way a calendar should. */
   function onGridKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
@@ -219,64 +146,50 @@ export function ChalkCalendar({
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto">
-        <div className="relative" style={{ width, height }}>
-          <svg
-            ref={svgRef}
-            width={width}
-            height={height}
-            viewBox={`0 0 ${width} ${height}`}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-          />
-
-          <div
-            ref={gridRef}
-            role="grid"
-            aria-label="Days this month"
-            onKeyDown={onGridKeyDown}
-            className="absolute inset-0 grid"
-            style={{
-              gridTemplateColumns: `repeat(${COLS}, ${CELL_W}px)`,
-              gridTemplateRows: `${HEAD_H}px repeat(${weeks.length}, ${CELL_H}px)`,
-            }}
-          >
-            {/*
-              `display: contents` on each row keeps the ARIA structure honest
-              (grid > row > gridcell, which axe requires) while letting the
-              cells lay themselves out in the parent CSS grid.
-            */}
-            <div role="row" style={{ display: "contents" }}>
-              {DOW.map((d) => (
-                <div
-                  key={d}
-                  role="columnheader"
-                  className="px-2 text-[10px] uppercase tracking-widest text-neutral-400"
-                >
-                  {d}
-                </div>
-              ))}
-            </div>
-
-            {weeks.map((week) => (
+        <div
+          ref={gridRef}
+          role="grid"
+          aria-label="Days this month"
+          onKeyDown={onGridKeyDown}
+          className="grid min-w-[42rem] gap-1"
+          style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}
+        >
+          {/*
+            `display: contents` on each row keeps the ARIA structure honest
+            (grid > row > gridcell, which axe requires) while letting the
+            cells lay themselves out in the parent CSS grid.
+          */}
+          <div role="row" style={{ display: "contents" }}>
+            {DOW.map((d) => (
               <div
-                key={week[0].on}
-                role="row"
-                style={{ display: "contents" }}
+                key={d}
+                role="columnheader"
+                className="px-2 pb-1 text-[10px] uppercase tracking-widest text-neutral-400"
               >
-                {week.map((cell) => (
-                  <DayCell
-                    key={cell.on}
-                    cell={cell}
-                    events={byDay.get(cell.on) ?? []}
-                    isToday={cell.on === today}
-                    isSelected={cell.on === selected}
-                    hasReading={readingDays.has(cell.on)}
-                    onSelect={() => setSelected(cell.on)}
-                  />
-                ))}
+                {d}
               </div>
             ))}
           </div>
+
+          {weeks.map((week) => (
+            <div
+              key={week[0].on}
+              role="row"
+              style={{ display: "contents" }}
+            >
+              {week.map((cell) => (
+                <DayCell
+                  key={cell.on}
+                  cell={cell}
+                  events={byDay.get(cell.on) ?? []}
+                  isToday={cell.on === today}
+                  isSelected={cell.on === selected}
+                  hasReading={readingDays.has(cell.on)}
+                  onSelect={() => setSelected(cell.on)}
+                />
+              ))}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -323,16 +236,24 @@ function DayCell({
       tabIndex={isSelected ? 0 : -1}
       onClick={onSelect}
       className={[
-        "flex flex-col items-start gap-1 overflow-hidden rounded-md p-1.5 text-left transition-colors",
+        "flex min-h-[5.5rem] flex-col items-start gap-1 overflow-hidden rounded-lg border p-2 text-left transition-colors",
         "outline-none focus-visible:ring-1 focus-visible:ring-amber-600",
-        isSelected ? "bg-amber-950/30" : "hover:bg-neutral-800/40",
+        isSelected
+          ? "border-amber-700 bg-amber-950/30"
+          : isToday
+            ? "border-neutral-600 bg-neutral-950 hover:bg-neutral-900"
+            : cell.inMonth
+              ? "border-neutral-800 bg-neutral-950 hover:bg-neutral-900"
+              : "border-neutral-900 bg-transparent hover:bg-neutral-900/60",
       ].join(" ")}
     >
       <span
         className={[
           "text-[11px] tabular-nums",
+          // dimmed by the cell's lighter border, not by the text: a darker
+          // grey fails contrast (AR9)
           !cell.inMonth
-            ? "text-neutral-600"
+            ? "text-neutral-400"
             : isSelected
               ? "text-amber-200"
               : isToday
@@ -559,7 +480,7 @@ function DayEntry({
             {event.headline}
           </p>
           <Link
-            href={`/artefacts?view=list#a-${event.id}`}
+            href={`/analysis?view=list#a-${event.id}`}
             className="mt-2 inline-block rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:border-neutral-500"
           >
             ↗ Open artefact

@@ -1,12 +1,15 @@
 /**
- * /artefacts — the artefact library, with the timeline as its calendar view
- * (docs/UI-ARTEFACTS.md).
+ * /analysis — the Analysis place (#95). Its first three tabs live on this
+ * route: the calendar and list of everything captured (docs/UI-ARTEFACTS.md;
+ * this was /artefacts, labelled Calendar, which now redirects here) and the
+ * findings across it all. "Your areas" and "Patterns" are their own routes
+ * under /analysis; `AnalysisTabs` links all five.
  *
  * Server component. `?view=calendar|list`, `?month=YYYY-MM` and `?kind=` are
  * plain query params read on the server, so both views are shareable URLs, the
  * month nav is real links rather than client routing, and the list view ships
- * zero client JS. Only the calendar's chalk frame needs the DOM, so only that
- * is an island.
+ * zero client JS. Only the calendar's day selection needs the DOM, so only
+ * that is an island.
  *
  * Nothing is created or edited here yet — artefacts are produced in sessions.
  * The page says so rather than showing a disabled "New" button.
@@ -28,7 +31,8 @@ import {
   ARTEFACT_KINDS,
   type TimelineEvent,
 } from "@/lib/timeline";
-import { ChalkCalendar } from "@/components/chalk-calendar";
+import { MonthCalendar } from "@/components/month-calendar";
+import { AnalysisTabs } from "@/components/analysis-tabs";
 import { ArtefactCard } from "@/components/artefact-card";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics } from "@/lib/topic-analysis";
@@ -54,7 +58,7 @@ import type { SessionLike } from "@/lib/timeline";
  */
 export const dynamic = "force-dynamic";
 
-export default async function ArtefactsPage({
+export default async function AnalysisPage({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string; month?: string; kind?: string }>;
@@ -77,23 +81,13 @@ export default async function ArtefactsPage({
 
   return (
     <div className="mx-auto max-w-4xl p-8">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
-        <nav aria-label="View" className="flex gap-2">
-          <ViewLink href="/artefacts?view=calendar" on={view === "calendar"}>
-            Calendar
-          </ViewLink>
-          <ViewLink href="/artefacts?view=list" on={view === "list"}>
-            List
-          </ViewLink>
-          <ViewLink href="/artefacts?view=analysis" on={view === "analysis"}>
-            Analysis
-          </ViewLink>
-        </nav>
-      </div>
+      <h1 className="mb-3 text-2xl font-semibold tracking-tight">Analysis</h1>
+      <AnalysisTabs
+        current={view === "list" ? "list" : view === "analysis" ? "findings" : "calendar"}
+      />
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
-        Everything captured, kept. The calendar shows it by day — hover or focus
-        anything for more. Nothing here is counted or scored.
+        Everything captured, kept. The calendar shows it by day; pick a day for
+        what is on it. Nothing here is counted or scored.
       </p>
 
       {timeline.events.length === 0 ? (
@@ -120,30 +114,6 @@ export default async function ArtefactsPage({
         <ListView kind={sp.kind} artefacts={artefacts} sessions={sessions} />
       )}
     </div>
-  );
-}
-
-function ViewLink({
-  href,
-  on,
-  children,
-}: {
-  href: string;
-  on: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={on ? "page" : undefined}
-      className={`rounded border px-3 py-1 text-[13px] ${
-        on
-          ? "border-amber-600 bg-amber-950/40 text-amber-200"
-          : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
-      }`}
-    >
-      {children}
-    </Link>
   );
 }
 
@@ -174,7 +144,7 @@ function CalendarView({
         <div className="flex items-baseline gap-4">
           {prev ? (
             <Link
-              href={`/artefacts?view=calendar&month=${prev}`}
+              href={`/analysis?view=calendar&month=${prev}`}
               className="text-sm text-neutral-400 hover:text-neutral-200"
             >
               ‹ {monthShortLabel(prev)}
@@ -187,7 +157,7 @@ function CalendarView({
           </h2>
           {next ? (
             <Link
-              href={`/artefacts?view=calendar&month=${next}`}
+              href={`/analysis?view=calendar&month=${next}`}
               className="text-sm text-neutral-400 hover:text-neutral-200"
             >
               {monthShortLabel(next)} ›
@@ -202,7 +172,7 @@ function CalendarView({
         </p>
       </div>
 
-      <ChalkCalendar
+      <MonthCalendar
         month={month}
         weeks={weeks}
         days={days}
@@ -282,7 +252,7 @@ function ListView({
   return (
     <section className="space-y-5">
       <nav aria-label="Filter by kind" className="flex flex-wrap gap-2">
-        <FilterChip href="/artefacts?view=list" on={!valid}>
+        <FilterChip href="/analysis?view=list" on={!valid}>
           All {artefacts.length}
         </FilterChip>
         {ARTEFACT_KINDS.map((k) => {
@@ -291,7 +261,7 @@ function ListView({
           return (
             <FilterChip
               key={k}
-              href={`/artefacts?view=list&kind=${k}`}
+              href={`/analysis?view=list&kind=${k}`}
               on={valid === k}
             >
               {ARTEFACT_GLYPH[k].glyph} {ARTEFACT_GLYPH[k].label} {n}

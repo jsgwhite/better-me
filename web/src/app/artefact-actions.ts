@@ -38,7 +38,7 @@ export async function saveThoughtRecord(
       // row cannot disagree about which record this is.
       body: { ...record, kind: "thought_record", createdAt },
     });
-    revalidatePath("/artefacts");
+    revalidatePath("/analysis");
     revalidatePath("/sessions");
     if (sessionId) revalidatePath(`/sessions/${sessionId}`);
     return { saved: true, id };

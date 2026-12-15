@@ -2,7 +2,8 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
- * Gates for /goals/analysis and its split-out /goals/analysis/patterns
+ * Gates for /analysis/areas and its split-out /analysis/patterns (were
+ * /goals/analysis and /goals/analysis/patterns before #95)
  * (docs/PLAN-PIEM-METRIC.md §8c). Runs in the DEMO world, whose sample
  * readings are built to track the seeded habits, so there is a real
  * relationship to render. Each test is one machine-checkable claim.
@@ -14,8 +15,8 @@ import AxeBuilder from "@axe-core/playwright";
  * scroll) was worse than a doorway + a destination.
  */
 
-const ROUTE = "/goals/analysis";
-const PATTERNS_ROUTE = "/goals/analysis/patterns";
+const ROUTE = "/analysis/areas";
+const PATTERNS_ROUTE = "/analysis/patterns";
 const physical = 'section[aria-labelledby="area-physical"]';
 
 test("PA1 the route renders with its heading, and a doorway to the patterns page", async ({
@@ -36,7 +37,7 @@ test("PA1 the route renders with its heading, and a doorway to the patterns page
 test("PA1b the doorway leads to the patterns page", async ({ page }) => {
   await page.goto(ROUTE);
   await page.getByRole("link", { name: "See what tends to move with it" }).click();
-  await expect(page).toHaveURL(/\/goals\/analysis\/patterns$/);
+  await expect(page).toHaveURL(/\/analysis\/patterns$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "What moves with your read of the day",
   );
@@ -81,7 +82,7 @@ test("PA5 the areas page links here", async ({ page }) => {
   await page.goto("/goals");
   const link = page.locator("main").getByRole("link", { name: "Analyse" });
   await link.click();
-  await expect(page).toHaveURL(/\/goals\/analysis$/);
+  await expect(page).toHaveURL(/\/analysis\/areas$/);
 });
 
 test("PA6 no causal language anywhere on either page", async ({ page }) => {

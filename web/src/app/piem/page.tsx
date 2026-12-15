@@ -102,7 +102,7 @@ export default async function PiemPage() {
 
       <p className="text-sm text-neutral-400">
         To see the reading over time,{" "}
-        <Link href="/goals/analysis" className="underline text-amber-500 hover:text-amber-400">
+        <Link href="/analysis/areas" className="underline text-amber-500 hover:text-amber-400">
           open the analysis
         </Link>
         .

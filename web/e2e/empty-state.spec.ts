@@ -18,8 +18,8 @@ const SCREENS = [
   "/do",
   "/meditate/analysis",
   "/sessions/analysis",
-  "/artefacts?view=calendar",
-  "/artefacts?view=analysis",
+  "/analysis?view=calendar",
+  "/analysis?view=analysis",
 ];
 
 test("ES1 every screen renders in the empty world", async ({ page }) => {
@@ -52,7 +52,7 @@ test("ES3 goals and log say plainly there is nothing yet", async ({ page }) => {
 test("ES4 analysis states n = 0 rather than inventing a result", async ({
   page,
 }) => {
-  await page.goto("/artefacts?view=analysis");
+  await page.goto("/analysis?view=analysis");
   const body = (await page.locator("main").innerText()).toLowerCase();
   // with no sessions the whole artefacts page short-circuits to this, for every
   // view — an honest "nothing here", not a fabricated analysis.
