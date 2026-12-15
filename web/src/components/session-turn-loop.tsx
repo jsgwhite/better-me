@@ -582,7 +582,15 @@ export function SessionTurnLoop({
     if (persist && !storeId && saveState === "idle") {
       setSaveState("opening");
       void (async () => {
-        const r = await startLiveSession(session.setup.moodBefore);
+        // The action catches store errors, but the request itself can reject
+        // (server stopped, network drop). Without this the state would stay
+        // "opening" and the summary job, which waits on it, would never run.
+        let r: Awaited<ReturnType<typeof startLiveSession>>;
+        try {
+          r = await startLiveSession(session.setup.moodBefore);
+        } catch {
+          r = { saved: false, reason: "the request did not complete" };
+        }
         if (r.saved && r.id) {
           setStoreId(r.id);
           setSaveState("open");

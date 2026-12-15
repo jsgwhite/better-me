@@ -970,14 +970,23 @@ describe("session drafts", () => {
     it("cannot be kept against a session that does not exist", async () => {
       await expect(
         store.saveSessionSummary("no-such-session", summary("claude-test-model")),
-      ).rejects.toThrow();
+      ).rejects.toThrow(/no saved session/);
     });
 
-    it("is refused against a session that is already closed", async () => {
-      const s = await store.createSession({ date: "2026-09-17", summary: "", status: "complete" });
+    it("is kept against a session closed while the model was writing", async () => {
+      // End session is offered at once on the wrap-up screen, so the row is
+      // often closed before a live summary returns.
+      const s = await openSession();
+      await store.updateSession(s.id, { status: "complete", endedAt: "2026-09-17T00:06:00.000Z" });
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await store.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+    });
+
+    it("is refused against an abandoned session, with a reason", async () => {
+      const s = await store.createSession({ date: "2026-09-17", summary: "", status: "abandoned" });
       await expect(
         store.saveSessionSummary(s.id, summary("claude-test-model")),
-      ).rejects.toThrow(/no open session/);
+      ).rejects.toThrow(/abandoned/);
       expect(await store.readSessionSummary(s.id)).toBeNull();
     });
 

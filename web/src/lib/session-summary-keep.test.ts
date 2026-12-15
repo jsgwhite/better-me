@@ -6,7 +6,7 @@
  * write is reported, never thrown.
  */
 import { describe, expect, it } from "vitest";
-import { keepSessionSummary, type SummaryStore } from "./session-summary-keep";
+import { keepSessionSummary, SummaryRefused, type SummaryStore } from "./session-summary-keep";
 import { stubSummary, type SessionSummary } from "./session-summary";
 import { advance, newLiveSession } from "./live-session";
 
@@ -70,5 +70,16 @@ describe("keepSessionSummary", () => {
       kept: false,
       reason: "the write did not complete",
     });
+  });
+
+  it("passes the store's own refusal through, so the card names the real cause", async () => {
+    const store: SummaryStore = {
+      writable: true,
+      async saveSessionSummary() {
+        throw new SummaryRefused("that session was abandoned");
+      },
+    };
+    const r = await keepSessionSummary(store, "s_1", modelWritten());
+    expect(r).toEqual({ kept: false, reason: "that session was abandoned" });
   });
 });

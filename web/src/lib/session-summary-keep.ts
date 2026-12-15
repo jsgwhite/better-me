@@ -13,6 +13,17 @@
 
 import type { SessionSummary } from "./session-summary";
 
+/**
+ * A refusal the store gives on purpose, with a reason fit to show the person.
+ * Any other throw is reported as an incomplete write.
+ */
+export class SummaryRefused extends Error {
+  constructor(public readonly reason: string) {
+    super(reason);
+    this.name = "SummaryRefused";
+  }
+}
+
 export type KeepResult =
   | { kept: true }
   | { kept: false; reason: string };
@@ -40,7 +51,8 @@ export async function keepSessionSummary(
   try {
     await store.saveSessionSummary(storeId, summary);
     return { kept: true };
-  } catch {
+  } catch (e) {
+    if (e instanceof SummaryRefused) return { kept: false, reason: e.reason };
     return { kept: false, reason: "the write did not complete" };
   }
 }

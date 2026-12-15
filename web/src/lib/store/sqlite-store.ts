@@ -20,6 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
+import { SummaryRefused } from "../session-summary-keep";
 import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, StoredSessionSummary, Reading, ReadingSummary } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
@@ -937,14 +938,19 @@ export class SqliteStore implements Store {
     if (!summary.model || summary.model === "stub") {
       throw new Error("only a model-written summary is kept");
     }
-    // Only against a session that exists and is still open: the id comes
-    // from the client, and the summary is written at wrap-up, before the
-    // session is closed. A closed or unknown row is refused, not overwritten.
+    // Only against a session that exists and was not abandoned. The id comes
+    // from the client. A closed ("complete") row is allowed: the wrap-up
+    // screen offers End session at once ("you don't have to wait"), so the
+    // session is often closed before a live model call returns, and the
+    // summary still belongs to it. An unknown or abandoned row is refused.
     const row = this.db
       .prepare("SELECT status FROM sessions WHERE id = ?")
       .get(sessionId) as Row | undefined;
-    if (!row || str(row.status) !== "in_progress") {
-      throw new Error("no open session with that id");
+    if (!row) {
+      throw new SummaryRefused("there is no saved session with that id");
+    }
+    if (str(row.status) === "abandoned") {
+      throw new SummaryRefused("that session was abandoned");
     }
     this.db
       .prepare(
