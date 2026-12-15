@@ -39,7 +39,7 @@ on any error, `fellBack`). The stub carries `model: "stub"`.
 
 ## Decision
 
-Add `session_summaries` (`SCHEMA_VERSION` 13 to 14, `CREATE TABLE IF NOT
+Add `session_summaries` (`SCHEMA_VERSION` 14 to 15, `CREATE TABLE IF NOT
 EXISTS`, so an existing database gains it on open). The summary route keeps a
 summary only after a successful, strictly parsed model call, against the
 session row id the client sends (`storeId`). The gate is in code twice:

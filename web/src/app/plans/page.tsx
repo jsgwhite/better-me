@@ -4,6 +4,7 @@
  */
 import { getStore } from "@/lib/store";
 import { today } from "@/lib/today";
+import { goalActivity, type GoalActivity } from "@/lib/plans";
 import { PlansBoard } from "@/components/plans-board";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,11 @@ export default async function PlansPage() {
     return out;
   };
   const goalHabits = group(snap.goalMetrics.map((x) => ({ a: x.goalId, b: x.metricId })));
+  const now = today();
+  const activity: Record<string, GoalActivity> = {};
+  for (const g of snap.goals) {
+    activity[g.id] = goalActivity(g, goalHabits[g.id] ?? [], snap.entries, now);
+  }
   const taskHabits = group((snap.taskMetrics ?? []).map((x) => ({ a: x.taskId, b: x.metricId })));
 
   return (
@@ -33,7 +39,8 @@ export default async function PlansPage() {
         habits={snap.metrics.map((m) => ({ id: m.id, name: m.name }))}
         goalHabits={goalHabits}
         taskHabits={taskHabits}
-        todayIso={today()}
+        todayIso={now}
+        activity={activity}
       />
     </div>
   );

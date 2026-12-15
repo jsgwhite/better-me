@@ -5,11 +5,13 @@ import AxeBuilder from "@axe-core/playwright";
  * Gates for the daily PIEM reading entry control (docs/PLAN-PIEM-METRIC.md §5).
  *
  * Runs in the DEMO world, which has the four seeded areas, so the control shows
- * one 1-10 input per area. Each test is one machine-checkable claim. Scoped to
- * the reading's own fieldset so QuickLog's controls below it never interfere.
+ * one 1-10 input per area. Each test is one machine-checkable claim. The
+ * control lives on its own page, /piem, since #92 (it used to sit above the
+ * habits table on /goals/log); the tests stay scoped to the reading's own
+ * fieldset all the same.
  */
 
-const ROUTE = "/goals/log";
+const ROUTE = "/piem";
 /** The reading's fieldset, by its legend. */
 const group = { name: /quick read/i };
 
@@ -99,19 +101,70 @@ test("P5 no critical or serious accessibility violations", async ({ page }) => {
   expect(bad).toHaveLength(0);
 });
 
-test("P6 the reading control carries no gamification language", async ({
+test("P6 the reading page and the habits log carry no gamification language", async ({
   page,
 }) => {
-  await page.goto(ROUTE);
-  const body = (await page.locator("main").innerText()).toLowerCase();
-  for (const word of [
-    "streak",
-    "score",
-    "well done",
-    "keep it up",
-    "points",
-    "reward",
-  ]) {
-    expect(body, `log page says "${word}"`).not.toContain(word);
+  // /goals/log too: the reading used to live there and this was its only
+  // banned-word scan, so moving the reading (#92) must not drop the log
+  for (const route of [ROUTE, "/goals/log"]) {
+    await page.goto(route);
+    const body = (await page.locator("main").innerText()).toLowerCase();
+    for (const word of [
+      "streak",
+      "score",
+      "well done",
+      "keep it up",
+      "points",
+      "reward",
+    ]) {
+      expect(body, `${route} says "${word}"`).not.toContain(word);
+    }
   }
+});
+
+test("P7 saving the same values again within minutes is not a second reading (#84)", async ({
+  page,
+}, testInfo) => {
+  await page.goto(ROUTE);
+  const reading = page.getByRole("region", { name: "Daily reading" });
+  const save = reading.getByRole("button", { name: "Save", exact: true });
+  const box = (name: string) =>
+    reading.getByRole("spinbutton", { name: new RegExp(`${name}, 1 to 10`, "i") });
+  // A value no other test saves, shifted per retry, so a retried run never
+  // starts out matching its own earlier save.
+  const first = String(2 + testInfo.retry);
+  const values: Record<string, string> = {
+    Physical: first,
+    Intellectual: "5",
+    Emotional: "5",
+    Meaning: "5",
+  };
+  const fillAll = async () => {
+    for (const [name, v] of Object.entries(values)) await box(name).fill(v);
+  };
+
+  // Saved-round chips are the toggle buttons. In the demo world "today" is the
+  // fixture date, so a chip saved now reads "+Nd" rather than a clock time.
+  const chips = reading.locator("button[aria-pressed]");
+  const before = await chips.count();
+
+  await fillAll();
+  await save.click();
+  await expect(box("Physical")).toHaveValue("");
+  await expect(chips).toHaveCount(before + 1);
+
+  // The same four values again: Save stays disabled and says why.
+  await fillAll();
+  await expect(save).toBeDisabled();
+  await expect(reading.getByText(/^Same as your .+ reading, nothing to save\.$/)).toBeVisible();
+
+  // Change one value: it is a new reading, and Save adds a second chip.
+  await box("Emotional").fill("6");
+  await expect(save).toBeEnabled();
+  await expect(reading.getByText(/nothing to save/)).toHaveCount(0);
+  await save.click();
+  await expect(box("Physical")).toHaveValue("");
+  await expect(chips).toHaveCount(before + 2);
+  // The chip's tooltip carries seconds, so same-minute rounds can be told apart.
+  await expect(chips.last()).toHaveAttribute("title", /saved \d{1,2}:\d{2}:\d{2}/i);
 });

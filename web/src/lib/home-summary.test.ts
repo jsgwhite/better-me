@@ -42,8 +42,8 @@ describe("homeSummary against the real fixtures (locks the wireframe numbers)", 
     expect(s.sessions.firstOn! < s.sessions.lastOn!).toBe(true);
   });
 
-  it("goals: 4 total, 3 with a measure", () => {
-    expect(s.goals.total).toBe(4);
+  it("goals: 5 total, 3 with a measure (g_garden added for #74)", () => {
+    expect(s.goals.total).toBe(5);
     expect(s.goals.withMeasure).toBe(3);
   });
 

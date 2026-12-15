@@ -69,3 +69,54 @@ export function onHideCopyPasteChange(fn: (on: boolean) => void): () => void {
   window.addEventListener(HIDE_COPY_PASTE_EVENT, handler);
   return () => window.removeEventListener(HIDE_COPY_PASTE_EVENT, handler);
 }
+
+/** Which view the PIEM page shows above the entry form (#92): the radar or
+ *  the area score cards. A cosmetic preference, like hideCopyPaste. */
+export type PiemView = "radar" | "scores";
+
+/**
+ * The choice made this session when storage refused it (blocked storage,
+ * private mode), so the toggle still works until the page is left.
+ */
+let unsavedPiemView: PiemView | null = null;
+
+export function getPiemView(): PiemView {
+  if (unsavedPiemView) return unsavedPiemView;
+  try {
+    return localStorage.getItem(PREFIX + "piemView") === "scores" ? "scores" : "radar";
+  } catch {
+    return "radar";
+  }
+}
+
+const PIEM_VIEW_EVENT = "betterme:piemView";
+
+export function setPiemView(view: PiemView): void {
+  try {
+    localStorage.setItem(PREFIX + "piemView", view);
+    unsavedPiemView = null;
+  } catch {
+    // Won't persist, which is not worth surfacing; keep it for this session.
+    unsavedPiemView = view;
+  }
+  try {
+    window.dispatchEvent(new Event(PIEM_VIEW_EVENT));
+  } catch {
+    /* no window (SSR) */
+  }
+}
+
+/** Subscribe to changes of the PIEM view, for useSyncExternalStore. */
+export function onPiemViewChange(fn: () => void): () => void {
+  // A choice stored from another tab wins over one this tab could not save.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === PREFIX + "piemView") unsavedPiemView = null;
+    fn();
+  };
+  window.addEventListener(PIEM_VIEW_EVENT, fn);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(PIEM_VIEW_EVENT, fn);
+    window.removeEventListener("storage", onStorage);
+  };
+}
