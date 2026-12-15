@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-12. Open this first; everything else in `docs/` is detail.
+**Last updated:** 2026-12-14. Open this first; everything else in `docs/` is detail.
 
 ## Where it stands
 
@@ -12,12 +12,13 @@ model calls follow gate in code -> pure prompt -> strict parse -> honest rejecti
 Moving the database to the cloud (Supabase, see `docs/P0-SUPABASE.md`) is the
 planned next stage once the current state is signed off.
 
-## What exists (rail: Home, Habits, Routines, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
+## What exists (rail: Home, PIEM, Habits, Routines, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
 
 | Area | Routes | Notes |
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
-| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the habits log on `/goals/log` reads top-down since #94: a "Show habits for" filter (goals and routines that have at least one habit; a routine's "log the day" step links no habit), rows with plain tags naming each habit's goals and routines, then the answered count, Save and Copy/Paste in a footer that act on the shown rows only; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
+| PIEM | `/piem` | the daily 1-10 reading's own page since #92: the entry form (moved from `/goals/log` and from Home's toggle, which now link here; the routine runner and `/flow` keep their own copy), and a remembered toggle between a radar of the reading (rings 0-10, previous reading dashed, a missing area drawn as absent, a table of the same numbers) and the area cards Home shows. The name PIEM is not settled (renaming to PIE would drop Meaning); Jason's call |
+| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
 | Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
@@ -58,8 +59,8 @@ Product
   deliberately a later change (a wrong value or date would become analysed data).
 - Mood scale relabel (e.g. optimism) not built.
 - Editing a saved PIEM round still saves a new round with a new timestamp.
-  Editing in place is proposed in `docs/decisions/0003-piem-edit-round-in-place.md`
-  and waits for Jason to accept it before any code changes.
+  Editing in place is decided in `docs/decisions/0003-piem-edit-round-in-place.md`
+  (accepted by Jason on 2026-12-12); the code is not changed yet.
 - After a revalidating server action (e.g. the first live-session turn), the page
   can briefly have no `<title>` while the refreshed tree and its streamed metadata
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
