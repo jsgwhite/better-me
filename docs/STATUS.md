@@ -34,7 +34,7 @@ cd web
 npm run gates      # tsc + honesty lint + vitest + playwright (prod build)
 ```
 
-Last unit run: 520 tests, all passing. Last full e2e run: 240, all passing.
+Last unit run: 623 tests, all passing. Last full e2e run: 245, all passing.
 e2e servers blank the model API keys so a local `.env.local` key cannot change
 results. The demo e2e server (port 3100) turns on the test-only "Sample input
 (test)" toggle (`BETTER_ME_SAMPLE_INPUT=on`); it is off everywhere else,
