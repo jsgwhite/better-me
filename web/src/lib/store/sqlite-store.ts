@@ -86,6 +86,12 @@ export class SqliteStore implements Store {
     // v13: the habit-stacking cue a routine follows ("after I…").
     addColumn("routines", "anchor", "TEXT");
 
+    // v14: when a goal was added and last changed. Deliberately NOT
+    // backfilled, like sessions.started_at: an existing goal's real dates are
+    // unknown, and the migration date would read as one. NULL stays NULL.
+    addColumn("goals", "created_at", "TEXT");
+    addColumn("goals", "updated_at", "TEXT");
+
     // v8: goal ↔ metrics is now many-to-many. Backfill the join from the old
     // single goals.metric_id ONCE, gated by a meta flag — running it every open
     // would resurrect a link the person later removed via setGoalMetrics.
@@ -136,11 +142,13 @@ export class SqliteStore implements Store {
       );
       put(
         `INSERT OR REPLACE INTO goals
-         (id,statement,metric_id,target_date,note,sort) VALUES (?,?,?,?,?,?)`,
+         (id,statement,metric_id,target_date,note,sort,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?)`,
         data.goals,
         (g) => [
           g.id, g.statement, g.metricId ?? null, g.targetDate ?? null,
           g.note ?? null, data.goals.indexOf(g),
+          g.createdAt ?? null, g.updatedAt ?? null,
         ],
       );
       put(
@@ -294,6 +302,8 @@ export class SqliteStore implements Store {
       metricId: r.metric_id == null ? null : str(r.metric_id),
       targetDate: r.target_date == null ? undefined : str(r.target_date),
       note: r.note == null ? undefined : str(r.note),
+      createdAt: r.created_at == null ? undefined : str(r.created_at),
+      updatedAt: r.updated_at == null ? undefined : str(r.updated_at),
     }));
 
     const tasks: Task[] = q("SELECT * FROM tasks ORDER BY sort").map((r) => ({
@@ -1039,15 +1049,18 @@ export class SqliteStore implements Store {
   }
 
   async createGoal(input: Omit<Goal, "id">): Promise<Goal> {
-    const goal: Goal = { ...input, id: newId("g") };
+    // The store owns the timestamps: a caller cannot backdate a goal.
+    const now = new Date().toISOString();
+    const goal: Goal = { ...input, id: newId("g"), createdAt: now, updatedAt: now };
     this.db
       .prepare(
-        `INSERT INTO goals (id,statement,metric_id,target_date,note,sort)
-         VALUES (?,?,?,?,?,?)`,
+        `INSERT INTO goals (id,statement,metric_id,target_date,note,sort,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?)`,
       )
       .run(
         goal.id, goal.statement, goal.metricId ?? null,
         goal.targetDate ?? null, goal.note ?? null, this.nextSort("goals"),
+        now, now,
       );
     return goal;
   }
@@ -1065,8 +1078,17 @@ export class SqliteStore implements Store {
       vals.push(v ?? null);
     }
     if (sets.length === 0) return;
+    sets.push("updated_at = ?");
+    vals.push(new Date().toISOString());
     vals.push(id);
     this.db.prepare(`UPDATE goals SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  /** A change to a goal's links is a change to the goal (#74). */
+  private touchGoal(goalId: string): void {
+    this.db
+      .prepare("UPDATE goals SET updated_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), goalId);
   }
 
   async deleteGoal(id: string): Promise<void> {
@@ -1081,6 +1103,7 @@ export class SqliteStore implements Store {
         "INSERT OR IGNORE INTO goal_areas (goal_id,area_id) VALUES (?,?)",
       );
       for (const a of areaIds) stmt.run(goalId, a);
+      this.touchGoal(goalId);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -1122,6 +1145,7 @@ export class SqliteStore implements Store {
           .prepare("UPDATE goals SET metric_id = ? WHERE id = ?")
           .run(metricIds[0], goalId);
       }
+      this.touchGoal(goalId);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

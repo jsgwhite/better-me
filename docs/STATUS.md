@@ -20,7 +20,7 @@ planned next stage once the current state is signed off.
 | PIEM | `/piem` | the daily 1-10 reading's own page since #92: the entry form (moved from `/goals/log` and from Home's toggle, which now link here; the routine runner and `/flow` keep their own copy), and a remembered toggle between a radar of the reading (rings 0-10, previous reading dashed, a missing area drawn as absent, a table of the same numbers) and the area cards Home shows. The name PIEM is not settled (renaming to PIE would drop Meaning); Jason's call |
 | Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
 | Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
-| Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
+| Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`); ongoing goals carry `createdAt`/`updatedAt` (schema v14, NULL for goals from before v14) and show an activity state (active / going quiet / resting, `goalActivity` in `lib/plans.ts`) with filters for going quiet, resting and no habit (#74) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
 | Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, thread tracking, on-device Whisper journal |
 | Calendar | `/artefacts` | chalk calendar, list, analysis |
@@ -89,4 +89,4 @@ fine-tuning.
   sounds like "the model found X" must be reframed as "the model named X".
 - `research/` is outside `web/`; the importer is idempotent on `source_ref`.
 - Schema is additive (`CREATE TABLE IF NOT EXISTS`, `addColumn`); current
-  `SCHEMA_VERSION` is 13.
+  `SCHEMA_VERSION` is 14.
