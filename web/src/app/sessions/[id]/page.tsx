@@ -212,8 +212,8 @@ export default async function SessionPage({
             The model&rsquo;s reading
           </h2>
           <p className="mb-3 max-w-prose text-xs text-neutral-400">
-            Written by {modelSummary.model} when the session wrapped up. It
-            describes what you said; it is not your words and not an assessment.
+            Written when the session wrapped up. It describes what you said; it
+            is not your words and not an assessment.
           </p>
           <SessionSummaryCard summary={modelSummary} kept />
         </section>

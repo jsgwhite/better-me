@@ -48,13 +48,6 @@ describe("keepSessionSummary", () => {
     expect(saved).toHaveLength(0);
   });
 
-  it("never keeps a summary the route marked as a fallback", async () => {
-    const { store, saved } = fakeStore();
-    const r = await keepSessionSummary(store, "s_1", modelWritten(), { fellBack: true });
-    expect(r.kept).toBe(false);
-    expect(saved).toHaveLength(0);
-  });
-
   it("keeps nothing when there is no session row to keep it with", async () => {
     const { store, saved } = fakeStore();
     for (const id of [null, undefined, "", "  "]) {

@@ -448,13 +448,28 @@ test("L27 the summary job is told which session row to keep against, and a stub 
   // the wrap-up sends the session's row id to the summary job (the wiring the
   // live path keeps against), and with no model nothing is kept, so the
   // session page shows the person's words and no "model's reading".
+  //
+  // The row is opened by a server action fired on the first thing said. That
+  // action is held back here so Wrap up is pressed before it returns: the
+  // summary job must wait for the row rather than go out without its id.
+  let opened = false;
+  await page.route(`**${ROUTE}`, async (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && req.headers()["next-action"]) {
+      await new Promise((r) => setTimeout(r, 1500));
+      opened = true;
+    }
+    await route.continue();
+  });
   await page.goto(ROUTE);
   await page.getByRole("button", { name: "No target" }).click();
   await justStart(page);
   await page.getByRole("button", { name: "Add a sample turn" }).click();
   const summaryCall = page.waitForRequest("**/api/session-summary");
   await page.getByRole("button", { name: "Wrap up" }).first().click();
+  expect(opened, "Wrap up was pressed while the row was still opening").toBe(false);
   const sent = (await summaryCall).postDataJSON() as { storeId?: unknown };
+  await page.unroute(`**${ROUTE}`);
   expect(typeof sent.storeId, "the summary job needs the row id").toBe("string");
   const storeId = sent.storeId as string;
 

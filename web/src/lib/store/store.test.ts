@@ -973,6 +973,14 @@ describe("session drafts", () => {
       ).rejects.toThrow();
     });
 
+    it("is refused against a session that is already closed", async () => {
+      const s = await store.createSession({ date: "2026-09-17", summary: "", status: "complete" });
+      await expect(
+        store.saveSessionSummary(s.id, summary("claude-test-model")),
+      ).rejects.toThrow(/no open session/);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
     it("an existing database from before v14 gains the table on open", async () => {
       const file = path.join(dir, "old.db");
       const old = new SqliteStore(file);

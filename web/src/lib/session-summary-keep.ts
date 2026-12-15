@@ -27,9 +27,8 @@ export async function keepSessionSummary(
   store: SummaryStore,
   storeId: string | null | undefined,
   summary: SessionSummary,
-  opts: { fellBack?: boolean } = {},
 ): Promise<KeepResult> {
-  if (opts.fellBack || summary.model === "stub") {
+  if (summary.model === "stub") {
     return { kept: false, reason: "not a model's reading" };
   }
   if (typeof storeId !== "string" || !storeId.trim()) {

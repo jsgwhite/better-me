@@ -937,6 +937,15 @@ export class SqliteStore implements Store {
     if (!summary.model || summary.model === "stub") {
       throw new Error("only a model-written summary is kept");
     }
+    // Only against a session that exists and is still open: the id comes
+    // from the client, and the summary is written at wrap-up, before the
+    // session is closed. A closed or unknown row is refused, not overwritten.
+    const row = this.db
+      .prepare("SELECT status FROM sessions WHERE id = ?")
+      .get(sessionId) as Row | undefined;
+    if (!row || str(row.status) !== "in_progress") {
+      throw new Error("no open session with that id");
+    }
     this.db
       .prepare(
         `INSERT INTO session_summaries (session_id, model, created_at, summary_json)

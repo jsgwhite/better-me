@@ -778,11 +778,19 @@ export function SessionTurnLoop({
   }, [session, recurringTopics, forceSummaryError, persist, storeId]);
 
   // start the job once, when the session enters "wrapping"
+  //
+  // A persisted session waits while its row is still being opened: the row
+  // is opened on the first thing said, so a quick Wrap up can land before
+  // that call returns. Starting then would send no row id, and the model's
+  // summary would be shown as "not kept" and dropped although the session
+  // is saved a moment later. Once the open call settles ("open" or
+  // "not_kept"), the job starts with whatever it now knows.
+  const waitingForRow = persist && saveState === "opening";
   useEffect(() => {
-    if (session.phase === "wrapping" && summaryStatus === "idle") {
+    if (session.phase === "wrapping" && summaryStatus === "idle" && !waitingForRow) {
       void runSummaryJob();
     }
-  }, [session.phase, summaryStatus, runSummaryJob]);
+  }, [session.phase, summaryStatus, runSummaryJob, waitingForRow]);
 
   // Fetch the per-turn gist labels once, the same way — fire-and-forget,
   // never blocking the wrap-up screen (which already shows a truncated
