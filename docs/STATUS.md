@@ -61,6 +61,11 @@ Product
 - Editing a saved PIEM round still saves a new round with a new timestamp.
   Editing in place is decided in `docs/decisions/0003-piem-edit-round-in-place.md`
   (accepted by Jason on 2026-12-12); the code is not changed yet.
+- Duplicate entry points are still live: `/do` and `/flow` both start the fixed
+  flow, and goals are listed on both `/goals` and `/plans`. The daily reading can
+  still be given in three places (`/piem`, the routine runner and `/flow` step 1).
+  Retiring them is proposed in `docs/decisions/0004-one-entry-point-per-job.md`;
+  nothing is removed until Jason accepts it.
 - After a revalidating server action (e.g. the first live-session turn), the page
   can briefly have no `<title>` while the refreshed tree and its streamed metadata
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
