@@ -36,7 +36,7 @@ export async function saveEntry(e: Entry): Promise<SaveResult> {
   try {
     await store.putEntry(e);
     revalidatePath("/goals");
-    revalidatePath("/artefacts");
+    revalidatePath("/analysis");
     return { saved: true };
   } catch (err) {
     return {

@@ -1,11 +1,10 @@
 "use client";
 
 /**
- * Chalk topic map — the "what came up, when, how often" picture.
+ * Topic map — the "what came up, when, how often" picture.
  *
- * rough.js draws the marks so they look chalked rather than plotted, and they
- * animate in on mount as if a hand were drawing them (respecting
- * `prefers-reduced-motion`). The picture is decoration over the real thing:
+ * Plain SVG in the app's own colours (#95 retired the hand-drawn rough.js
+ * style). The picture is decoration over the real thing:
  * every value is also in the "Show the numbers" table, and the SVG carries an
  * aria-label with the actual counts (the repo's G-D2 / G-D4 rules).
  *
@@ -17,8 +16,7 @@
  *    shown or counted as a low one
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import rough from "roughjs";
+import { useState } from "react";
 import {
   canDrawRecurrenceLine,
   analysisCaption,
@@ -39,102 +37,15 @@ const PAD_L = 168;
 const PAD_T = 34;
 const PAD_B = 16;
 
-export function ChalkTopicMap({ analysis }: { analysis: TopicAnalysis }) {
+export function TopicMap({ analysis }: { analysis: TopicAnalysis }) {
   const { topics, sessionsTotal } = analysis;
   const cols = Math.max(sessionsTotal, 1);
   const width = PAD_L + cols * COL_W + 20;
   const height = PAD_T + topics.length * ROW_H + PAD_B;
 
-  const svgRef = useRef<SVGSVGElement | null>(null);
   const [ratings, setRatings] = useState<InsightRatings>({});
-
-  const reducedMotion = useMemo(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-    [],
-  );
-
-  // Draw the chalk marks with rough.js once the SVG is mounted.
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    // clear any previous render (StrictMode double-invoke, prop changes)
-    svg.querySelectorAll("[data-rough]").forEach((n) => n.remove());
-
-    const rc = rough.svg(svg);
-    const chalk = { stroke: "#e7e5e4", strokeWidth: 1.4, roughness: 2.1, bowing: 1.5 };
-    const faint = { ...chalk, stroke: "#a8a29e", strokeWidth: 1 };
-    const drawn: SVGGElement[] = [];
-
-    // column ticks + labels
-    for (let c = 0; c < cols; c++) {
-      const x = PAD_L + c * COL_W + COL_W / 2;
-      const g = rc.line(x, PAD_T - 10, x, height - PAD_B, faint) as SVGGElement;
-      g.setAttribute("data-rough", "grid");
-      svg.appendChild(g);
-      drawn.push(g);
-    }
-
-    topics.forEach((t, i) => {
-      const y = PAD_T + i * ROW_H + ROW_H / 2;
-      const xs = t.sessionOrdinals.map(
-        (o) => PAD_L + (o - 1) * COL_W + COL_W / 2,
-      );
-
-      if (canDrawRecurrenceLine(t) && xs.length >= 2) {
-        const path = xs
-          .map((x, k) => `${k ? "L" : "M"}${x},${y}`)
-          .join(" ");
-        const g = rc.path(path, { ...chalk, strokeWidth: 1.6 }) as SVGGElement;
-        g.setAttribute("data-rough", "flow");
-        svg.appendChild(g);
-        drawn.push(g);
-      }
-
-      xs.forEach((x) => {
-        const r = 6 + Math.min(t.totalMentions, 6);
-        const g = rc.circle(x, y, r, {
-          ...chalk,
-          fill: "#d97706",
-          fillStyle: "hachure",
-          fillWeight: 1.4,
-          hachureGap: 3.5,
-        }) as SVGGElement;
-        g.setAttribute("data-rough", "mark");
-        svg.appendChild(g);
-        drawn.push(g);
-      });
-    });
-
-    // draw-in animation
-    if (!reducedMotion) {
-      drawn.forEach((g, idx) => {
-        g.querySelectorAll("path").forEach((p) => {
-          const len = (p as SVGPathElement).getTotalLength?.() ?? 0;
-          if (!len) return;
-          p.style.strokeDasharray = String(len);
-          p.style.strokeDashoffset = String(len);
-          p.style.transition = "stroke-dashoffset 700ms ease-out";
-          p.style.transitionDelay = `${Math.min(idx * 45, 900)}ms`;
-        });
-      });
-      // next frame: release
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          drawn.forEach((g) =>
-            g.querySelectorAll("path").forEach((p) => {
-              p.style.strokeDashoffset = "0";
-            }),
-          );
-        });
-      });
-    }
-
-    return () => {
-      drawn.forEach((g) => g.remove());
-    };
-  }, [topics, cols, height, reducedMotion]);
+  const colX = (c: number) => PAD_L + c * COL_W + COL_W / 2;
+  const rowY = (i: number) => PAD_T + i * ROW_H + ROW_H / 2;
 
   const ariaLabel =
     topics.length === 0
@@ -175,7 +86,6 @@ export function ChalkTopicMap({ analysis }: { analysis: TopicAnalysis }) {
         <>
           <div className="overflow-x-auto rounded-lg border border-neutral-800 bg-neutral-950 p-3">
             <svg
-              ref={svgRef}
               viewBox={`0 0 ${width} ${height}`}
               width={width}
               height={height}
@@ -183,6 +93,43 @@ export function ChalkTopicMap({ analysis }: { analysis: TopicAnalysis }) {
               aria-label={ariaLabel}
               className="max-w-none"
             >
+              {Array.from({ length: cols }, (_, c) => (
+                <line
+                  key={`col-${c}`}
+                  x1={colX(c)}
+                  x2={colX(c)}
+                  y1={PAD_T - 10}
+                  y2={height - PAD_B}
+                  className="stroke-neutral-600"
+                  strokeWidth={1}
+                />
+              ))}
+              {topics.map((t, i) => {
+                const xs = t.sessionOrdinals.map((o) => colX(o - 1));
+                const r = (6 + Math.min(t.totalMentions, 6)) / 2;
+                return (
+                  <g key={`marks-${t.label}`}>
+                    {canDrawRecurrenceLine(t) && xs.length >= 2 && (
+                      <polyline
+                        points={xs.map((x) => `${x},${rowY(i)}`).join(" ")}
+                        fill="none"
+                        className="stroke-amber-700"
+                        strokeWidth={1.5}
+                      />
+                    )}
+                    {xs.map((x) => (
+                      <circle
+                        key={x}
+                        cx={x}
+                        cy={rowY(i)}
+                        r={r}
+                        className="fill-amber-600 stroke-amber-400"
+                        strokeWidth={1}
+                      />
+                    ))}
+                  </g>
+                );
+              })}
               {topics.map((t, i) => (
                 <text
                   key={t.label}

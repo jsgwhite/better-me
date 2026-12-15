@@ -37,13 +37,21 @@ describe("the rail", () => {
   });
 
   it("still lights Habits on its own pages", () => {
-    for (const p of ["/goals", "/goals/log", "/goals/analysis", "/goals/habits"]) {
+    for (const p of ["/goals", "/goals/log", "/goals/habits"]) {
       expect(currentAt(p)).toEqual(["Habits"]);
     }
   });
 
   it("does not treat a path that merely starts with the same letters as a child", () => {
     expect(currentAt("/goals/routinesque")).toEqual(["Habits"]);
+  });
+
+  it("has one Analysis entry in place of Calendar, lit on every tab of it (#95)", () => {
+    expect(items.map((i) => i.label)).not.toContain("Calendar");
+    expect(byLabel("Analysis").href).toBe("/analysis");
+    for (const p of ["/analysis", "/analysis/areas", "/analysis/patterns"]) {
+      expect(currentAt(p)).toEqual(["Analysis"]);
+    }
   });
 
   it("lights Home only on /", () => {

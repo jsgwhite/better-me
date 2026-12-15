@@ -249,7 +249,7 @@ export function PiemQuickEntry({
 
   const seeAnalysisLink = (
     <Link
-      href="/goals/analysis"
+      href="/analysis/areas"
       className="text-xs text-amber-500 underline hover:text-amber-400"
     >
       See analysis

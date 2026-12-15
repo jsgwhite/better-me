@@ -12,18 +12,18 @@ model calls follow gate in code -> pure prompt -> strict parse -> honest rejecti
 Moving the database to the cloud (Supabase, see `docs/P0-SUPABASE.md`) is the
 planned next stage once the current state is signed off.
 
-## What exists (rail: Home, PIEM, Habits, Routines, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
+## What exists (rail: Home, PIEM, Habits, Routines, Goals, Mindfulness, Self talk, Analysis, Readings, Settings)
 
 | Area | Routes | Notes |
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
 | PIEM | `/piem` | the daily 1-10 reading's own page since #92: the entry form (moved from `/goals/log` and from Home's toggle, which now link here; the routine runner and `/flow` keep their own copy), and a remembered toggle between a radar of the reading (rings 0-10, previous reading dashed, a missing area drawn as absent, a table of the same numbers) and the area cards Home shows. The name PIEM is not settled (renaming to PIE would drop Meaning); Jason's call |
-| Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
+| Habits | `/goals`, `/goals/habits`, `/goals/log` (its Analyse step goes to `/analysis/areas`) | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
 | Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`); one "Add a goal" form picks the horizon with option buttons (short term saves a Task, long term a Goal; nothing new is stored) and shows a date field only for "By a date" (#72); ongoing goals carry `createdAt`/`updatedAt` (schema v14, NULL for goals from before v14) and show an activity state (active / going quiet / resting, `goalActivity` in `lib/plans.ts`) with filters for going quiet, resting and no habit (#74) |
 | Mindfulness | `/meditate`, `/meditate/landing`, `/meditate/analysis` | timer + usefulness read |
 | Self talk | `/sessions/landing`, `/sessions/live`, `/sessions`, `/sessions/[id]`, `/sessions/analysis`, `/sessions/voice` | live model-led sessions, mood before/after, per-turn gists, the model's wrap-up summary kept on the session page, thread tracking, on-device Whisper journal |
-| Calendar | `/artefacts` | chalk calendar, list, analysis |
+| Analysis | `/analysis`, `/analysis/areas`, `/analysis/patterns` | one place since #95, tabs Calendar, List, Findings, Your areas, Patterns; calendar and Self talk topic map in the app's own card style (rough.js removed); `/artefacts`, `/timeline`, `/goals/analysis` and `/goals/analysis/patterns` redirect (next.config.ts) |
 | Readings | `/readings`, `/readings/[id]`, `/readings/new` | `research/*.md` imported (`npm run import:research`), rendered as Markdown; pasted text / links; model summarise + ask; save a session; "things you could look for" on open threads (named from model memory, never searched) |
 | Helper | Cmd/Ctrl-K, rail button, `/api/entity-proposal` | natural language -> proposed goals/todos/habits; nothing written until Create on a card |
 

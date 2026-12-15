@@ -100,7 +100,7 @@ export default async function GoalsPage() {
         viewOn
         startHref="/goals/log"
         startLabel="Track"
-        analyseHref="/goals/analysis"
+        analyseHref="/analysis/areas"
       />
 
       {/* the areas */}
@@ -109,7 +109,7 @@ export default async function GoalsPage() {
           <AreaCard
             key={r.area.id}
             reading={r}
-            href={`/goals/analysis?area=${r.area.id}`}
+            href={`/analysis/areas?area=${r.area.id}`}
           />
         ))}
       </div>

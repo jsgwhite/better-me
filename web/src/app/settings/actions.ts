@@ -82,5 +82,5 @@ export async function setToggle(formData: FormData): Promise<void> {
   const on = String(formData.get("on") ?? "") === "1";
   await getStore().putSetting(key, on ? "1" : "0");
   revalidatePath("/settings");
-  revalidatePath("/artefacts");
+  revalidatePath("/analysis");
 }

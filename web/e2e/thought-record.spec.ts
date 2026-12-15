@@ -51,7 +51,7 @@ test("T2 can walk the whole form and save — and the record is really stored", 
   await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
 
   // it survives leaving the page
-  await page.goto("/artefacts?view=list");
+  await page.goto("/analysis?view=list");
   await expect(page.getByText(situation)).toBeVisible();
 });
 

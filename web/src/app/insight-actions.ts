@@ -92,7 +92,7 @@ export async function saveInsight(
       observedOn: today(),
     });
     revalidatePath("/");
-    revalidatePath("/artefacts");
+    revalidatePath("/analysis");
     revalidatePath("/meditate");
     revalidatePath("/sessions/live");
     return { saved: true };

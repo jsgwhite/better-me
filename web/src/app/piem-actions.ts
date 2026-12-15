@@ -27,8 +27,8 @@ function refresh() {
   revalidatePath("/goals");
   revalidatePath("/goals/log");
   revalidatePath("/do");
-  revalidatePath("/artefacts");
-  revalidatePath("/goals/analysis");
+  revalidatePath("/analysis");
+  revalidatePath("/analysis/areas");
 }
 
 export async function savePiem(r: PiemRating): Promise<SaveResult> {

@@ -26,7 +26,7 @@ export interface SaveResult {
 function refresh(): void {
   revalidatePath("/sessions");
   revalidatePath("/sessions/landing");
-  revalidatePath("/artefacts");
+  revalidatePath("/analysis");
 }
 
 /**

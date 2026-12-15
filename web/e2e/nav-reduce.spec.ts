@@ -42,7 +42,7 @@ test("Habits offers View, Track and Analyse as one step row", async ({
   ).toHaveAttribute("href", "/goals/log");
   await expect(
     steps.getByRole("link", { name: "Analyse" }),
-  ).toHaveAttribute("href", "/goals/analysis");
+  ).toHaveAttribute("href", "/analysis/areas");
 
   await steps.getByRole("link", { name: "Track", exact: true }).click();
   await expect(page).toHaveURL(/\/goals\/log$/);

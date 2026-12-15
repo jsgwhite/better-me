@@ -36,6 +36,11 @@ export type NavItem = {
  *   Goals       ongoing and short-term goals, each linked to habits
  *   Mindfulness sit, or read what sitting has left behind
  *   Self talk   talk it through, or read past sessions
+ *   Analysis    the one place that reads it all back (#95): the calendar and
+ *               list of what was captured, findings, the four areas one by
+ *               one, and what moves with the daily reading. It replaced the
+ *               Calendar entry; /artefacts, /timeline and /goals/analysis
+ *               redirect into it (next.config.ts)
  *
  * Habits, Mindfulness and Self talk share one shape, the step UI: land on a
  * summary (View), one button starts the actual practice (a full existing
@@ -50,8 +55,7 @@ export type NavItem = {
  *
  * Deliberately NOT in the rail: `/do` (the full-flow launcher, reached from
  * Home), `/flow` (started from `/do`), `/sessions` and `/sessions/voice`
- * (reached from Self talk's View step), `/timeline` (redirects into the
- * Calendar). A rail entry per route is how an earlier version reached
+ * (reached from Self talk's View step). A rail entry per route is how an earlier version reached
  * eleven items, then seven — three practice places is the version this
  * note is pinning.
  */
@@ -69,7 +73,7 @@ export const NAV_GROUPS: { heading?: string; items: NavItem[] }[] = [
   },
   {
     items: [
-      { href: "/artefacts", label: "Calendar", glyph: "◷" },
+      { href: "/analysis", label: "Analysis", glyph: "◷" },
       { href: "/readings", label: "Readings", glyph: "▤" },
     ],
   },

@@ -4,7 +4,7 @@ import { METRICS, getMetric } from "@/lib/session-metrics";
 import { MetricChart } from "@/components/metric-chart";
 import { topicExtractions } from "@/lib/transcript-fixtures";
 import { aggregateTopics, unanalysedSentence } from "@/lib/topic-analysis";
-import { ChalkTopicMap } from "@/components/chalk-topic-map";
+import { TopicMap } from "@/components/topic-map";
 import { ThreadList } from "@/components/thread-list";
 import { ApproachesUsed } from "@/components/approaches-used";
 import { sessionThreads } from "@/lib/session-threads";
@@ -221,7 +221,7 @@ export default async function SessionsAnalysisPage({
           {unanalysedSentence(analysis) ||
             "No topic extraction has run on any session you've recorded. What's shown below is sample data, illustrating what this section will look like once it does."}
         </p>
-        <ChalkTopicMap analysis={analysis} />
+        <TopicMap analysis={analysis} />
       </section>
     </div>
   );

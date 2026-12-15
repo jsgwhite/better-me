@@ -1,5 +1,7 @@
 /**
- * /goals/analysis — the Habits "Analyse" landing.
+ * /analysis/areas — the "Your areas" tab of the Analysis place (#95). It was
+ * /goals/analysis, the Habits "Analyse" step, which now redirects here; the
+ * Habits step row still links to it.
  *
  * The per-area report: each area on its own, its per-measure gauges over the
  * last month, and a sparkline of the actual daily readings next to its name.
@@ -21,7 +23,7 @@
  * one score. A gauge is a position, never a percentage.
  */
 import Link from "next/link";
-import { StepBackLink } from "@/components/step-tabs";
+import { AnalysisTabs } from "@/components/analysis-tabs";
 import { AreaIcon, Gauge } from "@/components/piem";
 import { Sparkline } from "@/components/sparkline";
 import { type Area, type AreaId } from "@/lib/piem";
@@ -81,12 +83,17 @@ export default async function GoalsAnalysisPage({
   const patternsReady = correlations.some((ac) => ac.n >= MIN_DAYS);
 
   return (
-    <div className="mx-auto max-w-3xl p-8">
-      <StepBackLink href="/goals" label="Habits" />
+    <div className="mx-auto max-w-4xl p-8">
+      <AnalysisTabs current="areas" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Your areas</h1>
       <p className="mb-8 max-w-prose text-sm text-neutral-400">
         Two ways to read the four — each on its own, and what tends to move with
-        your daily reading. Nothing is blended into a single score.
+        your daily reading. Nothing is blended into a single score. The same
+        areas are shown on{" "}
+        <Link href="/goals" className="underline text-amber-500 hover:text-amber-400">
+          Habits
+        </Link>
+        .
       </p>
 
       {/* 1. each area on its own */}
@@ -151,7 +158,7 @@ export default async function GoalsAnalysisPage({
           <p className="mt-1 text-sm text-neutral-400">
             {recorded} readings recorded.{" "}
             <Link
-              href="/goals/analysis/patterns"
+              href="/analysis/patterns"
               className="underline text-amber-500 hover:text-amber-400"
             >
               See what tends to move with it
