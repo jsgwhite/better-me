@@ -140,10 +140,10 @@ export default async function GoalsAnalysisPage({
             Nothing recorded yet. Once you have logged your daily reading for a
             few days,{" "}
             <Link
-              href="/goals/log"
+              href="/piem"
               className="underline text-amber-500 hover:text-amber-400"
             >
-              over on the day log
+              on the PIEM page
             </Link>
             , this is where it shows what tends to move with it.
           </p>
