@@ -2,8 +2,12 @@
  * POST /api/session-summary — the async per-session summary job
  * (docs/UI-SESSION-FLOW.md §4).
  *
- * Body: `{ session: LiveSession, recurringTopics: [...] }`.
- * Reply: `{ summary: SessionSummary }`.
+ * Body: `{ session: LiveSession, recurringTopics: [...], storeId?: string }`.
+ * Reply: `{ summary: SessionSummary, kept: boolean, keptReason?: string }`.
+ *
+ * A summary the model wrote is kept with the session row `storeId` (#65,
+ * decision record 0005), and only that one: the stub and every fallback reply
+ * `kept: false`, because a kept summary is later shown as the model's reading.
  *
  * Two modes, chosen by `BETTER_ME_SUMMARY_MODE`:
  *  - "stub" (the default, and what CI/tests use): a deterministic
@@ -33,11 +37,19 @@ import { getStore } from "@/lib/store";
 import { personalContext, personalContextIsBare } from "@/lib/personal-context";
 import { sessionThreads } from "@/lib/session-threads";
 import { today } from "@/lib/today";
+import { keepSessionSummary, type KeepResult } from "@/lib/session-summary-keep";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MODE = process.env.BETTER_ME_SUMMARY_MODE ?? "stub";
+
+/** The reply's `kept` / `keptReason` fields, from a keep result. */
+function keptFields(k: KeepResult): { kept: boolean; keptReason?: string } {
+  return k.kept ? { kept: true } : { kept: false, keptReason: k.reason };
+}
+
+const NOT_A_MODEL_READING = { kept: false, keptReason: "not a model's reading" };
 
 function assertLoopback(req: Request): void {
   const raw = (req.headers.get("host") ?? "").trim().toLowerCase();
@@ -58,12 +70,14 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   let input: SummaryInput;
+  let storeId: string | null = null;
   try {
-    const body = (await req.json()) as SummaryInput;
+    const body = (await req.json()) as SummaryInput & { storeId?: unknown };
     if (!body?.session?.id || !Array.isArray(body.session.turns)) {
       return new Response("Expected { session, recurringTopics }.", { status: 400 });
     }
     input = { session: body.session, recurringTopics: body.recurringTopics ?? [] };
+    storeId = typeof body.storeId === "string" ? body.storeId : null;
   } catch {
     return new Response("Bad request body.", { status: 400 });
   }
@@ -71,7 +85,7 @@ export async function POST(req: Request): Promise<Response> {
   if (MODE !== "live") {
     // small delay so the "running" state is real for the UI
     await new Promise((r) => setTimeout(r, 400));
-    return Response.json({ summary: stubSummary(input) });
+    return Response.json({ summary: stubSummary(input), ...NOT_A_MODEL_READING });
   }
 
   // Which model, and whose key — resolved once, from Settings, falling back
@@ -85,6 +99,7 @@ export async function POST(req: Request): Promise<Response> {
       summary: stubSummary(input),
       fellBack: true,
       reason: "no_key",
+      ...NOT_A_MODEL_READING,
     });
   }
 
@@ -161,7 +176,10 @@ export async function POST(req: Request): Promise<Response> {
       ms: result.ms,
       ok: true,
     });
-    return Response.json({ summary });
+    // Keep it with the session. A failed write is reported, never thrown: the
+    // summary is still shown, it just says it was not kept.
+    const kept = await keepSessionSummary(store, storeId, summary);
+    return Response.json({ summary, ...keptFields(kept) });
   } catch (e) {
     // The call happened even though it produced nothing usable — keep the row.
     await store
@@ -188,6 +206,7 @@ export async function POST(req: Request): Promise<Response> {
       summary: stubSummary(input),
       fellBack: true,
       reason: e instanceof ModelError ? e.kind : "parse",
+      ...NOT_A_MODEL_READING,
     });
   }
 }

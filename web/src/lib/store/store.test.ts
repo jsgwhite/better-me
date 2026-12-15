@@ -402,6 +402,69 @@ describe("the write path — goals", () => {
     expect(got.statement).toBe("Write more letters");
   });
 
+  it("stamps a goal when it is added and on every change, including its links (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const before = new Date().toISOString();
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null });
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const made = await read();
+    expect(made.createdAt! >= before).toBe(true);
+    expect(made.updatedAt).toBe(made.createdAt);
+
+    const stamps = [made.updatedAt!];
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await tick();
+    await store.updateGoal(g.id, { targetDate: "2027-01-01" });
+    stamps.push((await read()).updatedAt!);
+    await tick();
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    stamps.push((await read()).updatedAt!);
+    await tick();
+    await store.setGoalAreas(g.id, ["physical"]);
+    stamps.push((await read()).updatedAt!);
+    for (let i = 1; i < stamps.length; i++) expect(stamps[i] > stamps[i - 1]).toBe(true);
+    expect((await read()).createdAt).toBe(made.createdAt);
+  });
+
+  it("a save that changes nothing does not stamp the goal (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null, targetDate: "2027-01-01" });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const stamp = (await read()).updatedAt;
+    await new Promise((r) => setTimeout(r, 5));
+    // what the editor sends on Save with no edit
+    await store.updateGoal(g.id, { statement: "Walk at lunch", targetDate: "2027-01-01", note: undefined });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    expect((await read()).updatedAt).toBe(stamp);
+  });
+
+  it("an existing database from before v14 keeps its goals undated, never backfilled (#74)", async () => {
+    const file = path.join(dir, "goals-v13.db");
+    const old = new SqliteStore(file);
+    old.close();
+    const raw = new DatabaseSync(file);
+    // rebuild goals in its v13 shape, with one goal in it
+    raw.exec("PRAGMA foreign_keys = OFF");
+    raw.exec("DROP TABLE goals");
+    raw.exec(`CREATE TABLE goals (id TEXT PRIMARY KEY, statement TEXT NOT NULL,
+      metric_id TEXT, target_date TEXT, note TEXT, sort INTEGER NOT NULL DEFAULT 0)`);
+    raw.exec("INSERT INTO goals (id,statement) VALUES ('g_old','From before')");
+    raw.close();
+
+    const reopened = new SqliteStore(file);
+    const g = (await reopened.read()).goals.find((x) => x.id === "g_old")!;
+    expect(g.createdAt).toBeUndefined();
+    expect(g.updatedAt).toBeUndefined();
+    await reopened.updateGoal("g_old", { note: "now edited" });
+    const after = (await reopened.read()).goals.find((x) => x.id === "g_old")!;
+    expect(after.createdAt).toBeUndefined();
+    expect(typeof after.updatedAt).toBe("string");
+    reopened.close();
+  });
+
   it("sets a goal's areas, many-to-many", async () => {
     store.seed(fixtureSnapshot());
     const g = await store.createGoal({ statement: "Read at night", metricId: null });
@@ -1128,6 +1191,102 @@ describe("session drafts", () => {
   async function openSession() {
     return store.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
   }
+
+  describe("kept model summaries (#65)", () => {
+    const summary = (model: string, createdAt = "2026-09-17T00:05:00.000Z") => ({
+      sessionId: "live-1",
+      createdAt,
+      model,
+      version: 1,
+      incomplete: false,
+      forToday: { type: "Talk it through", goal: null, closingNote: null },
+      topics: [{ label: "the clock", quote: "I keep checking the clock" }],
+      openThreads: [],
+      recurrence: [],
+    });
+
+    it("keeps one per session, apart from the person's own words", async () => {
+      const s = await openSession();
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      const back = (await store.readSessionSummary(s.id))!;
+      expect(back.model).toBe("claude-test-model");
+      expect(back.createdAt).toBe("2026-09-17T00:05:00.000Z");
+      expect((back.summary as { topics: unknown[] }).topics).toHaveLength(1);
+      // the session row's own summary (the person's words) is untouched
+      const row = (await store.read()).sessions.find((x) => x.id === s.id)!;
+      expect(row.summary).toBe("");
+    });
+
+    it("wrapping up again replaces the kept summary rather than piling up", async () => {
+      const s = await openSession();
+      await store.saveSessionSummary(s.id, summary("model-a"));
+      await store.saveSessionSummary(s.id, summary("model-b", "2026-09-17T00:09:00.000Z"));
+      const back = (await store.readSessionSummary(s.id))!;
+      expect(back.model).toBe("model-b");
+      expect(back.createdAt).toBe("2026-09-17T00:09:00.000Z");
+    });
+
+    it("refuses to keep the stub", async () => {
+      const s = await openSession();
+      await expect(store.saveSessionSummary(s.id, summary("stub"))).rejects.toThrow(
+        /model-written/,
+      );
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("cannot be kept against a session that does not exist", async () => {
+      await expect(
+        store.saveSessionSummary("no-such-session", summary("claude-test-model")),
+      ).rejects.toThrow(/no saved session/);
+    });
+
+    it("is kept against a session closed while the model was writing", async () => {
+      // End session is offered at once on the wrap-up screen, so the row is
+      // often closed before a live summary returns.
+      const s = await openSession();
+      await store.updateSession(s.id, { status: "complete", endedAt: "2026-09-17T00:06:00.000Z" });
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await store.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+    });
+
+    it("is refused against an abandoned session, with a reason", async () => {
+      const s = await store.createSession({ date: "2026-09-17", summary: "", status: "abandoned" });
+      await expect(
+        store.saveSessionSummary(s.id, summary("claude-test-model")),
+      ).rejects.toThrow(/abandoned/);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("an existing database from before v15 gains the table on open", async () => {
+      const file = path.join(dir, "old.db");
+      const old = new SqliteStore(file);
+      old.close();
+      const raw = new DatabaseSync(file);
+      raw.exec("DROP TABLE session_summaries");
+      raw.close();
+
+      const reopened = new SqliteStore(file);
+      const s = await reopened.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
+      await reopened.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await reopened.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+      reopened.close();
+    });
+
+    it("goes with its session when the session is deleted", async () => {
+      const s = await openSession();
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      await store.deleteSession(s.id);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("the read-only fixture store keeps nothing and has nothing to show", async () => {
+      const f = new FixtureStore();
+      await f.saveSessionSummary();
+      expect(await f.readSessionSummary()).toBeNull();
+    });
+  });
 
   it("restores the WHOLE session, not just the turns", async () => {
     const s = await openSession();

@@ -92,14 +92,33 @@ export const piemRatings: { observedOn: string; areaId: string; value: number }[
   seedPiem();
 
 export const goals: Goal[] = [
-  { id: "g_sleep", statement: "Sleep between 7 and 9 hours", metricId: "m_sleep", targetDate: "2026-12-01" },
-  { id: "g_scroll", statement: "Less doomscrolling in the evening", metricId: "m_screen" },
-  { id: "g_move", statement: "Move most days", metricId: "m_gym" },
+  // Demo dates (#74) are as synthetic as everything else here. They are set so
+  // the goals list has one goal in each activity state: g_garden's target date
+  // passed a week ago (going quiet) and g_father, with no habit and no date,
+  // was added months ago (resting).
+  {
+    id: "g_sleep", statement: "Sleep between 7 and 9 hours", metricId: "m_sleep", targetDate: "2026-12-01",
+    createdAt: "2026-07-20T09:00:00.000Z", updatedAt: "2026-08-10T09:00:00.000Z",
+  },
+  {
+    id: "g_scroll", statement: "Less doomscrolling in the evening", metricId: "m_screen",
+    createdAt: "2026-07-20T09:00:00.000Z", updatedAt: "2026-07-20T09:00:00.000Z",
+  },
+  {
+    id: "g_move", statement: "Move most days", metricId: "m_gym",
+    createdAt: "2026-07-22T09:00:00.000Z", updatedAt: "2026-07-22T09:00:00.000Z",
+  },
   {
     id: "g_father",
     statement: "Make peace with my father",
     metricId: null,
     note: "Not measurable, and that is deliberate. Tracked with steps and notes, not a chart.",
+    createdAt: "2026-06-10T09:00:00.000Z",
+    updatedAt: "2026-06-10T09:00:00.000Z",
+  },
+  {
+    id: "g_garden", statement: "Clear the garden beds before spring", metricId: null, targetDate: "2026-08-25",
+    createdAt: "2026-07-28T09:00:00.000Z", updatedAt: "2026-07-28T09:00:00.000Z",
   },
 ];
 

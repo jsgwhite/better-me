@@ -10,6 +10,7 @@ import {
   buildSummaryPrompt,
   parseSessionSummary,
   stubSummary,
+  storedSessionSummary,
   SessionSummaryError,
   type SummaryInput,
 } from "./session-summary";
@@ -140,5 +141,33 @@ describe("stubSummary", () => {
       "I keep going over the deadline on Thursday and it will not stop",
     );
     expect(out.openThreads).toEqual([]);
+  });
+});
+
+describe("storedSessionSummary (a kept summary read back, #65)", () => {
+  const kept = () => ({
+    ...stubSummary(input(sessionWith(["I keep checking the clock"]))),
+    model: "claude-test-model",
+  });
+
+  it("returns a model-written summary unchanged", () => {
+    const k = kept();
+    expect(storedSessionSummary(JSON.parse(JSON.stringify(k)))).toEqual(k);
+  });
+
+  it("refuses the stub, even if one somehow got stored", () => {
+    expect(storedSessionSummary({ ...kept(), model: "stub" })).toBeNull();
+    expect(storedSessionSummary({ ...kept(), model: "" })).toBeNull();
+  });
+
+  it("refuses a shape it does not understand rather than half-render it", () => {
+    expect(storedSessionSummary(null)).toBeNull();
+    expect(storedSessionSummary("text")).toBeNull();
+    expect(storedSessionSummary({ ...kept(), version: 99 })).toBeNull();
+    expect(storedSessionSummary({ ...kept(), topics: "x" })).toBeNull();
+    expect(storedSessionSummary({ ...kept(), topics: [{ label: "x" }] })).toBeNull();
+    expect(storedSessionSummary({ ...kept(), openThreads: [1] })).toBeNull();
+    expect(storedSessionSummary({ ...kept(), forToday: null })).toBeNull();
+    expect(storedSessionSummary({ ...kept(), incomplete: "no" })).toBeNull();
   });
 });

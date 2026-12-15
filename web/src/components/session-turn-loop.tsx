@@ -245,6 +245,8 @@ export function SessionTurnLoop({
     "idle",
   );
   const [summary, setSummary] = useState<SessionSummary | null>(null);
+  // Whether the server kept that summary with the session (#65), and why not.
+  const [summaryKept, setSummaryKept] = useState<{ kept: boolean; reason?: string } | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [markerDismissed, setMarkerDismissed] = useState(false);
   const summaryRunId = useRef(0);
@@ -580,7 +582,15 @@ export function SessionTurnLoop({
     if (persist && !storeId && saveState === "idle") {
       setSaveState("opening");
       void (async () => {
-        const r = await startLiveSession(session.setup.moodBefore);
+        // The action catches store errors, but the request itself can reject
+        // (server stopped, network drop). Without this the state would stay
+        // "opening" and the summary job, which waits on it, would never run.
+        let r: Awaited<ReturnType<typeof startLiveSession>>;
+        try {
+          r = await startLiveSession(session.setup.moodBefore);
+        } catch {
+          r = { saved: false, reason: "the request did not complete" };
+        }
         if (r.saved && r.id) {
           setStoreId(r.id);
           setSaveState("open");
@@ -741,6 +751,7 @@ export function SessionTurnLoop({
     const runId = ++summaryRunId.current;
     setSummaryStatus("running");
     setSummary(null);
+    setSummaryKept(null);
     if (forceSummaryError) {
       window.setTimeout(() => {
         if (summaryRunId.current === runId) setSummaryStatus("errored");
@@ -751,24 +762,43 @@ export function SessionTurnLoop({
       const res = await fetch("/api/session-summary", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session, recurringTopics }),
+        // The row to keep a model's summary against. Only a persisted session
+        // has one; the ephemeral flow sends none, so nothing is kept.
+        body: JSON.stringify({
+          session,
+          recurringTopics,
+          storeId: persist ? storeId : null,
+        }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { summary: SessionSummary };
+      const body = (await res.json()) as {
+        summary: SessionSummary;
+        kept?: boolean;
+        keptReason?: string;
+      };
       if (summaryRunId.current !== runId) return;
       setSummary(body.summary);
+      setSummaryKept({ kept: body.kept === true, reason: body.keptReason });
       setSummaryStatus("ready");
     } catch {
       if (summaryRunId.current === runId) setSummaryStatus("errored");
     }
-  }, [session, recurringTopics, forceSummaryError]);
+  }, [session, recurringTopics, forceSummaryError, persist, storeId]);
 
   // start the job once, when the session enters "wrapping"
+  //
+  // A persisted session waits while its row is still being opened: the row
+  // is opened on the first thing said, so a quick Wrap up can land before
+  // that call returns. Starting then would send no row id, and the model's
+  // summary would be shown as "not kept" and dropped although the session
+  // is saved a moment later. Once the open call settles ("open" or
+  // "not_kept"), the job starts with whatever it now knows.
+  const waitingForRow = persist && saveState === "opening";
   useEffect(() => {
-    if (session.phase === "wrapping" && summaryStatus === "idle") {
+    if (session.phase === "wrapping" && summaryStatus === "idle" && !waitingForRow) {
       void runSummaryJob();
     }
-  }, [session.phase, summaryStatus, runSummaryJob]);
+  }, [session.phase, summaryStatus, runSummaryJob, waitingForRow]);
 
   // Fetch the per-turn gist labels once, the same way — fire-and-forget,
   // never blocking the wrap-up screen (which already shows a truncated
@@ -1391,7 +1421,13 @@ export function SessionTurnLoop({
             onRetry={() => void runSummaryJob()}
           />
         )}
-      {summaryOpen && summary && <SessionSummaryCard summary={summary} />}
+      {summaryOpen && summary && (
+        <SessionSummaryCard
+          summary={summary}
+          kept={summaryKept?.kept ?? false}
+          notKeptReason={summaryKept?.reason}
+        />
+      )}
 
       {notice && (
         <p
