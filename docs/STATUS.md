@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-12. Open this first; everything else in `docs/` is detail.
+**Last updated:** 2026-12-14. Open this first; everything else in `docs/` is detail.
 
 ## Where it stands
 
@@ -12,11 +12,12 @@ model calls follow gate in code -> pure prompt -> strict parse -> honest rejecti
 Moving the database to the cloud (Supabase, see `docs/P0-SUPABASE.md`) is the
 planned next stage once the current state is signed off.
 
-## What exists (rail: Home, Habits, Routines, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
+## What exists (rail: Home, PIEM, Habits, Routines, Goals, Mindfulness, Self talk, Calendar, Readings, Settings)
 
 | Area | Routes | Notes |
 |---|---|---|
 | Home | `/`, `/first-run`, `/do`, `/flow` | report of what the app knows; guided track -> sit -> talk |
+| PIEM | `/piem` | the daily 1-10 reading's own page since #92: the entry form (moved from `/goals/log` and from Home's toggle, which now link here; the routine runner and `/flow` keep their own copy), and a remembered toggle between a radar of the reading (rings 0-10, previous reading dashed, a missing area drawn as absent, a table of the same numbers) and the area cards Home shows. The name PIEM is not settled (renaming to PIE would drop Meaning); Jason's call |
 | Habits | `/goals`, `/goals/habits`, `/goals/log`, `/goals/analysis` | habit logging, month history; the Habits landing (`/goals`) shows no routines since #90, but Manage habits (`/goals/habits`) still names each habit's routines and keeps "Add to <routine>" |
 | Routines | `/goals/routines`, `/goals/routines/[id]/run` | own rail entry since #90 (routes kept under `/goals`; the rail lights Routines, not Habits, there); each routine shows closed and opens to edit; the per-routine "done today" / "for now" list (the Habits strip) is gone and is not shown anywhere else yet; Home's routine card shows only the one routine for now (`routineForNow`: part of day, then nearest "roughly when" time, set in each routine's editor; sit/talk-only routines are never picked, since nothing they do is saved), or a line saying none is left or none fits |
 | Goals | `/plans` | ongoing and short-term goals (short-term goals are stored as Task rows, the former todos; the UI says goals only since #71); each links to any number of habits (association only, `task_metrics`) |
@@ -33,7 +34,7 @@ cd web
 npm run gates      # tsc + honesty lint + vitest + playwright (prod build)
 ```
 
-Last unit run: 520 tests, all passing. Last full e2e run: 240, all passing.
+Last unit run: 623 tests, all passing. Last full e2e run: 245, all passing.
 e2e servers blank the model API keys so a local `.env.local` key cannot change
 results. The demo e2e server (port 3100) turns on the test-only "Sample input
 (test)" toggle (`BETTER_ME_SAMPLE_INPUT=on`); it is off everywhere else,
@@ -58,13 +59,13 @@ Product
   deliberately a later change (a wrong value or date would become analysed data).
 - Mood scale relabel (e.g. optimism) not built.
 - Editing a saved PIEM round still saves a new round with a new timestamp.
-  Editing in place is proposed in `docs/decisions/0003-piem-edit-round-in-place.md`
-  and waits for Jason to accept it before any code changes.
+  Editing in place is decided in `docs/decisions/0003-piem-edit-round-in-place.md`
+  (accepted by Jason on 2026-12-12); the code is not changed yet.
 - Duplicate entry points are still live: `/do` and `/flow` both start the fixed
   flow, and goals are listed on both `/goals` and `/plans`. The daily reading can
-  be given in four places until #118 moves it to `/piem`. Retiring them is proposed in
-  `docs/decisions/0004-one-entry-point-per-job.md`; nothing is removed until
-  Jason accepts it.
+  still be given in three places (`/piem`, the routine runner and `/flow` step 1).
+  Retiring them is proposed in `docs/decisions/0004-one-entry-point-per-job.md`;
+  nothing is removed until Jason accepts it.
 - After a revalidating server action (e.g. the first live-session turn), the page
   can briefly have no `<title>` while the refreshed tree and its streamed metadata
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the

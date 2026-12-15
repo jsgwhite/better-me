@@ -13,6 +13,7 @@
 import { revalidatePath } from "next/cache";
 import { getStore } from "@/lib/store";
 import type { PiemRating } from "@/lib/store/types";
+import { PIEM_DUPLICATE_WINDOW_MS, recentDuplicateRound } from "@/lib/piem-rounds";
 
 export interface SaveResult {
   saved: boolean;
@@ -21,6 +22,8 @@ export interface SaveResult {
 }
 
 function refresh() {
+  revalidatePath("/piem");
+  revalidatePath("/");
   revalidatePath("/goals");
   revalidatePath("/goals/log");
   revalidatePath("/do");
@@ -49,7 +52,11 @@ export async function savePiem(r: PiemRating): Promise<SaveResult> {
  * Save a whole reading at once — the explicit Save button. Each filled area is
  * appended to the timestamped history (piem_logs) AND upserts piem_ratings to
  * this latest value (the one-per-day view analysis reads). Called on Save, not
- * per keystroke, and may be called many times a day — every call is kept.
+ * per keystroke, and may be called many times a day — every call is kept,
+ * except an exact repeat of the day's latest round saved within the last
+ * PIEM_DUPLICATE_WINDOW_MS (a second press of Save, #84), which is refused
+ * with a plain reason. The Save button already stays disabled in that case;
+ * this guard covers a double click or a second tab.
  * Returns the timestamp it recorded so the UI can show "saved HH:MM".
  */
 export async function savePiemReading(
@@ -63,8 +70,16 @@ export async function savePiemReading(
   if (readings.length === 0) {
     return { saved: false, reason: "nothing was filled in" };
   }
-  const loggedAt = new Date().toISOString();
+  const now = new Date();
+  const loggedAt = now.toISOString();
   try {
+    const { piemLogs } = await store.read();
+    if (recentDuplicateRound(piemLogs, observedOn, readings, now.getTime())) {
+      return {
+        saved: false,
+        reason: `it is the same as the reading saved less than ${PIEM_DUPLICATE_WINDOW_MS / 60_000} minutes ago, so there was nothing new to save`,
+      };
+    }
     for (const r of readings) {
       await store.addPiemLog({ areaId: r.areaId, observedOn, value: r.value, loggedAt });
       await store.putPiem({ observedOn, areaId: r.areaId, value: r.value });
