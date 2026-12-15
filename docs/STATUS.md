@@ -59,8 +59,8 @@ Product
   deliberately a later change (a wrong value or date would become analysed data).
 - Mood scale relabel (e.g. optimism) not built.
 - Editing a saved PIEM round still saves a new round with a new timestamp.
-  Editing in place is proposed in `docs/decisions/0003-piem-edit-round-in-place.md`
-  and waits for Jason to accept it before any code changes.
+  Editing in place is decided in `docs/decisions/0003-piem-edit-round-in-place.md`
+  (accepted by Jason on 2026-12-12); the code is not changed yet.
 - After a revalidating server action (e.g. the first live-session turn), the page
   can briefly have no `<title>` while the refreshed tree and its streamed metadata
   arrive. `e2e/live-session.spec.ts` L7 now waits for actions to finish and the
