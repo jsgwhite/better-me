@@ -108,6 +108,16 @@ export function DayLogFooter({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** "8:14:07 AM" — the chip's tooltip, so two rounds saved in the same
+ *  minute can still be told apart (#84). */
+export function clockLabelWithSeconds(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 /** "8:14 AM" — an exact time, never a rounded label like "Noon": which record
  *  a click reopens must be unambiguous, not approximate. */
 export function clockLabel(iso: string): string {
@@ -258,7 +268,13 @@ export function SavedRounds({
               onSelect(r.at);
             }}
             aria-pressed={activeAt === r.at}
-            title={backfilled ? `Actually saved ${clockLabel(r.at)}` : undefined}
+            title={
+              !mounted
+                ? undefined
+                : backfilled
+                  ? `Actually saved ${clockLabelWithSeconds(r.at)}`
+                  : `Saved ${clockLabelWithSeconds(r.at)}`
+            }
             className={`rounded px-2 py-0.5 ${
               activeAt === r.at
                 ? "bg-amber-700 text-amber-50"
