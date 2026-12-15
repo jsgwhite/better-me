@@ -33,7 +33,7 @@ export default async function PatternsPage() {
   const notYetAreas = correlations.filter((ac) => ac.n < MIN_DAYS);
 
   return (
-    <div className="mx-auto max-w-3xl p-8">
+    <div className="mx-auto max-w-4xl p-8">
       <AnalysisTabs current="patterns" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         What moves with your read of the day

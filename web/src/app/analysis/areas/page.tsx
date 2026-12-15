@@ -83,12 +83,17 @@ export default async function GoalsAnalysisPage({
   const patternsReady = correlations.some((ac) => ac.n >= MIN_DAYS);
 
   return (
-    <div className="mx-auto max-w-3xl p-8">
+    <div className="mx-auto max-w-4xl p-8">
       <AnalysisTabs current="areas" />
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">Your areas</h1>
       <p className="mb-8 max-w-prose text-sm text-neutral-400">
         Two ways to read the four — each on its own, and what tends to move with
-        your daily reading. Nothing is blended into a single score.
+        your daily reading. Nothing is blended into a single score. The same
+        areas are shown on{" "}
+        <Link href="/goals" className="underline text-amber-500 hover:text-amber-400">
+          Habits
+        </Link>
+        .
       </p>
 
       {/* 1. each area on its own */}

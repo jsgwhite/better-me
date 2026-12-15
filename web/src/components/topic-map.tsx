@@ -100,7 +100,7 @@ export function TopicMap({ analysis }: { analysis: TopicAnalysis }) {
                   x2={colX(c)}
                   y1={PAD_T - 10}
                   y2={height - PAD_B}
-                  className="stroke-neutral-800"
+                  className="stroke-neutral-600"
                   strokeWidth={1}
                 />
               ))}

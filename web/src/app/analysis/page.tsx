@@ -81,10 +81,10 @@ export default async function AnalysisPage({
 
   return (
     <div className="mx-auto max-w-4xl p-8">
-      <h1 className="mb-3 text-2xl font-semibold tracking-tight">Analysis</h1>
       <AnalysisTabs
         current={view === "list" ? "list" : view === "analysis" ? "findings" : "calendar"}
       />
+      <h1 className="mb-1 text-2xl font-semibold tracking-tight">Analysis</h1>
       <p className="mb-7 max-w-prose text-sm text-neutral-400">
         Everything captured, kept. The calendar shows it by day; pick a day for
         what is on it. Nothing here is counted or scored.

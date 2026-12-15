@@ -4,6 +4,17 @@
 phase); implementation delegated to `claude-sonnet-5`. Companion to a new
 pure module `lib/timeline.ts` and four new shared components.
 
+> **Update (#95): this page is now the Analysis place.** What this doc calls
+> `/artefacts` is `/analysis` (tabs Calendar, List, Findings, Your areas,
+> Patterns; `components/analysis-tabs.tsx`). `/artefacts` and `/timeline` now
+> redirect to `/analysis` in `next.config.ts`, and `/goals/analysis` and
+> `/goals/analysis/patterns` redirect to `/analysis/areas` and
+> `/analysis/patterns`. The rough.js "chalk" frame is gone: `roughjs` is no
+> longer a dependency, `chalk-calendar.tsx` is now `month-calendar.tsx` and
+> `chalk-topic-map.tsx` is now `topic-map.tsx`, both drawn as plain SVG/HTML in
+> the app's own style. The layout, marks, hover cards and rules below still
+> hold; read "chalk" and rough.js as history.
+
 Today the rail links to `/artefacts` and `/timeline` and **both 404** — the
 routes were named in `PLAN.md` §5 and never built. This doc builds one page
 that is both: the artefact library, with the timeline as its calendar view.
@@ -30,6 +41,7 @@ text. Server-component-first. The rail's safety block is never covered.
 ## 1. Screen map
 
 ```
+  (now: /artefacts and /timeline ──redirect──► /analysis, see the #95 update)
   /timeline  ──redirect──►  /artefacts?view=calendar
                                      │
   ┌──────────────────────────────────┴──────────────────────────────┐
@@ -178,7 +190,8 @@ and would be a lie about when the recording happened.
   adjacent months are drawn but empty and dimmer (`text-neutral-600` on the
   number only — decoration, not text). The whole month is always shown;
   a calendar with the future cut off is not a calendar.
-- **The frame is chalk; the content is crisp.** Exactly the split
+- *(Replaced in #95: the frame is now plain SVG/HTML, no rough.js.)*
+  **The frame is chalk; the content is crisp.** Exactly the split
   `chalk-topic-map.tsx` uses: rough.js draws the cell rectangles and the
   header rule (`roughness ~1.4, bowing ~1.2, stroke #a8a29e, strokeWidth 1`),
   then day numbers and marks are ordinary SVG `<text>` / positioned HTML on
@@ -380,9 +393,9 @@ Truncation is on a word boundary with `…`; never mid-word.
 |---|---|
 | `web/src/lib/timeline.ts` | **New, pure, tested.** `buildTimeline`, `eventsOn`, `eventsInMonth`, `defaultMonth`, `monthGrid(yyyyMm)` (the 6×7 cell matrix, Monday-first — pure and tested so the calendar's layout logic isn't in JSX), `artefactHeadline`, `ARTEFACT_GLYPH`. |
 | `web/src/lib/timeline.test.ts` | Locks the rules in §2, §3.2, §5.1 and the real fixture numbers. |
-| `web/src/app/artefacts/page.tsx` | **New.** Server. Reads `?view` / `?month` / `?kind`, builds the timeline once, renders the header + view toggle, then either `<ChalkCalendar>` (island) + the `<details>` list, or the list view. |
-| `web/src/app/timeline/page.tsx` | **New.** `redirect("/artefacts?view=calendar")`. |
-| `web/src/components/chalk-calendar.tsx` | **New, `"use client"`.** rough.js frame + crisp marks + hover cards. Props: `{ month, cells, eventsByDay, today, metrics, entries }`. Draws on mount/month change, respects reduced motion. |
+| `web/src/app/artefacts/page.tsx` | *(Now `web/src/app/analysis/page.tsx`, #95.)* **New.** Server. Reads `?view` / `?month` / `?kind`, builds the timeline once, renders the header + view toggle, then either `<ChalkCalendar>` (island) + the `<details>` list, or the list view. |
+| `web/src/app/timeline/page.tsx` | *(Removed in #95; the redirect is in `next.config.ts`.)* **New.** `redirect("/artefacts?view=calendar")`. |
+| `web/src/components/chalk-calendar.tsx` | *(Now `month-calendar.tsx`, no rough.js, #95.)* **New, `"use client"`.** rough.js frame + crisp marks + hover cards. Props: `{ month, cells, eventsByDay, today, metrics, entries }`. Draws on mount/month change, respects reduced motion. |
 | `web/src/components/hover-card.tsx` | **New, `"use client"`.** The hover+focus reveal primitive (§3.3). |
 | `web/src/components/speak-button.tsx` | **New, `"use client"`.** Read-aloud ⇄ Stop (§3.4). |
 | `web/src/components/sparkline.tsx` | **New, server-safe.** Lifted verbatim from the private `Sparkline` in `app/goals/page.tsx`, with `days` and `endOn` props added. `/goals` imports it back. |
