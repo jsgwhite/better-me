@@ -20,13 +20,17 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
-import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, Reading, ReadingSummary } from "./types";
+import { SummaryRefused } from "../session-summary-keep";
+import { now as clockNow } from "../today";
+import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, StoredSessionSummary, Reading, ReadingSummary } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
 import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Routine, RoutineStep, StepResponse, StepKind, RoutinePart } from "../routines";
 import type { ModalityAnalysis, ModalityObservation, SessionAnalysis } from "../session-analysis";
+
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -86,6 +90,12 @@ export class SqliteStore implements Store {
     // v13: the habit-stacking cue a routine follows ("after I…").
     addColumn("routines", "anchor", "TEXT");
 
+    // v14: when a goal was added and last changed. Deliberately NOT
+    // backfilled, like sessions.started_at: an existing goal's real dates are
+    // unknown, and the migration date would read as one. NULL stays NULL.
+    addColumn("goals", "created_at", "TEXT");
+    addColumn("goals", "updated_at", "TEXT");
+
     // v8: goal ↔ metrics is now many-to-many. Backfill the join from the old
     // single goals.metric_id ONCE, gated by a meta flag — running it every open
     // would resurrect a link the person later removed via setGoalMetrics.
@@ -136,11 +146,13 @@ export class SqliteStore implements Store {
       );
       put(
         `INSERT OR REPLACE INTO goals
-         (id,statement,metric_id,target_date,note,sort) VALUES (?,?,?,?,?,?)`,
+         (id,statement,metric_id,target_date,note,sort,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?)`,
         data.goals,
         (g) => [
           g.id, g.statement, g.metricId ?? null, g.targetDate ?? null,
           g.note ?? null, data.goals.indexOf(g),
+          g.createdAt ?? null, g.updatedAt ?? null,
         ],
       );
       put(
@@ -294,6 +306,8 @@ export class SqliteStore implements Store {
       metricId: r.metric_id == null ? null : str(r.metric_id),
       targetDate: r.target_date == null ? undefined : str(r.target_date),
       note: r.note == null ? undefined : str(r.note),
+      createdAt: r.created_at == null ? undefined : str(r.created_at),
+      updatedAt: r.updated_at == null ? undefined : str(r.updated_at),
     }));
 
     const tasks: Task[] = q("SELECT * FROM tasks ORDER BY sort").map((r) => ({
@@ -557,35 +571,150 @@ export class SqliteStore implements Store {
   }
 
   /**
+   * The latest-per-day view for one area, rebuilt from the `piem_logs` rows
+   * that are left: the newest by logged_at, or no row at all when the area has
+   * no reading that day. Absent stays absent — never a zero, because the
+   * correlation maths reads that gap as "not recorded".
+   *
+   * Deliberately not its own transaction: it is the step both
+   * `deletePiemLogRound` and `updatePiemLogRound` finish with, so they open the
+   * transaction and pass the writes through here.
+   */
+  private recomputePiemRating(observedOn: string, areaId: string): void {
+    const latest = this.db
+      .prepare(
+        `SELECT value FROM piem_logs WHERE observed_on = ? AND area_id = ? ORDER BY logged_at DESC LIMIT 1`,
+      )
+      .get(observedOn, areaId) as { value: number } | undefined;
+    if (latest) {
+      this.db
+        .prepare(`INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`)
+        .run(observedOn, areaId, latest.value);
+    } else {
+      this.db
+        .prepare(`DELETE FROM piem_ratings WHERE observed_on = ? AND area_id = ?`)
+        .run(observedOn, areaId);
+    }
+  }
+
+  /**
+   * One Save, one transaction: every area appended to the timestamped history
+   * under the shared `loggedAt`, and piem_ratings (the latest-per-day view)
+   * upserted to it. Looping these two writes from the action left a half-saved
+   * round on disk when a write in the middle went wrong — a round with three of
+   * its four areas is a reading nobody gave.
+   */
+  async savePiemRound(
+    observedOn: string,
+    loggedAt: string,
+    readings: { areaId: string; value: number }[],
+  ): Promise<void> {
+    // No `await` between BEGIN and COMMIT: the connection is shared, so a yield
+    // here would let another server action's statements join (or roll back)
+    // this transaction. Prepare first, then run every row synchronously.
+    const insertLog = this.db.prepare(
+      `INSERT INTO piem_logs (id,area_id,observed_on,value,logged_at)
+       VALUES (?,?,?,?,?)`,
+    );
+    const upsertRating = this.db.prepare(
+      `INSERT INTO piem_ratings (observed_on,area_id,value)
+       VALUES (?,?,?)
+       ON CONFLICT(observed_on, area_id) DO UPDATE SET value = excluded.value`,
+    );
+    this.db.exec("BEGIN");
+    try {
+      for (const r of readings) {
+        insertLog.run(newId("pl"), r.areaId, observedOn, r.value, loggedAt);
+        upsertRating.run(observedOn, r.areaId, r.value);
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /**
    * Delete every piem_logs row from one round, by the same shared-timestamp
-   * key savePiemReading already stamps them with — then, for each area that
+   * key savePiemRound already stamps them with — then, for each area that
    * round touched, recompute piem_ratings (the latest-per-day view) from
    * whatever's left. Skipping this step would leave piem_ratings quietly
    * pointing at a reading that no longer exists in the history it's
    * supposed to summarize.
    */
   async deletePiemLogRound(observedOn: string, loggedAt: string): Promise<void> {
-    const areas = this.db
-      .prepare(`SELECT DISTINCT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
-      .all(observedOn, loggedAt) as { area_id: string }[];
-    this.db
-      .prepare(`DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
-      .run(observedOn, loggedAt);
-    for (const { area_id } of areas) {
-      const latest = this.db
-        .prepare(
-          `SELECT value FROM piem_logs WHERE observed_on = ? AND area_id = ? ORDER BY logged_at DESC LIMIT 1`,
-        )
-        .get(observedOn, area_id) as { value: number } | undefined;
-      if (latest) {
-        this.db
-          .prepare(`INSERT OR REPLACE INTO piem_ratings (observed_on,area_id,value) VALUES (?,?,?)`)
-          .run(observedOn, area_id, latest.value);
-      } else {
-        this.db
-          .prepare(`DELETE FROM piem_ratings WHERE observed_on = ? AND area_id = ?`)
-          .run(observedOn, area_id);
+    this.db.exec("BEGIN");
+    try {
+      const areas = this.db
+        .prepare(`SELECT DISTINCT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+        .all(observedOn, loggedAt) as { area_id: string }[];
+      this.db
+        .prepare(`DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+        .run(observedOn, loggedAt);
+      for (const { area_id } of areas) this.recomputePiemRating(observedOn, area_id);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /**
+   * Correct a saved round in place (docs/decisions/0003-piem-edit-round-in-place.md):
+   * same timestamp, same rows, only the values the person fixed. An area the
+   * round already had is updated, one newly filled is inserted under that
+   * round's own `logged_at`, one emptied is deleted — so a round with nothing
+   * left is deleted, as `deletePiemLogRound` does. Every area the edit touched
+   * then has piem_ratings rebuilt from the logs left, which is why editing an
+   * earlier round of a day cannot overwrite a later round in the day-view.
+   *
+   * A (observed_on, logged_at) pair with no rows is not a round the person
+   * gave, so nothing is written and false comes back; the action says so rather
+   * than claiming a save.
+   */
+  async updatePiemLogRound(
+    observedOn: string,
+    loggedAt: string,
+    readings: { areaId: string; value: number }[],
+  ): Promise<boolean> {
+    this.db.exec("BEGIN");
+    try {
+      const round = this.db
+        .prepare(`SELECT area_id FROM piem_logs WHERE observed_on = ? AND logged_at = ?`)
+        .all(observedOn, loggedAt) as { area_id: string }[];
+      if (round.length === 0) {
+        this.db.exec("ROLLBACK");
+        return false;
       }
+      const had = new Set(round.map((r) => r.area_id));
+      const wanted = new Map(readings.map((r) => [r.areaId, r.value]));
+
+      const keep = this.db.prepare(
+        `UPDATE piem_logs SET value = ? WHERE observed_on = ? AND logged_at = ? AND area_id = ?`,
+      );
+      const insert = this.db.prepare(
+        `INSERT INTO piem_logs (id,area_id,observed_on,value,logged_at) VALUES (?,?,?,?,?)`,
+      );
+      const drop = this.db.prepare(
+        `DELETE FROM piem_logs WHERE observed_on = ? AND logged_at = ? AND area_id = ?`,
+      );
+      for (const areaId of had) {
+        const value = wanted.get(areaId);
+        if (value === undefined) drop.run(observedOn, loggedAt, areaId);
+        else keep.run(value, observedOn, loggedAt, areaId);
+      }
+      for (const [areaId, value] of wanted) {
+        if (had.has(areaId)) continue;
+        insert.run(newId("pl"), areaId, observedOn, value, loggedAt);
+      }
+      for (const areaId of new Set([...had, ...wanted.keys()])) {
+        this.recomputePiemRating(observedOn, areaId);
+      }
+      this.db.exec("COMMIT");
+      return true;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
     }
   }
 
@@ -708,6 +837,7 @@ export class SqliteStore implements Store {
     // intent legible at the call site, and it keeps working if this ever moves
     // to an adapter whose driver does not enable foreign keys.
     this.db.prepare("DELETE FROM session_drafts WHERE session_id = ?").run(id);
+    this.db.prepare("DELETE FROM session_summaries WHERE session_id = ?").run(id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   }
 
@@ -927,6 +1057,60 @@ export class SqliteStore implements Store {
     return rows.map((r) => str(r.session_id));
   }
 
+  async saveSessionSummary(
+    sessionId: string,
+    summary: { model: string; createdAt: string },
+  ): Promise<void> {
+    // The same gate as lib/session-summary-keep.ts, kept here too so no other
+    // caller can store the stub as though a model had written it.
+    if (!summary.model || summary.model === "stub") {
+      throw new Error("only a model-written summary is kept");
+    }
+    // Only against a session that exists and was not abandoned. The id comes
+    // from the client. A closed ("complete") row is allowed: the wrap-up
+    // screen offers End session at once ("you don't have to wait"), so the
+    // session is often closed before a live model call returns, and the
+    // summary still belongs to it. An unknown or abandoned row is refused.
+    const row = this.db
+      .prepare("SELECT status FROM sessions WHERE id = ?")
+      .get(sessionId) as Row | undefined;
+    if (!row) {
+      throw new SummaryRefused("there is no saved session with that id");
+    }
+    if (str(row.status) === "abandoned") {
+      throw new SummaryRefused("that session was abandoned");
+    }
+    this.db
+      .prepare(
+        `INSERT INTO session_summaries (session_id, model, created_at, summary_json)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           model = excluded.model,
+           created_at = excluded.created_at,
+           summary_json = excluded.summary_json`,
+      )
+      .run(sessionId, summary.model, summary.createdAt, JSON.stringify(summary));
+  }
+
+  async readSessionSummary(sessionId: string): Promise<StoredSessionSummary | null> {
+    const r = this.db
+      .prepare("SELECT * FROM session_summaries WHERE session_id = ?")
+      .get(sessionId) as Row | undefined;
+    if (!r) return null;
+    try {
+      return {
+        sessionId: str(r.session_id),
+        model: str(r.model),
+        createdAt: str(r.created_at),
+        summary: JSON.parse(str(r.summary_json)),
+      };
+    } catch {
+      // Unparseable is the same as absent: the page shows no model reading
+      // rather than throwing on load.
+      return null;
+    }
+  }
+
   async logModelCall(call: Omit<ModelCall, "id">): Promise<ModelCall> {
     const row: ModelCall = { ...call, id: newId("mc") };
     this.db
@@ -1039,15 +1223,18 @@ export class SqliteStore implements Store {
   }
 
   async createGoal(input: Omit<Goal, "id">): Promise<Goal> {
-    const goal: Goal = { ...input, id: newId("g") };
+    // The store owns the timestamps: a caller cannot backdate a goal.
+    const now = clockNow().toISOString();
+    const goal: Goal = { ...input, id: newId("g"), createdAt: now, updatedAt: now };
     this.db
       .prepare(
-        `INSERT INTO goals (id,statement,metric_id,target_date,note,sort)
-         VALUES (?,?,?,?,?,?)`,
+        `INSERT INTO goals (id,statement,metric_id,target_date,note,sort,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?)`,
       )
       .run(
         goal.id, goal.statement, goal.metricId ?? null,
         goal.targetDate ?? null, goal.note ?? null, this.nextSort("goals"),
+        now, now,
       );
     return goal;
   }
@@ -1057,16 +1244,39 @@ export class SqliteStore implements Store {
       statement: "statement", metricId: "metric_id",
       targetDate: "target_date", note: "note",
     };
+    const current = this.db
+      .prepare("SELECT statement, metric_id, target_date, note FROM goals WHERE id = ?")
+      .get(id) as Row | undefined;
+    if (!current) return;
     const sets: string[] = [];
     const vals: unknown[] = [];
     for (const [k, v] of Object.entries(patch)) {
       if (!(k in col)) continue;
+      // A save that changes nothing is not a change to the goal (#74).
+      if ((current[col[k]] ?? null) === (v ?? null)) continue;
       sets.push(`${col[k]} = ?`);
       vals.push(v ?? null);
     }
     if (sets.length === 0) return;
+    sets.push("updated_at = ?");
+    vals.push(clockNow().toISOString());
     vals.push(id);
     this.db.prepare(`UPDATE goals SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  /** The ids linked to a goal in a link table, as a set. */
+  private linkSet(table: "goal_areas" | "goal_metrics", column: "area_id" | "metric_id", goalId: string): Set<string> {
+    const rows = this.db
+      .prepare(`SELECT ${column} AS v FROM ${table} WHERE goal_id = ?`)
+      .all(goalId) as Row[];
+    return new Set(rows.map((r) => str(r.v)));
+  }
+
+  /** A change to a goal's links is a change to the goal (#74). */
+  private touchGoal(goalId: string): void {
+    this.db
+      .prepare("UPDATE goals SET updated_at = ? WHERE id = ?")
+      .run(clockNow().toISOString(), goalId);
   }
 
   async deleteGoal(id: string): Promise<void> {
@@ -1076,11 +1286,13 @@ export class SqliteStore implements Store {
   async setGoalAreas(goalId: string, areaIds: AreaId[]): Promise<void> {
     this.db.exec("BEGIN");
     try {
+      const before = this.linkSet("goal_areas", "area_id", goalId);
       this.db.prepare("DELETE FROM goal_areas WHERE goal_id = ?").run(goalId);
       const stmt = this.db.prepare(
         "INSERT OR IGNORE INTO goal_areas (goal_id,area_id) VALUES (?,?)",
       );
       for (const a of areaIds) stmt.run(goalId, a);
+      if (!sameSet(before, this.linkSet("goal_areas", "area_id", goalId))) this.touchGoal(goalId);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -1106,6 +1318,7 @@ export class SqliteStore implements Store {
   async setGoalMetrics(goalId: string, metricIds: string[]): Promise<void> {
     this.db.exec("BEGIN");
     try {
+      const before = this.linkSet("goal_metrics", "metric_id", goalId);
       this.db.prepare("DELETE FROM goal_metrics WHERE goal_id = ?").run(goalId);
       const stmt = this.db.prepare(
         "INSERT OR IGNORE INTO goal_metrics (goal_id,metric_id) VALUES (?,?)",
@@ -1122,6 +1335,7 @@ export class SqliteStore implements Store {
           .prepare("UPDATE goals SET metric_id = ? WHERE id = ?")
           .run(metricIds[0], goalId);
       }
+      if (!sameSet(before, this.linkSet("goal_metrics", "metric_id", goalId))) this.touchGoal(goalId);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

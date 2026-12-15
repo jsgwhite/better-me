@@ -59,6 +59,13 @@ export interface Goal {
   metricId: string | null;
   targetDate?: string;
   note?: string;
+  /**
+   * ISO timestamps (#74). Set by the store on create and on every edit.
+   * undefined for a goal from before they were kept: its real dates are not
+   * known, and none is invented for it.
+   */
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Task {

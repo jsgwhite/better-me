@@ -135,7 +135,9 @@ CREATE INDEX IF NOT EXISTS piem_by_day ON piem_ratings(observed_on);
 -- Every PIEM save, kept. piem_ratings above is the single-value-per-day view
 -- the correlation/summary maths read (latest wins); this is the append-only
 -- history — a person may read the areas more than once a day, and each read is
--- a real timestamped observation, never overwritten or averaged. Mirrors
+-- a real timestamped observation, never averaged. A saved round can be
+-- corrected in place (docs/decisions/0003-piem-edit-round-in-place.md): the
+-- round keeps its logged_at and only the fixed values change. Mirrors
 -- entry_logs. Absent is still absent: no log, no rating, the day drops out.
 CREATE TABLE IF NOT EXISTS piem_logs (
   id          TEXT PRIMARY KEY,
@@ -152,7 +154,13 @@ CREATE TABLE IF NOT EXISTS goals (
   metric_id   TEXT REFERENCES metrics(id) ON DELETE SET NULL,
   target_date TEXT,
   note        TEXT,
-  sort        INTEGER NOT NULL DEFAULT 0
+  sort        INTEGER NOT NULL DEFAULT 0,
+  -- v14 (#74): ISO timestamps, set by the store on create and on every edit
+  -- (statement, date, note, habit or area links). NULL on a goal from before
+  -- v14: its real dates are not known, so none is invented. The goals list
+  -- says "added before dates were kept" instead.
+  created_at  TEXT,
+  updated_at  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -243,6 +251,25 @@ CREATE TABLE IF NOT EXISTS session_drafts (
   session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
   updated_at TEXT NOT NULL,
   state_json TEXT NOT NULL
+);
+
+-- The summary a MODEL wrote when a live session wrapped up (#65, decision
+-- record 0005). One row per session; wrapping up again replaces it.
+--
+-- A separate table, not a column on sessions, for the same reasons as
+-- session_drafts: sessions.summary holds the person's OWN words and must
+-- never be confused with a model's reading of them, and a session that never
+-- had a model summary simply has no row here (no NULL column to misread).
+--
+-- Only a model's reading is kept. The deterministic stub (no key, a dropped
+-- call, or CI) is never written here: stored, it would later be shown as if a
+-- model had read the session. That gate is in code (lib/session-summary-keep.ts)
+-- and again in the store's saveSessionSummary.
+CREATE TABLE IF NOT EXISTS session_summaries (
+  session_id   TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  model        TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  summary_json TEXT NOT NULL
 );
 
 -- Every model call this app has made, with what it cost.
@@ -379,4 +406,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "13";
+export const SCHEMA_VERSION = "15";

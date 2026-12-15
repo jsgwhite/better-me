@@ -24,10 +24,12 @@
  *  - A day scroller, so a missed day can be filled in later. The same control
  *    quick-log.tsx uses, for the same reason.
  *  - One Save button, not two. It writes (via savePiemReading, which already
- *    appends to piem_logs — kept forever — and upserts piem_ratings, the
+ *    appends a new round to piem_logs and upserts piem_ratings, the
  *    latest-per-day view) AND clears the boxes for a fresh reading: a
  *    reading can be given many times a day, and there is no reason to make
- *    "keep this" and "start the next one" two separate presses.
+ *    "keep this" and "start the next one" two separate presses. A round once
+ *    saved can be corrected in place (updatePiemReading); this component only
+ *    offers Delete so far.
  *  - Saving the exact values of the day's latest round again, within ten
  *    minutes of it, is not a new reading but a second press (#84): Save
  *    stays disabled and says so, until a value changes or the window passes.
@@ -59,7 +61,8 @@ export function PiemQuickEntry({
 }: {
   areas: Area[];
   initial: PiemRating[];
-  /** the full timestamped history — piem_logs, never overwritten — used only
+  /** the full timestamped history — piem_logs, one round per Save, correctable
+   *  in place (updatePiemReading) — used only
    *  to list and re-open past rounds; today's editable boxes still come
    *  from `initial`, the latest-per-day view. */
   logs: PiemLog[];

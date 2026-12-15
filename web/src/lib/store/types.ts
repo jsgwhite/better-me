@@ -134,9 +134,12 @@ export interface PiemRating {
 }
 
 /**
- * One PIEM save, kept forever with its real timestamp. Additive to
- * `piemRatings` (which holds the latest value per day per area for analysis) —
- * this is the history, never overwritten or averaged.
+ * One PIEM save, kept with its real timestamp. Additive to `piemRatings`
+ * (which holds the latest value per day per area for analysis) — this is the
+ * history, never averaged, and saving is always a new round. A round already
+ * saved can be corrected in place (`updatePiemLogRound`,
+ * docs/decisions/0003-piem-edit-round-in-place.md): a mistyped value was never
+ * an observation, so keeping it would be keeping an error.
  */
 export interface PiemLog {
   id: string;
@@ -177,6 +180,20 @@ export interface SessionDraft {
   sessionId: string;
   updatedAt: string;
   state: unknown;
+}
+
+/**
+ * A model-written session summary as kept with its session (#65).
+ *
+ * `summary` is an opaque blob to the store, like a draft's state: it is a
+ * serialised SessionSummary and the caller validates it on the way back out
+ * (`storedSessionSummary` in lib/session-summary.ts).
+ */
+export interface StoredSessionSummary {
+  sessionId: string;
+  model: string;
+  createdAt: string;
+  summary: unknown;
 }
 
 /** What the Settings screen may know about a stored value. */
@@ -317,6 +334,19 @@ export interface Store {
   listSessionDraftIds(): Promise<string[]>;
 
   /**
+   * Keep the summary a model wrote for a session. Upsert: one per session, and
+   * wrapping the same session up again replaces it. Throws on a summary whose
+   * model is "stub" - the deterministic stand-in is never kept as a reading.
+   */
+  saveSessionSummary(
+    sessionId: string,
+    summary: { model: string; createdAt: string },
+  ): Promise<void>;
+
+  /** The kept model summary for a session, or null when there is none. */
+  readSessionSummary(sessionId: string): Promise<StoredSessionSummary | null>;
+
+  /**
    * Persist an artefact (a thought record and friends) against a session.
    * Until this existed the thought-record form set a flag and told the person
    * their record was stored, which was not true.
@@ -339,19 +369,55 @@ export interface Store {
   ): Promise<void>;
 
   /**
-   * Append one PIEM reading to the timestamped history. Never overwrites — a
-   * person can read the areas many times a day, each kept. The caller also
-   * upserts `piem_ratings` (via putPiem) so analysis keeps its latest-per-day
-   * view. Returns the created row.
+   * Append one PIEM reading to the timestamped history — the low-level step
+   * behind a Save. A person can read the areas many times a day and every save
+   * is kept; the caller also upserts `piem_ratings` (via putPiem) so analysis
+   * keeps its latest-per-day view. Prefer `savePiemRound` for a whole round,
+   * which lands the rows and their day-view upserts in one transaction. A
+   * round already saved is fixed with `updatePiemLogRound`, not by appending
+   * over it. Returns the created row.
    */
   addPiemLog(e: Omit<PiemLog, "id">): Promise<PiemLog>;
 
   /** Permanently delete one round — every piem_logs row sharing this exact
-   *  (observedOn, loggedAt) pair. Never touches piem_ratings; if that round
-   *  was the latest for its day, the ratings row is simply whatever the
-   *  reading actually is now — stale, not deleted here, same as any other
-   *  upserted value. */
+   *  (observedOn, loggedAt) pair. For each area that round touched,
+   *  piem_ratings (the latest-per-day view) is recomputed from whatever is
+   *  left, so it never points at a reading that no longer exists; an area with
+   *  no log left has its rating row removed, which is unrecorded, not zero. */
   deletePiemLogRound(observedOn: string, loggedAt: string): Promise<void>;
+
+  /**
+   * Save a whole round — every filled area stamped with the SAME `loggedAt`,
+   * which is how a round is identified — in one transaction: the history rows
+   * and their piem_ratings upserts land together or not at all. A half-saved
+   * round is a reading the person never gave. Prefer this over looping
+   * `addPiemLog` + `putPiem` from a caller; those stay for single-area writes.
+   */
+  savePiemRound(
+    observedOn: string,
+    loggedAt: string,
+    readings: { areaId: string; value: number }[],
+  ): Promise<void>;
+
+  /**
+   * Correct a round that is already saved, in place
+   * (docs/decisions/0003-piem-edit-round-in-place.md). The round keeps its
+   * timestamp and its rows: an area in `readings` updates its value, an area
+   * newly filled is inserted under that same `loggedAt`, an area no longer
+   * filled is deleted (a round emptied completely is gone, as a Delete does).
+   *
+   * Then piem_ratings is recomputed for every area the edit touched — exactly
+   * as `deletePiemLogRound` does — so editing an EARLIER round of a day leaves
+   * the day-view on the later one. One transaction, no audit trail.
+   *
+   * Returns false, having written nothing, when no such round exists: this
+   * corrects a reading the person gave, it never creates a backdated one.
+   */
+  updatePiemLogRound(
+    observedOn: string,
+    loggedAt: string,
+    readings: { areaId: string; value: number }[],
+  ): Promise<boolean>;
 
   /**
    * Settings, with secrets redacted. A secret's value is NEVER returned —

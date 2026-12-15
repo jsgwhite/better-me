@@ -243,3 +243,44 @@ export function stubSummary(input: SummaryInput): SessionSummary {
     recurrence: recurrenceFor(input),
   };
 }
+
+/**
+ * A kept summary read back from the store, checked before it is shown (#65).
+ *
+ * Returns null for anything that is not a model-written SessionSummary of a
+ * version this code understands: a stub (never kept, but refused here too), a
+ * missing field, or a future shape. Null makes the page show no model reading,
+ * which is true, rather than render a half-understood one.
+ */
+export function storedSessionSummary(raw: unknown): SessionSummary | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.model !== "string" || !r.model || r.model === "stub") return null;
+  if (r.version !== SUMMARY_SCHEMA_VERSION) return null;
+  if (typeof r.sessionId !== "string" || typeof r.createdAt !== "string") return null;
+  if (typeof r.incomplete !== "boolean") return null;
+  const ft = r.forToday as Record<string, unknown> | undefined;
+  if (!ft || typeof ft !== "object" || typeof ft.type !== "string") return null;
+  const nullableString = (v: unknown) => v === null || typeof v === "string";
+  if (!nullableString(ft.goal) || !nullableString(ft.closingNote)) return null;
+  if (!Array.isArray(r.topics) || !Array.isArray(r.openThreads) || !Array.isArray(r.recurrence)) {
+    return null;
+  }
+  const topicsOk = r.topics.every(
+    (t) =>
+      t && typeof t === "object" &&
+      typeof (t as SummaryTopic).label === "string" &&
+      typeof (t as SummaryTopic).quote === "string",
+  );
+  const threadsOk = r.openThreads.every((t) => typeof t === "string");
+  const recurrenceOk = r.recurrence.every(
+    (x) =>
+      x && typeof x === "object" &&
+      typeof (x as RecurringNote).label === "string" &&
+      Array.isArray((x as RecurringNote).sessionIds) &&
+      typeof (x as RecurringNote).sessionCount === "number" &&
+      typeof (x as RecurringNote).sessionsTotal === "number",
+  );
+  if (!topicsOk || !threadsOk || !recurrenceOk) return null;
+  return raw as SessionSummary;
+}

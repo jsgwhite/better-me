@@ -402,6 +402,69 @@ describe("the write path — goals", () => {
     expect(got.statement).toBe("Write more letters");
   });
 
+  it("stamps a goal when it is added and on every change, including its links (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const before = new Date().toISOString();
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null });
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const made = await read();
+    expect(made.createdAt! >= before).toBe(true);
+    expect(made.updatedAt).toBe(made.createdAt);
+
+    const stamps = [made.updatedAt!];
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await tick();
+    await store.updateGoal(g.id, { targetDate: "2027-01-01" });
+    stamps.push((await read()).updatedAt!);
+    await tick();
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    stamps.push((await read()).updatedAt!);
+    await tick();
+    await store.setGoalAreas(g.id, ["physical"]);
+    stamps.push((await read()).updatedAt!);
+    for (let i = 1; i < stamps.length; i++) expect(stamps[i] > stamps[i - 1]).toBe(true);
+    expect((await read()).createdAt).toBe(made.createdAt);
+  });
+
+  it("a save that changes nothing does not stamp the goal (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null, targetDate: "2027-01-01" });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const stamp = (await read()).updatedAt;
+    await new Promise((r) => setTimeout(r, 5));
+    // what the editor sends on Save with no edit
+    await store.updateGoal(g.id, { statement: "Walk at lunch", targetDate: "2027-01-01", note: undefined });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    expect((await read()).updatedAt).toBe(stamp);
+  });
+
+  it("an existing database from before v14 keeps its goals undated, never backfilled (#74)", async () => {
+    const file = path.join(dir, "goals-v13.db");
+    const old = new SqliteStore(file);
+    old.close();
+    const raw = new DatabaseSync(file);
+    // rebuild goals in its v13 shape, with one goal in it
+    raw.exec("PRAGMA foreign_keys = OFF");
+    raw.exec("DROP TABLE goals");
+    raw.exec(`CREATE TABLE goals (id TEXT PRIMARY KEY, statement TEXT NOT NULL,
+      metric_id TEXT, target_date TEXT, note TEXT, sort INTEGER NOT NULL DEFAULT 0)`);
+    raw.exec("INSERT INTO goals (id,statement) VALUES ('g_old','From before')");
+    raw.close();
+
+    const reopened = new SqliteStore(file);
+    const g = (await reopened.read()).goals.find((x) => x.id === "g_old")!;
+    expect(g.createdAt).toBeUndefined();
+    expect(g.updatedAt).toBeUndefined();
+    await reopened.updateGoal("g_old", { note: "now edited" });
+    const after = (await reopened.read()).goals.find((x) => x.id === "g_old")!;
+    expect(after.createdAt).toBeUndefined();
+    expect(typeof after.updatedAt).toBe("string");
+    reopened.close();
+  });
+
   it("sets a goal's areas, many-to-many", async () => {
     store.seed(fixtureSnapshot());
     const g = await store.createGoal({ statement: "Read at night", metricId: null });
@@ -763,7 +826,7 @@ describe("todo ↔ habits (association only)", () => {
   });
 });
 
-describe("piem logs (append-only history)", () => {
+describe("piem logs (the timestamped history)", () => {
   it("keeps every save, including two the same day and area", async () => {
     store.seed(fixtureSnapshot());
     const area = (await store.read()).areas[0].id;
@@ -809,6 +872,212 @@ describe("piem logs (append-only history)", () => {
     const snap = await store.read();
     expect(snap.piemLogs.some((l) => l.observedOn === day && l.areaId === area)).toBe(false);
     expect(snap.piemRatings.some((r) => r.observedOn === day && r.areaId === area)).toBe(false);
+  });
+
+  it("savePiemRound writes the whole round under one timestamp, in one call", async () => {
+    store.seed(fixtureSnapshot());
+    const [a, b] = (await store.read()).areas.map((x) => x.id);
+    const day = "2026-09-14";
+    await store.savePiemRound(day, `${day}T09:00:00Z`, [
+      { areaId: a, value: 4 },
+      { areaId: b, value: 7 },
+    ]);
+
+    const snap = await store.read();
+    const round = snap.piemLogs.filter((l) => l.observedOn === day);
+    expect(round.map((l) => l.value).sort()).toEqual([4, 7]);
+    expect([...new Set(round.map((l) => l.loggedAt))]).toEqual([`${day}T09:00:00Z`]);
+    expect(
+      snap.piemRatings.filter((r) => r.observedOn === day).map((r) => r.value).sort(),
+    ).toEqual([4, 7]);
+  });
+
+  it("savePiemRound leaves nothing behind when one area of the round is refused", async () => {
+    // The whole round is one transaction: three of four areas saved would be a
+    // reading nobody gave, and the day-view would summarise it.
+    store.seed(fixtureSnapshot());
+    const [a, b] = (await store.read()).areas.map((x) => x.id);
+    const day = "2026-09-15";
+    await expect(
+      store.savePiemRound(day, `${day}T09:00:00Z`, [
+        { areaId: a, value: 4 },
+        { areaId: b, value: 11 }, // outside 1-10, which the table refuses
+      ]),
+    ).rejects.toThrow();
+
+    const snap = await store.read();
+    expect(snap.piemLogs.some((l) => l.observedOn === day)).toBe(false);
+    expect(snap.piemRatings.some((r) => r.observedOn === day)).toBe(false);
+  });
+
+  it("savePiemRound does not let a second save start inside its transaction", async () => {
+    // One shared connection: if savePiemRound yielded between BEGIN and COMMIT,
+    // a second save started in that gap (a double click, a second tab) would hit
+    // "cannot start a transaction within a transaction", roll back the first
+    // round's rows, and leave the rest of that round half saved.
+    store.seed(fixtureSnapshot());
+    const [a, b] = (await store.read()).areas.map((x) => x.id);
+    const day = "2026-09-13";
+    const [first, second] = await Promise.allSettled([
+      store.savePiemRound(day, `${day}T09:00:00Z`, [
+        { areaId: a, value: 4 },
+        { areaId: b, value: 11 }, // refused by the table, so this whole round goes
+      ]),
+      store.savePiemRound(day, `${day}T10:00:00Z`, [{ areaId: a, value: 7 }]),
+    ]);
+    expect(first.status).toBe("rejected");
+    expect(second.status).toBe("fulfilled");
+
+    const snap = await store.read();
+    const logs = snap.piemLogs.filter((l) => l.observedOn === day);
+    expect(logs.map((l) => [l.areaId, l.value, l.loggedAt])).toEqual([
+      [a, 7, `${day}T10:00:00Z`],
+    ]);
+    expect(
+      snap.piemRatings.filter((r) => r.observedOn === day).map((r) => [r.areaId, r.value]),
+    ).toEqual([[a, 7]]);
+  });
+
+  it("updatePiemLogRound corrects the day's latest round in place and moves the day-view", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    const day = "2026-09-16";
+    await store.savePiemRound(day, `${day}T08:00:00Z`, [{ areaId: area, value: 5 }]);
+    await store.savePiemRound(day, `${day}T20:00:00Z`, [{ areaId: area, value: 8 }]);
+    const before = (await store.read()).piemLogs.find(
+      (l) => l.observedOn === day && l.loggedAt === `${day}T20:00:00Z`,
+    )!;
+
+    const updated = await store.updatePiemLogRound(day, `${day}T20:00:00Z`, [
+      { areaId: area, value: 6 },
+    ]);
+    expect(updated).toBe(true);
+
+    const snap = await store.read();
+    const logs = snap.piemLogs.filter((l) => l.observedOn === day && l.areaId === area);
+    // corrected, not a third round added to the day
+    expect(logs).toHaveLength(2);
+    const after = logs.find((l) => l.loggedAt === `${day}T20:00:00Z`)!;
+    expect(after.value).toBe(6);
+    // the round keeps when the person read themselves, and stays the same row
+    expect(after.loggedAt).toBe(before.loggedAt);
+    expect(after.id).toBe(before.id);
+    // the latest round IS the day-view, so the analysis number follows the fix
+    expect(
+      snap.piemRatings.find((r) => r.observedOn === day && r.areaId === area)?.value,
+    ).toBe(6);
+  });
+
+  it("updatePiemLogRound on an earlier round leaves the day-view on the later one", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    const day = "2026-09-17";
+    await store.savePiemRound(day, `${day}T08:00:00Z`, [{ areaId: area, value: 5 }]);
+    await store.savePiemRound(day, `${day}T20:00:00Z`, [{ areaId: area, value: 8 }]);
+
+    await store.updatePiemLogRound(day, `${day}T08:00:00Z`, [{ areaId: area, value: 3 }]);
+
+    const snap = await store.read();
+    const morning = snap.piemLogs.find(
+      (l) => l.observedOn === day && l.loggedAt === `${day}T08:00:00Z`,
+    )!;
+    expect(morning.value).toBe(3);
+    expect(
+      snap.piemRatings.find((r) => r.observedOn === day && r.areaId === area)?.value,
+    ).toBe(8);
+  });
+
+  it("updatePiemLogRound clearing an area falls the day-view back to the previous log", async () => {
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    const day = "2026-09-18";
+    await store.savePiemRound(day, `${day}T08:00:00Z`, [{ areaId: area, value: 5 }]);
+    await store.savePiemRound(day, `${day}T20:00:00Z`, [{ areaId: area, value: 8 }]);
+
+    await store.updatePiemLogRound(day, `${day}T20:00:00Z`, []);
+
+    const snap = await store.read();
+    const logs = snap.piemLogs.filter((l) => l.observedOn === day && l.areaId === area);
+    expect(logs).toHaveLength(1);
+    expect(logs[0].value).toBe(5);
+    expect(
+      snap.piemRatings.find((r) => r.observedOn === day && r.areaId === area)?.value,
+    ).toBe(5);
+  });
+
+  it("updatePiemLogRound adds an area the round never had, under its own timestamp", async () => {
+    store.seed(fixtureSnapshot());
+    const [a, b] = (await store.read()).areas.map((x) => x.id);
+    const day = "2026-09-19";
+    await store.savePiemRound(day, `${day}T08:00:00Z`, [{ areaId: a, value: 5 }]);
+
+    await store.updatePiemLogRound(day, `${day}T08:00:00Z`, [
+      { areaId: a, value: 5 },
+      { areaId: b, value: 7 },
+    ]);
+
+    const snap = await store.read();
+    const round = snap.piemLogs.filter((l) => l.observedOn === day);
+    expect(round).toHaveLength(2);
+    // the added area carries the round's timestamp, not the moment of the fix
+    expect([...new Set(round.map((l) => l.loggedAt))]).toEqual([`${day}T08:00:00Z`]);
+    expect(round.find((l) => l.areaId === b)?.value).toBe(7);
+    expect(snap.piemRatings.find((r) => r.observedOn === day && r.areaId === b)?.value).toBe(7);
+  });
+
+  it("updatePiemLogRound emptying the last round leaves the day unrecorded, not zero", async () => {
+    store.seed(fixtureSnapshot());
+    const [a, b] = (await store.read()).areas.map((x) => x.id);
+    const day = "2026-09-20";
+    await store.savePiemRound(day, `${day}T08:00:00Z`, [
+      { areaId: a, value: 5 },
+      { areaId: b, value: 7 },
+    ]);
+
+    await store.updatePiemLogRound(day, `${day}T08:00:00Z`, []);
+
+    const snap = await store.read();
+    expect(snap.piemLogs.some((l) => l.observedOn === day)).toBe(false);
+    expect(snap.piemRatings.some((r) => r.observedOn === day)).toBe(false);
+  });
+
+  it("updatePiemLogRound on a round that is not there writes nothing", async () => {
+    // A stale tab must not invent a reading and back-date it.
+    store.seed(fixtureSnapshot());
+    const area = (await store.read()).areas[0].id;
+    const day = "2026-09-21";
+    await store.savePiemRound(day, `${day}T08:00:00Z`, [{ areaId: area, value: 5 }]);
+    const before = await store.read();
+
+    const updated = await store.updatePiemLogRound(day, `${day}T13:00:00Z`, [
+      { areaId: area, value: 9 },
+    ]);
+    expect(updated).toBe(false);
+
+    const snap = await store.read();
+    expect(snap.piemLogs).toEqual(before.piemLogs);
+    expect(
+      snap.piemRatings.find((r) => r.observedOn === day && r.areaId === area)?.value,
+    ).toBe(5);
+  });
+
+  it("FixtureStore saves and corrects nothing, and says no round was updated", async () => {
+    const f = new FixtureStore();
+    const before = await f.read();
+
+    await f.savePiemRound("2026-09-10", "2026-09-10T08:00:00Z", [
+      { areaId: "physical", value: 4 },
+    ]);
+    const updated = await f.updatePiemLogRound(
+      "2026-09-10",
+      "2026-09-10T08:00:00Z",
+      [{ areaId: "physical", value: 9 }],
+    );
+
+    expect(updated).toBe(false);
+    const after = await f.read();
+    expect(after.piemLogs).toEqual(before.piemLogs);
+    expect(after.piemRatings).toEqual(before.piemRatings);
   });
 });
 
@@ -922,6 +1191,102 @@ describe("session drafts", () => {
   async function openSession() {
     return store.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
   }
+
+  describe("kept model summaries (#65)", () => {
+    const summary = (model: string, createdAt = "2026-09-17T00:05:00.000Z") => ({
+      sessionId: "live-1",
+      createdAt,
+      model,
+      version: 1,
+      incomplete: false,
+      forToday: { type: "Talk it through", goal: null, closingNote: null },
+      topics: [{ label: "the clock", quote: "I keep checking the clock" }],
+      openThreads: [],
+      recurrence: [],
+    });
+
+    it("keeps one per session, apart from the person's own words", async () => {
+      const s = await openSession();
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      const back = (await store.readSessionSummary(s.id))!;
+      expect(back.model).toBe("claude-test-model");
+      expect(back.createdAt).toBe("2026-09-17T00:05:00.000Z");
+      expect((back.summary as { topics: unknown[] }).topics).toHaveLength(1);
+      // the session row's own summary (the person's words) is untouched
+      const row = (await store.read()).sessions.find((x) => x.id === s.id)!;
+      expect(row.summary).toBe("");
+    });
+
+    it("wrapping up again replaces the kept summary rather than piling up", async () => {
+      const s = await openSession();
+      await store.saveSessionSummary(s.id, summary("model-a"));
+      await store.saveSessionSummary(s.id, summary("model-b", "2026-09-17T00:09:00.000Z"));
+      const back = (await store.readSessionSummary(s.id))!;
+      expect(back.model).toBe("model-b");
+      expect(back.createdAt).toBe("2026-09-17T00:09:00.000Z");
+    });
+
+    it("refuses to keep the stub", async () => {
+      const s = await openSession();
+      await expect(store.saveSessionSummary(s.id, summary("stub"))).rejects.toThrow(
+        /model-written/,
+      );
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("cannot be kept against a session that does not exist", async () => {
+      await expect(
+        store.saveSessionSummary("no-such-session", summary("claude-test-model")),
+      ).rejects.toThrow(/no saved session/);
+    });
+
+    it("is kept against a session closed while the model was writing", async () => {
+      // End session is offered at once on the wrap-up screen, so the row is
+      // often closed before a live summary returns.
+      const s = await openSession();
+      await store.updateSession(s.id, { status: "complete", endedAt: "2026-09-17T00:06:00.000Z" });
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await store.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+    });
+
+    it("is refused against an abandoned session, with a reason", async () => {
+      const s = await store.createSession({ date: "2026-09-17", summary: "", status: "abandoned" });
+      await expect(
+        store.saveSessionSummary(s.id, summary("claude-test-model")),
+      ).rejects.toThrow(/abandoned/);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("an existing database from before v15 gains the table on open", async () => {
+      const file = path.join(dir, "old.db");
+      const old = new SqliteStore(file);
+      old.close();
+      const raw = new DatabaseSync(file);
+      raw.exec("DROP TABLE session_summaries");
+      raw.close();
+
+      const reopened = new SqliteStore(file);
+      const s = await reopened.createSession({ date: "2026-09-17", summary: "", status: "in_progress" });
+      await reopened.saveSessionSummary(s.id, summary("claude-test-model"));
+      expect((await reopened.readSessionSummary(s.id))!.model).toBe("claude-test-model");
+      reopened.close();
+    });
+
+    it("goes with its session when the session is deleted", async () => {
+      const s = await openSession();
+      await store.saveSessionSummary(s.id, summary("claude-test-model"));
+      await store.deleteSession(s.id);
+      expect(await store.readSessionSummary(s.id)).toBeNull();
+    });
+
+    it("the read-only fixture store keeps nothing and has nothing to show", async () => {
+      const f = new FixtureStore();
+      await f.saveSessionSummary();
+      expect(await f.readSessionSummary()).toBeNull();
+    });
+  });
 
   it("restores the WHOLE session, not just the turns", async () => {
     const s = await openSession();
