@@ -426,6 +426,21 @@ describe("the write path — goals", () => {
     expect((await read()).createdAt).toBe(made.createdAt);
   });
 
+  it("a save that changes nothing does not stamp the goal (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null, targetDate: "2027-01-01" });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const stamp = (await read()).updatedAt;
+    await new Promise((r) => setTimeout(r, 5));
+    // what the editor sends on Save with no edit
+    await store.updateGoal(g.id, { statement: "Walk at lunch", targetDate: "2027-01-01", note: undefined });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    expect((await read()).updatedAt).toBe(stamp);
+  });
+
   it("an existing database from before v14 keeps its goals undated, never backfilled (#74)", async () => {
     const file = path.join(dir, "goals-v13.db");
     const old = new SqliteStore(file);

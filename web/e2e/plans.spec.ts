@@ -89,7 +89,7 @@ test("PL10 each ongoing goal shows its activity and dates, and the filters narro
 
   await expect(card("Less doomscrolling")).toContainText(/Active · Last logged yesterday\./);
   await expect(card("Clear the garden beds before spring")).toContainText("Going quiet · Target date passed 7 days ago.");
-  await expect(card("Make peace with my father")).toContainText(/Resting · Last changed \d+ days ago\./);
+  await expect(card("Make peace with my father")).toContainText(/Resting · Added \d+ days ago\./);
   await expect(card("Make peace with my father")).toContainText("No habit linked");
   await expect(card("Less doomscrolling")).not.toContainText("No habit linked");
   await expect(card("Less doomscrolling")).toContainText(/Added \d+ Jul/);

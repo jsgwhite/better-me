@@ -106,6 +106,10 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
   const [adding, setAdding] = useState<null | "goal" | "todo">(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [goalFilter, setGoalFilter] = useState<GoalFilter>("all");
+  // One predicate for the counts, the empty state and the list: a goal with no
+  // worked-out activity shows only under All.
+  const inFilter = (id: string, f: GoalFilter) =>
+    activity[id] ? matchesGoalFilter(activity[id], f) : f === "all";
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
   const [text, setText] = useState("");
@@ -230,7 +234,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
           <div className="mb-3 space-y-1">
             <div role="group" aria-label="Show goals" className="flex flex-wrap gap-2">
               {GOAL_FILTERS.map((f) => {
-                const count = goals.filter((g) => activity[g.id] && matchesGoalFilter(activity[g.id], f.value)).length;
+                const count = goals.filter((g) => inFilter(g.id, f.value)).length;
                 return (
                   <button
                     key={f.value}
@@ -251,13 +255,14 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
             <p className="text-[11px] text-neutral-400">
               Going quiet: nothing logged on its habits, and no change to the goal, for over 14 days, or its target
               date passed in the last 14 days. Resting: over 30 days, or the target date passed more than 14 days
-              ago. Logging a linked habit or changing the goal makes it active again.
+              ago. Logging a linked habit or changing the goal makes it active again, except when its target date has
+              passed: then only moving the date does.
             </p>
           </div>
         )}
         {goals.length === 0 ? (
           <p className="text-sm text-neutral-400">No goals recorded.</p>
-        ) : !goals.some((g) => activity[g.id] && matchesGoalFilter(activity[g.id], goalFilter)) ? (
+        ) : !goals.some((g) => inFilter(g.id, goalFilter)) ? (
           <p className="text-sm text-neutral-400">
             {goalFilter === "no_habit"
               ? "Every goal has a habit linked."
@@ -265,7 +270,7 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
           </p>
         ) : (
           <ul className="space-y-3">
-            {goals.filter((g) => !activity[g.id] || matchesGoalFilter(activity[g.id], goalFilter)).map((g) => {
+            {goals.filter((g) => inFilter(g.id, goalFilter)).map((g) => {
               const n = tasks.filter((t) => t.goalId === g.id).length;
               const a = activity[g.id];
               const tone =

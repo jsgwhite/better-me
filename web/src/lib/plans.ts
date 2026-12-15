@@ -148,7 +148,9 @@ const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} da
  * created or last changed. Rules (Jason, #74):
  *
  * - A target date that passed more than QUIET_AFTER_DAYS ago: resting. One
- *   that passed within that window: going quiet.
+ *   that passed within that window: going quiet. This wins over logs and
+ *   changes: only moving the date makes such a goal active again (the help
+ *   text on the goals list says so).
  * - Otherwise the most recent of last log, last change and creation counts:
  *   up to QUIET_AFTER_DAYS ago is active, up to RESTING_AFTER_DAYS is going
  *   quiet, longer is resting.
@@ -187,7 +189,9 @@ export function goalActivity(
     return { ...base, state: "active", why: "Target date still ahead" };
   }
 
-  const changedOn = goal.updatedAt ? dayOf(goal.updatedAt) : null;
+  // A goal never changed since it was added reads "Added", not "Last changed".
+  const changedOn =
+    goal.updatedAt && goal.updatedAt !== goal.createdAt ? dayOf(goal.updatedAt) : null;
   const createdOn = goal.createdAt ? dayOf(goal.createdAt) : null;
   const candidates: { day: string; line: (n: number) => string }[] = [];
   if (lastLoggedOn) candidates.push({ day: lastLoggedOn, line: (n) => `Last logged ${ago(n)}` });

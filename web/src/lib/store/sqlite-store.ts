@@ -20,6 +20,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema";
 import { newId } from "../ids";
+import { now as clockNow } from "../today";
 import type { PiemRating, PiemLog, SettingSummary, Snapshot, Store, EntryLog, Insight, Sit, ModelCall, SessionDraft, Reading, ReadingSummary } from "./types";
 import type { Entry, Goal, Metric, Task } from "../measurements";
 import type { CbtArtefact } from "../cbt";
@@ -27,6 +28,8 @@ import type { SessionLike, TranscriptLike } from "../timeline";
 import type { Area, AreaId } from "../piem";
 import type { Routine, RoutineStep, StepResponse, StepKind, RoutinePart } from "../routines";
 import type { ModalityAnalysis, ModalityObservation, SessionAnalysis } from "../session-analysis";
+
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 type Row = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? "" : String(v));
@@ -1050,7 +1053,7 @@ export class SqliteStore implements Store {
 
   async createGoal(input: Omit<Goal, "id">): Promise<Goal> {
     // The store owns the timestamps: a caller cannot backdate a goal.
-    const now = new Date().toISOString();
+    const now = clockNow().toISOString();
     const goal: Goal = { ...input, id: newId("g"), createdAt: now, updatedAt: now };
     this.db
       .prepare(
@@ -1070,25 +1073,39 @@ export class SqliteStore implements Store {
       statement: "statement", metricId: "metric_id",
       targetDate: "target_date", note: "note",
     };
+    const current = this.db
+      .prepare("SELECT statement, metric_id, target_date, note FROM goals WHERE id = ?")
+      .get(id) as Row | undefined;
+    if (!current) return;
     const sets: string[] = [];
     const vals: unknown[] = [];
     for (const [k, v] of Object.entries(patch)) {
       if (!(k in col)) continue;
+      // A save that changes nothing is not a change to the goal (#74).
+      if ((current[col[k]] ?? null) === (v ?? null)) continue;
       sets.push(`${col[k]} = ?`);
       vals.push(v ?? null);
     }
     if (sets.length === 0) return;
     sets.push("updated_at = ?");
-    vals.push(new Date().toISOString());
+    vals.push(clockNow().toISOString());
     vals.push(id);
     this.db.prepare(`UPDATE goals SET ${sets.join(", ")} WHERE id = ?`).run(...(vals as never[]));
+  }
+
+  /** The ids linked to a goal in a link table, as a set. */
+  private linkSet(table: "goal_areas" | "goal_metrics", column: "area_id" | "metric_id", goalId: string): Set<string> {
+    const rows = this.db
+      .prepare(`SELECT ${column} AS v FROM ${table} WHERE goal_id = ?`)
+      .all(goalId) as Row[];
+    return new Set(rows.map((r) => str(r.v)));
   }
 
   /** A change to a goal's links is a change to the goal (#74). */
   private touchGoal(goalId: string): void {
     this.db
       .prepare("UPDATE goals SET updated_at = ? WHERE id = ?")
-      .run(new Date().toISOString(), goalId);
+      .run(clockNow().toISOString(), goalId);
   }
 
   async deleteGoal(id: string): Promise<void> {
@@ -1098,12 +1115,13 @@ export class SqliteStore implements Store {
   async setGoalAreas(goalId: string, areaIds: AreaId[]): Promise<void> {
     this.db.exec("BEGIN");
     try {
+      const before = this.linkSet("goal_areas", "area_id", goalId);
       this.db.prepare("DELETE FROM goal_areas WHERE goal_id = ?").run(goalId);
       const stmt = this.db.prepare(
         "INSERT OR IGNORE INTO goal_areas (goal_id,area_id) VALUES (?,?)",
       );
       for (const a of areaIds) stmt.run(goalId, a);
-      this.touchGoal(goalId);
+      if (!sameSet(before, this.linkSet("goal_areas", "area_id", goalId))) this.touchGoal(goalId);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -1129,6 +1147,7 @@ export class SqliteStore implements Store {
   async setGoalMetrics(goalId: string, metricIds: string[]): Promise<void> {
     this.db.exec("BEGIN");
     try {
+      const before = this.linkSet("goal_metrics", "metric_id", goalId);
       this.db.prepare("DELETE FROM goal_metrics WHERE goal_id = ?").run(goalId);
       const stmt = this.db.prepare(
         "INSERT OR IGNORE INTO goal_metrics (goal_id,metric_id) VALUES (?,?)",
@@ -1145,7 +1164,7 @@ export class SqliteStore implements Store {
           .prepare("UPDATE goals SET metric_id = ? WHERE id = ?")
           .run(metricIds[0], goalId);
       }
-      this.touchGoal(goalId);
+      if (!sameSet(before, this.linkSet("goal_metrics", "metric_id", goalId))) this.touchGoal(goalId);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

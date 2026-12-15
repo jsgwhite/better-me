@@ -77,6 +77,19 @@ describe("goalActivity", () => {
     expect(run({ ...fresh, targetDate: TODAY }, ["m"], [logged("m", 0)]).state).toBe("active");
   });
 
+  it("a passed target date wins over a recent log or change: only moving the date revives it", () => {
+    const r = run({ createdAt: at(90), updatedAt: at(1), targetDate: day(20) }, ["m"], [logged("m", 1)]);
+    expect(r.state).toBe("resting");
+    expect(r.why).toBe("Target date passed 20 days ago");
+    // moved to a date ahead: the recent log counts again
+    expect(run({ createdAt: at(90), updatedAt: at(0), targetDate: day(-7) }, ["m"], [logged("m", 1)]).state).toBe("active");
+  });
+
+  it("says Added for a goal never changed since, and Last changed once it was", () => {
+    expect(run({ createdAt: at(5), updatedAt: at(5) }, []).why).toBe("Added 5 days ago");
+    expect(run({ createdAt: at(9), updatedAt: at(5) }, []).why).toBe("Last changed 5 days ago");
+  });
+
   it("no habit linked: a target date ahead keeps it active, and it is flagged", () => {
     const r = run({ createdAt: at(200), updatedAt: at(200), targetDate: day(-14) }, []);
     expect(r.state).toBe("active");
@@ -88,13 +101,13 @@ describe("goalActivity", () => {
     expect(run({ createdAt: at(10), updatedAt: at(10) }, []).state).toBe("active");
     const r = run({ createdAt: at(31), updatedAt: at(31) }, []);
     expect(r.state).toBe("resting");
-    expect(r.why).toBe("Last changed 31 days ago");
+    expect(r.why).toBe("Added 31 days ago");
   });
 
   it("linked habits with no entries say nothing has been logged", () => {
     const r = run({ createdAt: at(20), updatedAt: at(20) }, ["m"]);
     expect(r.state).toBe("quiet");
-    expect(r.why).toBe("Last changed 20 days ago; nothing logged on its habits yet");
+    expect(r.why).toBe("Added 20 days ago; nothing logged on its habits yet");
   });
 
   it("a goal from before dates were kept, with nothing logged, stays active: its age is unknown", () => {
