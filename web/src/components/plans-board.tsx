@@ -27,13 +27,18 @@ import {
   type PlanResult,
 } from "@/app/plans/actions";
 import {
-  checkHorizon,
-  dateLabel,
   dayShort,
   dueText,
+  GOAL_FILTERS,
+  localDay,
+  matchesGoalFilter,
   splitTodos,
+  checkHorizon,
+  dateLabel,
   DATE_CHOICES,
   HORIZONS,
+  type GoalActivity,
+  type GoalFilter,
   type DateChoice,
   type Horizon,
 } from "@/lib/plans";
@@ -46,6 +51,23 @@ interface Props {
   goalHabits: Record<string, string[]>;
   taskHabits: Record<string, string[]>;
   todayIso: string;
+  /** Per goal id, worked out on the server by goalActivity (#74). */
+  activity: Record<string, GoalActivity>;
+}
+
+const STATE_LABEL: Record<GoalActivity["state"], string> = {
+  active: "Active",
+  quiet: "Going quiet",
+  resting: "Resting",
+};
+
+/** When the goal was added and last changed, or that it is not known. */
+function goalDates(g: Goal): string {
+  if (!g.createdAt && !g.updatedAt) return "Added before dates were kept.";
+  const added = g.createdAt ? `Added ${dayShort(localDay(g.createdAt))}` : "Added before dates were kept";
+  const changedOn = g.updatedAt ? localDay(g.updatedAt) : null;
+  const sameDay = g.createdAt && changedOn === localDay(g.createdAt);
+  return changedOn && !sameDay ? `${added} · last changed ${dayShort(changedOn)}.` : `${added}.`;
 }
 
 function HabitPicker({
@@ -133,7 +155,7 @@ const btn =
 const primary =
   "rounded bg-amber-700 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-600 disabled:opacity-50";
 
-export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, todayIso }: Props) {
+export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, todayIso, activity }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +163,11 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
   const [horizon, setHorizon] = useState<Horizon>("long");
   const [when, setWhen] = useState<DateChoice>("none");
   const [editing, setEditing] = useState<string | null>(null);
+  const [goalFilter, setGoalFilter] = useState<GoalFilter>("all");
+  // One predicate for the counts, the empty state and the list: a goal with no
+  // worked-out activity shows only under All.
+  const inFilter = (id: string, f: GoalFilter) =>
+    activity[id] ? matchesGoalFilter(activity[id], f) : f === "all";
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
   const [text, setText] = useState("");
@@ -286,16 +313,70 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
         <h2 id="ongoing" className="mb-3 text-[11px] font-semibold uppercase tracking-widest text-neutral-400">
           Ongoing goals
         </h2>
+        {goals.length > 0 && (
+          <div className="mb-3 space-y-1">
+            <div role="group" aria-label="Show goals" className="flex flex-wrap gap-2">
+              {GOAL_FILTERS.map((f) => {
+                const count = goals.filter((g) => inFilter(g.id, f.value)).length;
+                return (
+                  <button
+                    key={f.value}
+                    type="button"
+                    aria-pressed={goalFilter === f.value}
+                    onClick={() => setGoalFilter(f.value)}
+                    className={`rounded border px-3 py-1 text-xs ${
+                      goalFilter === f.value
+                        ? "border-amber-600 bg-amber-900/40 text-amber-50"
+                        : "border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
+                    }`}
+                  >
+                    {f.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-neutral-400">
+              Going quiet: nothing logged on its habits, and no change to the goal, for over 14 days, or its target
+              date passed in the last 14 days. Resting: over 30 days, or the target date passed more than 14 days
+              ago. Logging a linked habit or changing the goal makes it active again, except when its target date has
+              passed: then only moving the date does.
+            </p>
+          </div>
+        )}
         {goals.length === 0 ? (
           <p className="text-sm text-neutral-400">No goals recorded.</p>
+        ) : !goals.some((g) => inFilter(g.id, goalFilter)) ? (
+          <p className="text-sm text-neutral-400">
+            {goalFilter === "no_habit"
+              ? "Every goal has a habit linked."
+              : `No goals are ${goalFilter === "quiet" ? "going quiet" : "resting"}.`}
+          </p>
         ) : (
           <ul className="space-y-3">
-            {goals.map((g) => {
+            {goals.filter((g) => inFilter(g.id, goalFilter)).map((g) => {
               const n = tasks.filter((t) => t.goalId === g.id).length;
+              const a = activity[g.id];
+              const tone =
+                a?.state === "quiet"
+                  ? "border-amber-800/70 bg-amber-950/20"
+                  : a?.state === "resting"
+                    ? "border-neutral-800 bg-neutral-950 opacity-70"
+                    : "border-neutral-800 bg-neutral-950";
               return (
-                <li key={g.id} className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
+                <li key={g.id} className={`rounded-lg border p-4 ${tone}`}>
                   <p className="text-[15px] font-medium text-neutral-100">{g.statement}</p>
                   {g.targetDate && <p className="text-xs text-neutral-400">Target {dayShort(g.targetDate)}</p>}
+                  {a && (
+                    <p className="text-xs text-neutral-300">
+                      <span className="font-medium">{STATE_LABEL[a.state]}</span> · {a.why}.
+                    </p>
+                  )}
+                  {a?.noHabit && (
+                    <p className="text-xs text-amber-400">
+                      No habit linked, so nothing you log shows up here. Link one to track it.
+                    </p>
+                  )}
+                  <p className="text-[11px] text-neutral-400">{goalDates(g)}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-3">
                     {chips(goalHabits[g.id])}
                     {editBtn(`g:${g.id}`, goalHabits[g.id] ?? [])}

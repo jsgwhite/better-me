@@ -6,7 +6,7 @@
  * habits (zero is valid); a link is association only and carries no meaning
  * beyond "these belong together" — see schema.ts task_metrics.
  */
-import type { Goal, Metric, Task } from "./measurements";
+import type { Entry, Goal, Metric, Task } from "./measurements";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -150,4 +150,126 @@ export function checkHorizon(raw: {
   if (!date) return { ok: false, reason: "pick the date, or choose No date" };
   if (!isRealDay(date)) return { ok: false, reason: "that is not a real date" };
   return { ok: true, value: { horizon: raw.horizon, date } };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Goal activity (#74): which goals are going quiet or resting.             */
+/* ------------------------------------------------------------------------ */
+
+/** Days without activity after which a goal is "going quiet" (from day 15). */
+export const QUIET_AFTER_DAYS = 14;
+/** Days without activity after which a goal is "resting" (from day 31). */
+export const RESTING_AFTER_DAYS = 30;
+
+export type GoalActivityState = "active" | "quiet" | "resting";
+
+export interface GoalActivity {
+  state: GoalActivityState;
+  /** One plain line saying why, e.g. "Last logged 19 days ago". */
+  why: string;
+  /** No habit linked: nothing logged can show activity for this goal. */
+  noHabit: boolean;
+  /** Latest logged day across the linked habits, or null. */
+  lastLoggedOn: string | null;
+}
+
+const DAY_MS = 86_400_000;
+const dayNum = (iso: string) => Date.parse(iso + "T00:00:00Z") / DAY_MS;
+/** Whole days from `a` to `b` (both YYYY-MM-DD). */
+export const daysFrom = (a: string, b: string) => Math.round(dayNum(b) - dayNum(a));
+
+/** The person's local calendar day of an ISO timestamp. */
+export function localDay(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`);
+
+/**
+ * A goal's activity state, worked out from what is recorded: the latest log
+ * across its linked habits, its target date, and when the goal itself was
+ * created or last changed. Rules (Jason, #74):
+ *
+ * - A target date that passed more than QUIET_AFTER_DAYS ago: resting. One
+ *   that passed within that window: going quiet. This wins over logs and
+ *   changes: only moving the date makes such a goal active again (the help
+ *   text on the goals list says so).
+ * - Otherwise the most recent of last log, last change and creation counts:
+ *   up to QUIET_AFTER_DAYS ago is active, up to RESTING_AFTER_DAYS is going
+ *   quiet, longer is resting.
+ * - No habit linked and a target date still ahead: active.
+ * - Nothing dated at all (a goal from before dates were kept, with no logs):
+ *   active, because its age is unknown and guessing one would be invented.
+ *   The no-habit warning still shows.
+ *
+ * Only "logged" entries count; a skip is a record, not activity.
+ */
+export function goalActivity(
+  goal: Pick<Goal, "targetDate" | "createdAt" | "updatedAt">,
+  linkedMetricIds: readonly string[],
+  entries: readonly Pick<Entry, "metricId" | "observedOn" | "state">[],
+  today: string,
+  dayOf: (iso: string) => string = localDay,
+): GoalActivity {
+  const linked = new Set(linkedMetricIds);
+  const noHabit = linked.size === 0;
+  let lastLoggedOn: string | null = null;
+  for (const e of entries) {
+    if (e.state !== "logged" || !linked.has(e.metricId) || e.observedOn > today) continue;
+    if (!lastLoggedOn || e.observedOn > lastLoggedOn) lastLoggedOn = e.observedOn;
+  }
+  const base = { noHabit, lastLoggedOn };
+
+  if (goal.targetDate && goal.targetDate < today) {
+    const past = daysFrom(goal.targetDate, today);
+    return {
+      ...base,
+      state: past > QUIET_AFTER_DAYS ? "resting" : "quiet",
+      why: `Target date passed ${ago(past)}`,
+    };
+  }
+  if (noHabit && goal.targetDate) {
+    return { ...base, state: "active", why: "Target date still ahead" };
+  }
+
+  // A goal never changed since it was added reads "Added", not "Last changed".
+  const changedOn =
+    goal.updatedAt && goal.updatedAt !== goal.createdAt ? dayOf(goal.updatedAt) : null;
+  const createdOn = goal.createdAt ? dayOf(goal.createdAt) : null;
+  const candidates: { day: string; line: (n: number) => string }[] = [];
+  if (lastLoggedOn) candidates.push({ day: lastLoggedOn, line: (n) => `Last logged ${ago(n)}` });
+  if (changedOn) candidates.push({ day: changedOn, line: (n) => `Last changed ${ago(n)}` });
+  else if (createdOn) candidates.push({ day: createdOn, line: (n) => `Added ${ago(n)}` });
+  if (candidates.length === 0) {
+    return {
+      ...base,
+      state: "active",
+      why: noHabit ? "Added before dates were kept" : "Nothing logged yet; added before dates were kept",
+    };
+  }
+  // most recent wins; a log beats a change on the same day
+  const latest = candidates.reduce((a, b) => (b.day > a.day ? b : a));
+  const n = Math.max(0, daysFrom(latest.day, today));
+  const state: GoalActivityState =
+    n > RESTING_AFTER_DAYS ? "resting" : n > QUIET_AFTER_DAYS ? "quiet" : "active";
+  const why =
+    latest.line(n) + (!lastLoggedOn && !noHabit ? "; nothing logged on its habits yet" : "");
+  return { ...base, state, why };
+}
+
+/** The goals-list filters. "all" shows every goal. */
+export const GOAL_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "quiet", label: "Going quiet" },
+  { value: "resting", label: "Resting" },
+  { value: "no_habit", label: "No habit" },
+] as const;
+export type GoalFilter = (typeof GOAL_FILTERS)[number]["value"];
+
+export function matchesGoalFilter(a: GoalActivity, f: GoalFilter): boolean {
+  if (f === "all") return true;
+  if (f === "no_habit") return a.noHabit;
+  return a.state === f;
 }

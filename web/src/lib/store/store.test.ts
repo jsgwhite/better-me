@@ -402,6 +402,69 @@ describe("the write path — goals", () => {
     expect(got.statement).toBe("Write more letters");
   });
 
+  it("stamps a goal when it is added and on every change, including its links (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const before = new Date().toISOString();
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null });
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const made = await read();
+    expect(made.createdAt! >= before).toBe(true);
+    expect(made.updatedAt).toBe(made.createdAt);
+
+    const stamps = [made.updatedAt!];
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await tick();
+    await store.updateGoal(g.id, { targetDate: "2027-01-01" });
+    stamps.push((await read()).updatedAt!);
+    await tick();
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    stamps.push((await read()).updatedAt!);
+    await tick();
+    await store.setGoalAreas(g.id, ["physical"]);
+    stamps.push((await read()).updatedAt!);
+    for (let i = 1; i < stamps.length; i++) expect(stamps[i] > stamps[i - 1]).toBe(true);
+    expect((await read()).createdAt).toBe(made.createdAt);
+  });
+
+  it("a save that changes nothing does not stamp the goal (#74)", async () => {
+    store.seed(fixtureSnapshot());
+    const g = await store.createGoal({ statement: "Walk at lunch", metricId: null, targetDate: "2027-01-01" });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    const read = async () => (await store.read()).goals.find((x) => x.id === g.id)!;
+    const stamp = (await read()).updatedAt;
+    await new Promise((r) => setTimeout(r, 5));
+    // what the editor sends on Save with no edit
+    await store.updateGoal(g.id, { statement: "Walk at lunch", targetDate: "2027-01-01", note: undefined });
+    await store.setGoalMetrics(g.id, ["m_gym"]);
+    await store.setGoalAreas(g.id, ["physical"]);
+    expect((await read()).updatedAt).toBe(stamp);
+  });
+
+  it("an existing database from before v14 keeps its goals undated, never backfilled (#74)", async () => {
+    const file = path.join(dir, "goals-v13.db");
+    const old = new SqliteStore(file);
+    old.close();
+    const raw = new DatabaseSync(file);
+    // rebuild goals in its v13 shape, with one goal in it
+    raw.exec("PRAGMA foreign_keys = OFF");
+    raw.exec("DROP TABLE goals");
+    raw.exec(`CREATE TABLE goals (id TEXT PRIMARY KEY, statement TEXT NOT NULL,
+      metric_id TEXT, target_date TEXT, note TEXT, sort INTEGER NOT NULL DEFAULT 0)`);
+    raw.exec("INSERT INTO goals (id,statement) VALUES ('g_old','From before')");
+    raw.close();
+
+    const reopened = new SqliteStore(file);
+    const g = (await reopened.read()).goals.find((x) => x.id === "g_old")!;
+    expect(g.createdAt).toBeUndefined();
+    expect(g.updatedAt).toBeUndefined();
+    await reopened.updateGoal("g_old", { note: "now edited" });
+    const after = (await reopened.read()).goals.find((x) => x.id === "g_old")!;
+    expect(after.createdAt).toBeUndefined();
+    expect(typeof after.updatedAt).toBe("string");
+    reopened.close();
+  });
+
   it("sets a goal's areas, many-to-many", async () => {
     store.seed(fixtureSnapshot());
     const g = await store.createGoal({ statement: "Read at night", metricId: null });

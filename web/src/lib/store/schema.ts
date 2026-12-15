@@ -152,7 +152,13 @@ CREATE TABLE IF NOT EXISTS goals (
   metric_id   TEXT REFERENCES metrics(id) ON DELETE SET NULL,
   target_date TEXT,
   note        TEXT,
-  sort        INTEGER NOT NULL DEFAULT 0
+  sort        INTEGER NOT NULL DEFAULT 0,
+  -- v14 (#74): ISO timestamps, set by the store on create and on every edit
+  -- (statement, date, note, habit or area links). NULL on a goal from before
+  -- v14: its real dates are not known, so none is invented. The goals list
+  -- says "added before dates were kept" instead.
+  created_at  TEXT,
+  updated_at  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -379,4 +385,4 @@ CREATE INDEX IF NOT EXISTS sits_by_day ON sits(observed_on);
 `;
 
 /** Bumped when SCHEMA_SQL changes in a way that needs a reseed in dev. */
-export const SCHEMA_VERSION = "13";
+export const SCHEMA_VERSION = "14";
