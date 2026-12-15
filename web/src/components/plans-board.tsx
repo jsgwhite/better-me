@@ -166,6 +166,9 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
   }
 
   function resetForm() {
+    // A refusal belongs to the form it was about: closing or reopening the
+    // form must not leave it on screen.
+    setError(null);
     setAdding(false);
     setHorizon("long");
     setWhen("none");
@@ -220,6 +223,13 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
           className="space-y-3 rounded-lg border border-neutral-800 bg-neutral-950 p-4"
           onSubmit={(e) => {
             e.preventDefault();
+            // The goal itself first, so one missing field gets one message
+            // (same wording and rule as checkGoal/checkTodo, which still gate
+            // on the server).
+            if (!text.trim()) {
+              setError("say what the goal is");
+              return;
+            }
             const h = checkHorizon({ horizon, when, date });
             if (!h.ok) {
               setError(h.reason);
@@ -239,14 +249,18 @@ export function PlansBoard({ goals, tasks, habits, goalHabits, taskHabits, today
             Goal
             <input className={`${field} mt-1`} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
-          <OptionButtons legend="How far out" name="horizon" options={HORIZONS} value={horizon} onChange={setHorizon} />
-          <OptionButtons legend="Date" name="when" options={DATE_CHOICES} value={when} onChange={setWhen} />
-          {when === "date" && (
-            <label className="block text-xs text-neutral-400">
-              {dateLabel(horizon)}
-              <input type="date" className={`${field} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} />
-            </label>
-          )}
+          <OptionButtons legend="How far out" name="horizon" options={HORIZONS} value={horizon} onChange={(v) => { setError(null); setHorizon(v); }} />
+          <OptionButtons legend="Date" name="when" options={DATE_CHOICES} value={when} onChange={(v) => { setError(null); setWhen(v); }} />
+          {/* Announced when it appears, so choosing By a date is not silent
+              for someone using a screen reader. */}
+          <div aria-live="polite">
+            {when === "date" && (
+              <label className="block text-xs text-neutral-400">
+                {dateLabel(horizon)}
+                <input type="date" className={`${field} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} />
+              </label>
+            )}
+          </div>
           {horizon === "short" && goals.length > 0 && (
             <label className="block text-xs text-neutral-400">
               Under an ongoing goal (optional)

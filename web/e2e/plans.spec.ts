@@ -2,7 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 /** Pick an option button: the radio is visually hidden, so click its label as a person would. */
 async function choose(page: Page, name: string) {
-  await page.locator("main form label").filter({ hasText: new RegExp(`^${name}$`) }).click();
+  const exact = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+  await page.locator("main fieldset label").filter({ hasText: exact }).click();
   await expect(page.getByRole("radio", { name })).toBeChecked();
 }
 
@@ -124,4 +125,32 @@ test("PL8 a long-term goal by a date shows its target date under Ongoing goals",
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const card = page.getByRole("region", { name: "Ongoing goals" }).getByRole("listitem").filter({ hasText: statement });
   await expect(card).toContainText("Target 1 Jun");
+});
+
+test("PL9 a date typed then dropped is not saved, and a refusal does not outlive its form", async ({ page }) => {
+  const title = `Call the dentist ${Date.now()}`;
+  await page.goto("/plans");
+  await page.getByRole("button", { name: "Add a goal" }).click();
+  await page.getByLabel("Goal", { exact: true }).fill(title);
+  await choose(page, "Short term");
+  await choose(page, "By a date");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const alert = page.locator("main").getByRole("alert");
+  await expect(alert).toContainText("pick the date, or choose No date");
+  // changing an option clears the refusal it was about
+  await page.getByLabel("Due date").fill("2099-03-04");
+  await choose(page, "No date");
+  await expect(alert).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const card = page.getByRole("region", { name: "Short-term goals" }).getByRole("listitem").filter({ hasText: title });
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Due");
+
+  // a refusal goes when the form is cancelled
+  await page.getByRole("button", { name: "Add a goal" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(alert).toContainText("say what the goal is");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(alert).toHaveCount(0);
 });
