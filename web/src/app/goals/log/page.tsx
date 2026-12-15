@@ -24,8 +24,8 @@ import { habitLinks } from "@/lib/habit-links";
 export const dynamic = "force-dynamic";
 
 export default async function LogPage() {
-  const { metrics, entries, areas, entryLogs } =
-    await getStore().read();
+  const snap = await getStore().read();
+  const { metrics, entries, areas, entryLogs } = snap;
 
   if (metrics.length === 0) {
     return (
