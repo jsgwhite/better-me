@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-14. Open this first; everything else in `docs/` is detail.
+**Last updated:** 2026-12-15. Open this first; everything else in `docs/` is detail.
 
 ## Where it stands
 
@@ -34,7 +34,7 @@ cd web
 npm run gates      # tsc + honesty lint + vitest + playwright (prod build)
 ```
 
-Last unit run: 656 tests, all passing. Last full e2e run: 258, all passing.
+Last unit run: 672 tests, all passing. Last full e2e run: 258, all passing.
 e2e servers blank the model API keys so a local `.env.local` key cannot change
 results. The demo e2e server (port 3100) turns on the test-only "Sample input
 (test)" toggle (`BETTER_ME_SAMPLE_INPUT=on`); it is off everywhere else,
@@ -59,9 +59,13 @@ Product
 - The helper creates entities only; recording log entries by natural language is
   deliberately a later change (a wrong value or date would become analysed data).
 - Mood scale relabel (e.g. optimism) not built.
-- Editing a saved PIEM round still saves a new round with a new timestamp.
-  Editing in place is decided in `docs/decisions/0003-piem-edit-round-in-place.md`
-  (accepted by Jason on 2026-12-12); the code is not changed yet.
+- Editing a saved PIEM round in place (`docs/decisions/0003-piem-edit-round-in-place.md`)
+  has its data side now: `updatePiemLogRound` in the store and the
+  `updatePiemReading` action correct a round's values, add an area the round
+  did not have, remove one it no longer does, keep the round's own timestamp and
+  rebuild `piem_ratings` from what is left. What is missing is the screen:
+  `/piem` still only offers Delete on a saved round, so a typo is fixed by
+  retyping today's boxes, which appends a new round.
 - Duplicate entry points are still live: `/do` and `/flow` both start the fixed
   flow, and goals are listed on both `/goals` and `/plans`. The daily reading can
   still be given in three places (`/piem`, the routine runner and `/flow` step 1).

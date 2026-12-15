@@ -145,6 +145,30 @@ export class FixtureStore implements Store {
     // no-op: read-only fixture world, same as every other write here
   }
 
+  async savePiemRound(
+    _observedOn: string,
+    _loggedAt: string,
+    _readings: { areaId: string; value: number }[],
+  ): Promise<void> {
+    void _observedOn;
+    void _loggedAt;
+    void _readings;
+    // no-op: read-only fixture world, same as every other write here
+  }
+
+  async updatePiemLogRound(
+    _observedOn: string,
+    _loggedAt: string,
+    _readings: { areaId: string; value: number }[],
+  ): Promise<boolean> {
+    void _observedOn;
+    void _loggedAt;
+    void _readings;
+    // No-op, and false because nothing was updated: the fixture world persists
+    // no writes, so it must not claim a round it did not change.
+    return false;
+  }
+
   async createInsight(e: Omit<Insight, "id">): Promise<Insight> {
     // Read-only: hand back a shaped row so callers type-check, persist nothing.
     return { ...e, id: newId("in") };
