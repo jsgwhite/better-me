@@ -1,10 +1,10 @@
 # 0005. Keep the model's session summary in its own table
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-14
 - **Decided by:** agent (worker, claude-opus-5-5, issue #65)
 - **Confidence:** high
-- **Review:** pending
+- **Review:** accepted by Jason on 2026-12-16
 
 ## Context
 
