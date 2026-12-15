@@ -595,11 +595,23 @@ export class SqliteStore implements Store {
     loggedAt: string,
     readings: { areaId: string; value: number }[],
   ): Promise<void> {
+    // No `await` between BEGIN and COMMIT: the connection is shared, so a yield
+    // here would let another server action's statements join (or roll back)
+    // this transaction. Prepare first, then run every row synchronously.
+    const insertLog = this.db.prepare(
+      `INSERT INTO piem_logs (id,area_id,observed_on,value,logged_at)
+       VALUES (?,?,?,?,?)`,
+    );
+    const upsertRating = this.db.prepare(
+      `INSERT INTO piem_ratings (observed_on,area_id,value)
+       VALUES (?,?,?)
+       ON CONFLICT(observed_on, area_id) DO UPDATE SET value = excluded.value`,
+    );
     this.db.exec("BEGIN");
     try {
       for (const r of readings) {
-        await this.addPiemLog({ areaId: r.areaId, observedOn, value: r.value, loggedAt });
-        await this.putPiem({ observedOn, areaId: r.areaId, value: r.value });
+        insertLog.run(newId("pl"), r.areaId, observedOn, r.value, loggedAt);
+        upsertRating.run(observedOn, r.areaId, r.value);
       }
       this.db.exec("COMMIT");
     } catch (e) {

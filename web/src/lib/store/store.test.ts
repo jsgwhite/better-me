@@ -847,6 +847,34 @@ describe("piem logs (the timestamped history)", () => {
     expect(snap.piemRatings.some((r) => r.observedOn === day)).toBe(false);
   });
 
+  it("savePiemRound does not let a second save start inside its transaction", async () => {
+    // One shared connection: if savePiemRound yielded between BEGIN and COMMIT,
+    // a second save started in that gap (a double click, a second tab) would hit
+    // "cannot start a transaction within a transaction", roll back the first
+    // round's rows, and leave the rest of that round half saved.
+    store.seed(fixtureSnapshot());
+    const [a, b] = (await store.read()).areas.map((x) => x.id);
+    const day = "2026-09-13";
+    const [first, second] = await Promise.allSettled([
+      store.savePiemRound(day, `${day}T09:00:00Z`, [
+        { areaId: a, value: 4 },
+        { areaId: b, value: 11 }, // refused by the table, so this whole round goes
+      ]),
+      store.savePiemRound(day, `${day}T10:00:00Z`, [{ areaId: a, value: 7 }]),
+    ]);
+    expect(first.status).toBe("rejected");
+    expect(second.status).toBe("fulfilled");
+
+    const snap = await store.read();
+    const logs = snap.piemLogs.filter((l) => l.observedOn === day);
+    expect(logs.map((l) => [l.areaId, l.value, l.loggedAt])).toEqual([
+      [a, 7, `${day}T10:00:00Z`],
+    ]);
+    expect(
+      snap.piemRatings.filter((r) => r.observedOn === day).map((r) => [r.areaId, r.value]),
+    ).toEqual([[a, 7]]);
+  });
+
   it("updatePiemLogRound corrects the day's latest round in place and moves the day-view", async () => {
     store.seed(fixtureSnapshot());
     const area = (await store.read()).areas[0].id;

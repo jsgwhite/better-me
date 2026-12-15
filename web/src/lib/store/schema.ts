@@ -135,7 +135,9 @@ CREATE INDEX IF NOT EXISTS piem_by_day ON piem_ratings(observed_on);
 -- Every PIEM save, kept. piem_ratings above is the single-value-per-day view
 -- the correlation/summary maths read (latest wins); this is the append-only
 -- history — a person may read the areas more than once a day, and each read is
--- a real timestamped observation, never overwritten or averaged. Mirrors
+-- a real timestamped observation, never averaged. A saved round can be
+-- corrected in place (docs/decisions/0003-piem-edit-round-in-place.md): the
+-- round keeps its logged_at and only the fixed values change. Mirrors
 -- entry_logs. Absent is still absent: no log, no rating, the day drops out.
 CREATE TABLE IF NOT EXISTS piem_logs (
   id          TEXT PRIMARY KEY,

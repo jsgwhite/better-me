@@ -64,9 +64,7 @@ Product
   did not have, remove one it no longer does, keep the round's own timestamp and
   rebuild `piem_ratings` from what is left. What is missing is the screen:
   `/piem` still only offers Delete on a saved round, so a typo is fixed by
-  retyping today's boxes, which appends a new round. The comment above
-  `piem_logs` in `web/src/lib/store/schema.ts` still reads "never overwritten"
-  and needs that wording changed (that file was outside this change).
+  retyping today's boxes, which appends a new round.
 - Duplicate entry points are still live: `/do` and `/flow` both start the fixed
   flow, and goals are listed on both `/goals` and `/plans`. The daily reading can
   still be given in three places (`/piem`, the routine runner and `/flow` step 1).
