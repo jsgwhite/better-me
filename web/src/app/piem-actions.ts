@@ -22,6 +22,8 @@ export interface SaveResult {
 }
 
 function refresh() {
+  revalidatePath("/piem");
+  revalidatePath("/");
   revalidatePath("/goals");
   revalidatePath("/goals/log");
   revalidatePath("/do");

@@ -139,6 +139,26 @@ export interface AreaInput {
   goalAreas: Map<string, AreaId[]>;
 }
 
+/**
+ * The metric -> areas and goal -> areas maps `readAreas` takes, built from the
+ * store's link rows. One copy, so Home and the PIEM page can never disagree
+ * about which habits feed which area.
+ */
+export function areaMaps(
+  metricAreas: readonly { metricId: string; areaId: AreaId }[],
+  goalAreas: readonly { goalId: string; areaId: AreaId }[],
+): { metricAreas: Map<string, AreaId[]>; goalAreas: Map<string, AreaId[]> } {
+  const m = new Map<string, AreaId[]>();
+  for (const { metricId, areaId } of metricAreas) {
+    m.set(metricId, [...(m.get(metricId) ?? []), areaId]);
+  }
+  const g = new Map<string, AreaId[]>();
+  for (const { goalId, areaId } of goalAreas) {
+    g.set(goalId, [...(g.get(goalId) ?? []), areaId]);
+  }
+  return { metricAreas: m, goalAreas: g };
+}
+
 export function readAreas(input: AreaInput): AreaReading[] {
   const { areas, metrics, entries, metricAreas, goalAreas } = input;
 

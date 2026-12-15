@@ -44,10 +44,16 @@ template.
 ## Budget rules (why it cannot run away)
 
 1. **Pull, never push.** Workers only take `agent:ready` issues.
-2. **WIP limit of 4 slots.** A Claude PR takes one slot and an OpenCode PR half.
+2. **WIP limit of 10 slots (TEMPORARY, set 2026-12-14 for Jason to review on
+   2026-12-15; the standing limit is 4).** A Claude PR takes one slot and an OpenCode PR half.
    Without a free slot of the right size, a worker opens nothing new; the Claude
    worker only addresses review feedback. Review speed
    sets the pace.
+3. **Dependencies wait.** Workers skip an issue that depends on, or is blocked
+   until, something still open. Write it as "Depends on #N" so it can be
+   checked; the OpenCode worker skips one that names no issue until the line is
+   edited. Two PRs built side by side from the same main clash when the first
+   merges (#111 and #112, 2026-12-14).
 3. **Cheap exits.** Every run checks the queue and the WIP limit before
    installing anything, and stops if there is nothing to do.
 4. **Explorer is capped** at 3 proposals a week and never more than 6 open

@@ -1,10 +1,10 @@
 # 0003. Edit a saved PIEM round in place
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-11
 - **Decided by:** agent (worker, Claude Opus 5.5, issue #85), at Jason's request
 - **Confidence:** high on the rule, medium on "no audit trail"
-- **Review:** pending
+- **Review:** accepted by Jason on 2026-12-12
 
 ## Context
 

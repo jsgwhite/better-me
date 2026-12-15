@@ -15,6 +15,7 @@ describe("the rail", () => {
     const labels = NAV_GROUPS[0].items.map((i) => i.label);
     expect(labels).toEqual([
       "Home",
+      "PIEM",
       "Habits",
       "Routines",
       "Goals",
@@ -22,6 +23,12 @@ describe("the rail", () => {
       "Self talk",
     ]);
     expect(byLabel("Routines").href).toBe("/goals/routines");
+  });
+
+  it("lists the daily reading as PIEM, lit only on its own page (#92)", () => {
+    expect(byLabel("PIEM").href).toBe("/piem");
+    expect(currentAt("/piem")).toEqual(["PIEM"]);
+    expect(currentAt("/goals/log")).toEqual(["Habits"]);
   });
 
   it("lights only Routines on the routines list and on a run", () => {
